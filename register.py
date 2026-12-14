@@ -1,0 +1,58 @@
+"""`regie new` and `regie add`: makes a workspace, and tells Régie where it is."""
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REGISTER = Path(os.environ.get("REGIE_REGISTER") or Path.home() / ".config" / "regie" / "workspaces.json")
+
+AGENTS = """# {name}
+
+A workspace of Régie, the board the owner works from. Its files are yours to keep true, and the page follows within ten seconds.
+
+- `workspace.json`: the projects, each with an `id`, a `name`, an `icon` and the `folder` it works in. `regie restart` takes an edit.
+- `tasks.json`: the open tasks, as `{{"project": "<id>", "text": "<one short action>"}}`. Add one when the owner asks, remove it once done.
+- `notes.json`: `you` holds what waits for the owner, in the same form. Add a line before ending a turn that leaves them something to do or to decide.
+- `kanban.json`, `agents.json`, `closing.json` and `pace.json` are Régie's own: never edit them.
+"""
+
+
+def slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def write(file, value):
+    if not file.exists():
+        file.write_text(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+
+
+def new(name, folder=None):
+    folder = Path(folder).expanduser().resolve() if folder else HERE / "workspaces" / slug(name)
+    folder.mkdir(parents=True, exist_ok=True)
+    write(folder / "workspace.json", {"name": name, "icon": "star", "color": "#e0734f", "projects": [{"id": "general", "name": "General", "icon": "checklist", "color": "#3f8f6b"}]})
+    write(folder / "tasks.json", {"tasks": []})
+    write(folder / "notes.json", {"you": []})
+    write(folder / "AGENTS.md", AGENTS.format(name=name))
+    if not (folder / "CLAUDE.md").exists():
+        (folder / "CLAUDE.md").symlink_to("AGENTS.md")
+    return folder
+
+
+def add(folder):
+    folder = Path(folder).expanduser().resolve()
+    if not (folder / "workspace.json").is_file():
+        sys.exit(f"{folder} has no workspace.json.")
+    known = json.loads(REGISTER.read_text()) if REGISTER.exists() else []
+    if str(folder) not in known:
+        REGISTER.parent.mkdir(parents=True, exist_ok=True)
+        REGISTER.write_text(json.dumps([*known, str(folder)], indent=2) + "\n")
+    print(f"Régie knows {folder}.")
+
+
+if __name__ == "__main__":
+    verb, rest = sys.argv[1], sys.argv[2:]
+    if not rest or len(rest) > (2 if verb == "new" else 1):
+        sys.exit("regie new <name> [folder], or regie add <folder>")
+    add(new(*rest) if verb == "new" else rest[0])

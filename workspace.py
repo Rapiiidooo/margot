@@ -1,0 +1,340 @@
+"""A workspace: a folder with its `workspace.json`, its tasks, and the agents that work on them."""
+import json
+import os
+import re
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from pathlib import Path
+
+import hosted
+import repository
+import terminal
+
+SESSIONS = Path.home() / ".claude" / "sessions"
+COLUMNS = ("later", "you", "todo", "now")
+# The largest model of each family, by the name its CLI takes: the first is the default.
+MODELS = {"claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
+EFFORTS = {"max": "Max", "xhigh": "X-high", "high": "High", "medium": "Medium", "low": "Low"}
+NAME_MAX, LABEL_MAX, TEXT_MAX = 60, 40, 300
+CLOSE_EFFORT = "medium"
+CLOSE_STARTS_S = 20
+FRESH_S = 4
+
+
+def efforts_of(model):
+    """Gemini has no max, and would fall to high."""
+    return {effort: name for effort, name in EFFORTS.items() if not (effort == "max" and model.startswith("gemini-"))}
+
+
+def starter(pace):
+    """The function that opens an agent of a model's family."""
+    return {"claude": terminal.start, "gpt": partial(hosted.start, "codex"), "gemini": partial(hosted.start, "agy")}[pace["model"].split("-")[0]]
+
+
+def sessions():
+    """Every agent session open on this Mac. Only Claude's public `.json` is read, never the `.key` beside it."""
+    found = []
+    for file in SESSIONS.glob("*.json"):
+        try:
+            one = json.loads(file.read_text())
+            os.kill(one["pid"], 0)
+        except (OSError, ValueError, KeyError):
+            continue
+        since = one.get("statusUpdatedAt") or one.get("startedAt") or 0
+        found.append({"id": one.get("jobId"), "name": one.get("name") or "unnamed", "cwd": str(one.get("cwd", "")), "status": one.get("status", ""), "since": since // 1000})
+    return found + hosted.sessions()
+
+
+class Workspace:
+    def __init__(self, folder):
+        self.folder = Path(folder).resolve()
+        config = json.loads((self.folder / "workspace.json").read_text())
+        self.name = config["name"]
+        self.id = config.get("id") or re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-")
+        self.root = (self.folder / config.get("root", ".")).resolve()
+        self.mark, self.icon, self.color = config.get("mark"), config.get("icon"), config.get("color", "")
+        self.language = config.get("language", "the owner's language")
+        self.take_role = config.get("take_role")
+        self.themes = config.get("themes", {})
+        self.projects = config.get("projects", [])
+        self.helpers = config.get("agents", [])
+        self.specs = {one["id"]: one for one in [*self.helpers, *self.projects]}
+        self.repositories = [spec for spec in self.projects if "base" in spec]
+        self.fresh = {"at": 0, "cards": {}}
+        self.reading, self.arranging, self.staffing = threading.Lock(), threading.Lock(), threading.Lock()
+
+    # Its files
+
+    def path_of(self, spec):
+        return (self.root / spec.get("folder", ".")).resolve()
+
+    def named(self, file):
+        """How an agent that starts at the root calls a file of this folder."""
+        return os.path.relpath(self.folder / file, self.root)
+
+    def read(self, name):
+        """A JSON object of this folder, empty when it is missing or broken."""
+        try:
+            return json.loads((self.folder / name).read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def save(self, name, value):
+        draft = self.folder / f"{name}.tmp"
+        draft.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+        draft.replace(self.folder / name)
+
+    def read_list(self, name, key):
+        """The list that people and agents keep by hand, with a line that says so when the file is broken."""
+        try:
+            return json.loads((self.folder / name).read_text()).get(key, [])
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError, AttributeError) as error:
+            return [{"project": "", "text": f"Fix {self.named(name)}: {error}"}]
+
+    # What the page draws
+
+    def page(self):
+        """What the page needs before its first reading."""
+        apps = {one["id"]: {"name": one["name"], "icon": one.get("icon", "layers"), "color": one.get("color") or self.themes.get(one.get("theme"), {}).get("color", ""), "theme": one.get("theme"), "waits": one.get("to_release", "To release"), "title": one.get("title", one["name"])} for one in self.specs.values()}
+        themes = [{"name": theme["name"], "projects": found} for id, theme in self.themes.items() if (found := [spec["id"] for spec in self.repositories if spec.get("theme") == id])]
+        return {"id": self.id, "name": self.name, "mark": self.mark, "apps": apps, "themes": themes, "lasting": list(self.specs), "projects": [spec["id"] for spec in self.projects]}
+
+    def read_cards(self, projects):
+        """Every task by its key: the owner's lines first, then the trackers in their order. `state` is the column it starts in, `own` a task no tracker holds."""
+        found = [{"project": y.get("project", ""), "state": "you", "text": y.get("text", ""), "file": self.named("notes.json"), "own": False} for y in self.read_list("notes.json", "you")]
+        found += [{"project": t.get("project", ""), "state": "todo", "text": t.get("text", ""), "file": self.named("tasks.json"), "own": True} for t in self.read_list("tasks.json", "tasks")]
+        found += [{"project": p["id"], **b, "file": f"{self.specs[p['id']].get('folder', '.')}/{b['file']}", "own": False} for p in projects for b in p.pop("backlog")]
+        times = self.read("estimates.json")
+        return {key: {**card, "time": times.get(key, "")} for card in found for key in [f"{card['project'] or 'all'}: {card['text']}"]}
+
+    def read_moves(self, cards):
+        """The columns in the owner's order, each with the cards they arranged that are still there."""
+        saved = self.read("kanban.json")
+        names = [name for name in saved if name in COLUMNS]
+        names += [name for name in COLUMNS if name not in names]
+        return {name: [key for key in saved.get(name, []) if key in cards] for name in names}
+
+    def read_labels(self):
+        """The columns the owner renamed, with their names."""
+        return {name: label for name, label in self.read("kanban.json").get("labels", {}).items() if name in COLUMNS}
+
+    def save_kanban(self, columns, labels):
+        self.save("kanban.json", {"labels": labels, **columns})
+
+    def kanban(self, cards):
+        """The keys of each column: as the owner left them, a card never moved following its neighbour in the trackers."""
+        columns = self.read_moves(cards)
+        placed = {key: name for name, keys in columns.items() for key in keys}
+        last = {}
+        for key, card in cards.items():
+            name = card["state"]
+            if key not in placed:
+                columns[name].insert(columns[name].index(last[name]) + 1 if name in last else 0, key)
+            if placed.get(key, name) == name:
+                last[name] = key
+        return columns
+
+    def state(self):
+        with self.reading:
+            if time.time() - self.fresh["at"] > FRESH_S:
+                stores = self.read("notes.json").get("stores", {})
+                with ThreadPoolExecutor(8) as pool:
+                    projects = list(pool.map(lambda spec: repository.project(spec, self.path_of(spec), stores.get(spec["id"])), self.repositories))
+                self.fresh.update(at=time.time(), projects=projects, cards=self.read_cards(projects))
+            cards, live, closing = self.fresh["cards"], self.agents(), self.read("closing.json")
+            if any(key not in cards for key in closing):
+                threading.Thread(target=self.settle, args=(cards, live), daemon=True).start()
+            pace = self.read_pace()
+            return {**self.fresh, "agents": live, "closing": closing, "linked": self.read("agents.json"), "pace": pace, "choices": {"model": MODELS, "effort": efforts_of(pace["model"])}, "kanban": self.kanban(cards), "labels": self.read_labels()}
+
+    # What the owner does to the tasks
+
+    def add(self, project, text, column):
+        """Writes a task of the owner's at the top of a column. False when it is empty, or there already."""
+        text = " ".join(str(text).split())[:TEXT_MAX]
+        key = f"{project or 'all'}: {text}"
+        with self.staffing:
+            if not text or column not in COLUMNS or key in self.fresh["cards"] or project and project not in self.specs:
+                return False
+            kept = self.read("tasks.json")
+            self.save("tasks.json", {**kept, "tasks": [*kept.get("tasks", []), {"project": project, "text": text}]})
+            self.fresh["at"] = 0
+        self.state()
+        first = self.kanban(self.fresh["cards"])[column]
+        return self.move(key, column, next((one for one in first if one != key), None))
+
+    def move(self, key, column, before):
+        """Puts a card in `column`, ahead of the card `before` or last. False when the page showed a card that has gone."""
+        with self.arranging:
+            cards = self.fresh["cards"]
+            if key not in cards or column not in COLUMNS:
+                return False
+            # A column the owner never arranged stays out of the file, so it keeps following its source.
+            columns = {name: [k for k in keys if k != key] for name, keys in self.read_moves(cards).items()}
+            target = columns[column] = [k for k in self.kanban(cards)[column] if k != key]
+            target.insert(target.index(before) if before in target else len(target), key)
+            self.save_kanban(columns, self.read_labels())
+            return True
+
+    def arrange(self, names):
+        """Puts the columns in this order. False when it does not name each of them once."""
+        with self.arranging:
+            if not self.fresh["at"] or sorted(names) != sorted(COLUMNS):
+                return False
+            columns = self.read_moves(self.fresh["cards"])
+            self.save_kanban({name: columns[name] for name in names}, self.read_labels())
+            return True
+
+    def rename(self, column, label):
+        """Names a column, or gives it back the page's own name when `label` is empty. False when there is no such column."""
+        with self.arranging:
+            if not self.fresh["at"] or column not in COLUMNS or not isinstance(label, str):
+                return False
+            labels = {**self.read_labels(), column: " ".join(label.split())[:LABEL_MAX]}
+            self.save_kanban(self.read_moves(self.fresh["cards"]), {name: text for name, text in labels.items() if text})
+            return True
+
+    def close(self, key):
+        """Closes a task: a line of `notes.json` or `tasks.json` goes at once, and an agent clears the trackers of a repository. False when the page showed a card that has gone."""
+        with self.staffing:
+            card, closing = self.fresh["cards"].get(key), self.read("closing.json")
+            if not card:
+                return False
+            if not card["own"] and "base" in self.specs.get(card["project"], {}):
+                old = closing.get(key)
+                closing[key] = {"agent": self.start_closer(card), "at": int(time.time())}
+                self.save("closing.json", closing)
+                if old and self.is_live(old["agent"]):
+                    self.halt(old["agent"])
+            for name, lines in (("notes.json", "you"), ("tasks.json", "tasks")):
+                if card["file"] == self.named(name):
+                    kept = json.loads((self.folder / name).read_text())
+                    kept[lines] = [one for one in kept[lines] if (one.get("project", ""), one.get("text", "")) != (card["project"], card["text"])]
+                    self.save(name, kept)
+            self.fresh["at"] = 0
+            return True
+
+    # Its agents
+
+    def agents(self):
+        """The sessions of this workspace, those waiting for the owner first, with an `id` when the page can show them."""
+        roots = [self.root, *(self.path_of(one) for one in self.helpers)]
+        found = [{"id": one["id"], **self.read_name(one["name"], one["cwd"]), "status": one["status"], "since": one["since"]} for one in sessions() if any(Path(one["cwd"]).is_relative_to(root) for root in roots)]
+        return sorted(found, key=lambda a: ({"waiting": 0, "busy": 1}.get(a["status"], 2), -a["since"]))
+
+    def read_name(self, name, folder):
+        """The app a session works on, from the prefix of its name or its folder, and the rest of the name."""
+        prefix, _, rest = name.partition(": ")
+        for id, spec in self.specs.items():
+            if rest and prefix in (id, Path(spec.get("folder", ".")).name):
+                return {"app": id, "name": rest}
+        outside = (one["id"] for one in self.helpers if not self.path_of(one).is_relative_to(self.root) and Path(folder).is_relative_to(self.path_of(one)))
+        return {"app": next(outside, ""), "name": name}
+
+    def read_pace(self):
+        """The model and effort of the agents to open."""
+        saved = self.read("pace.json")
+        model = saved["model"] if saved.get("model") in MODELS else next(iter(MODELS))
+        efforts = list(efforts_of(model))
+        return {"model": model, "effort": saved["effort"] if saved.get("effort") in efforts else efforts[0]}
+
+    def set_pace(self, name, value):
+        with self.staffing:
+            if value not in list({"model": MODELS, "effort": EFFORTS}.get(name, ())):
+                return False
+            self.save("pace.json", {**self.read("pace.json"), name: value})
+            return True
+
+    def role(self, id):
+        """The line that gives an agent its project: the workspace's own words, or the folder to read."""
+        spec = self.specs.get(id) or {"id": id, "name": self.name}
+        if "role" in spec:
+            return spec["role"]
+        if self.take_role:
+            return self.take_role.format(id=id or self.id)
+        folder = f", in {spec['folder']}" if spec.get("folder", ".") != "." else ""
+        return f"Work on {spec['name']}{folder}. Read the AGENTS.md or CLAUDE.md of its folder first, if it has one."
+
+    def start_lasting(self, id):
+        """Opens an agent without a task, whose role is an instruction that `/clear` leaves."""
+        pace, spec = self.read_pace(), self.specs[id]
+        folder = self.path_of(spec)
+        # Gemini takes no instruction of ours, but reads the AGENTS.md of the folder it starts in. The others start where the owner already trusts them.
+        if folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
+            folder = self.root
+        role = f"You are the lasting agent named {id}, which the owner opens from the {self.name} workspace of Régie instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(id)}"
+        return starter(pace)(folder, id, pace, role=role)
+
+    def start_on(self, card):
+        pace = self.read_pace()
+        source = "" if card["own"] else f", from {card['file']}. Read its entry and the code it concerns, then"
+        prompt = f"""{self.role(card["project"])}
+
+Take this task of the {self.name} board: "{card["text"]}"{source or "."} {"say" if source else "Say"} in a few lines, in {self.language}, where it stands and what you would do. Change nothing before my go."""
+        return starter(pace)(self.root, f"{card['project'] or 'all'}: {card['text'][:NAME_MAX]}", pace, prompt=prompt)
+
+    def start_closer(self, card):
+        pace, notes = {**self.read_pace(), "effort": CLOSE_EFFORT}, self.named("notes.json")
+        own = " The board has just removed that line itself." if card["file"] == notes else f" Remove its line from {notes} too, if it has one."
+        prompt = f"""{self.role(card["project"])}
+
+The owner closes this task of the {self.name} board as done: "{card["text"]}", from {card["file"]}.{own} Remove its entry from the trackers of {self.specs[card["project"]]["folder"]}, following the repository's rules, and commit those files alone, by path, without pushing. Do no other work. If the entry still holds open work, leave it as it is and say in two lines, in {self.language}, what is left."""
+        return starter(pace)(self.root, f"{card['project']}: Close {card['text'][:NAME_MAX]}", pace, prompt=prompt)
+
+    def settle(self, cards, live):
+        """Stops the agents of a task that has left the board, the one that closed it and its own, once their turn is over."""
+        if not self.staffing.acquire(blocking=False):
+            return
+        try:
+            closing, linked = self.read("closing.json"), self.read("agents.json")
+            status = {one["id"]: one["status"] for one in live}
+            for key, one in list(closing.items()):
+                if key in cards or status.get(one["agent"]) in ("busy", "waiting") or time.time() - one["at"] < CLOSE_STARTS_S:
+                    continue
+                for agent in (one["agent"], linked.get(key)):
+                    if status.get(agent) == "idle":
+                        self.halt(agent)
+                del closing[key]
+                self.save("closing.json", closing)
+        except terminal.Refused as refusal:
+            print(refusal, file=sys.stderr)
+        finally:
+            self.staffing.release()
+
+    def open_agent(self, key, renew=False):
+        """Starts the agent of a card or of an app, unless it has one to keep. False when the page showed a card that has gone."""
+        with self.staffing:
+            cards, linked = self.fresh["cards"], self.read("agents.json")
+            if key not in cards and key not in self.specs:
+                return False
+            old = linked.get(key)
+            if not old or renew or not (self.is_live(old) or self.is_kept(old)):
+                agent = self.start_lasting(key) if key in self.specs else self.start_on(cards[key])
+                self.save("agents.json", {**{k: a for k, a in linked.items() if k in cards or k in self.specs}, key: agent})
+                if old and self.is_live(old):
+                    self.halt(old)
+            return True
+
+    def is_live(self, agent):
+        return any(agent == one["id"] for one in self.agents() if one["id"])
+
+    def is_kept(self, agent):
+        """Whether a stopped agent still has its conversation."""
+        return agent in hosted.saved() if hosted.owns(agent) else terminal.exists(self.root, agent)
+
+    def halt(self, agent):
+        hosted.stop(agent) if hosted.owns(agent) else terminal.stop(self.root, agent)
+
+    def knows(self, agent):
+        return agent in self.read("agents.json").values() or any(agent == one["agent"] for one in self.read("closing.json").values()) or self.is_live(agent)
+
+    def stop_agent(self, agent):
+        if not self.knows(agent):
+            return False
+        self.halt(agent)
+        return True

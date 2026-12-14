@@ -1,0 +1,6 @@
+__pycache__/
+.DS_Store
+regie.log
+*.tmp
+hosted.json
+workspaces/
