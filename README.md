@@ -20,7 +20,7 @@ A folder with a `workspace.json`. Only `name` is required.
 - `projects`: each has an `id`, a `name`, an `icon` (the names are in `ICONS`, in `index.html`), a `color` or a `theme`, and a `folder` from the root.
 - `agents`: lasting agents that are no project, ahead of the others, in the same form.
 - `take_role`: the words that give an agent its project, with `{id}`. Without it, the agent is told to read its folder's AGENTS.md. `role` says it for one project.
-- `language`: the one its agents answer in. `mark`: its logo, as a `viewBox`, a `path` and a `lean` in degrees.
+- `language`: the one its agents answer in. `mark`: its logo, as a `viewBox` and a `path`, or an `icon` and a `color` of the same names as a project's.
 
 A project with a `base` branch is a repository: it takes a line in Releases, under its `theme`, and its trackers feed the board. `live` is the branch or `live_tag` the tag that its users have, `deploy` the workflow that releases it, `version` the file that names its version or `run_version` a form with `{number}`, `staging` the site that `base` deploys, `prose` a repository whose Markdown is the product, and `to_release` the words for what waits after `base`. A workspace without a repository shows its tasks alone.
 
@@ -36,9 +36,9 @@ A task comes from four places, and starts in the column its source gives it unti
 
 ## Agents
 
-Each project has a lasting agent, in the first line of the strip. It costs nothing before its first message, and its role is a system prompt, so `/clear` gives a blank conversation that still knows its project. A card of the Priority column opens an agent on its task, which waits for the owner's go before any change. The check in the panel closes the task of a card, and for any other agent the conversation: it stops, and its project opens a blank one next time. The second line lists the other sessions of the workspace: those started in a terminal window stay there. The icon is the project, its dot the state: green works, and no longer pulses once the turn is over and a shell or a Monitor still runs, amber waits for the owner, grey is idle, none is off.
+Each project has a lasting agent, in the first line of agents. It costs nothing before its first message, and its role is a system prompt, so `/clear` gives a blank conversation that still knows its project. A card of the Priority column opens an agent on its task, which waits for the owner's go before any change. The check in the panel closes the task of a card, and for any other agent the conversation: it stops, and its project opens a blank one next time. The second line lists the other sessions of the workspace: those started in a terminal window stay there. The icon is the project, its dot the state: green works, and no longer pulses once the turn is over and a shell or a Monitor still runs, amber waits for the owner, grey is idle, none is off.
 
-- The menu under the strip's title chooses the model and the effort of the next agents. `MODELS` in `workspace.py` names the largest model of each family, pinned to its version: edit it when a new one comes out. The panel's round arrow starts an agent over with the choice.
+- The menu at the top right chooses the model and the effort of the next agents. `MODELS` in `workspace.py` names the largest model of each family, pinned to its version: edit it when a new one comes out. The panel's round arrow starts an agent over with the choice.
 - Claude's models run in `claude --bg`. A `gpt-` model runs in Codex and a `gemini-` one in Antigravity (`agy`), which have no background sessions: `hosted.py` keeps each one in a private tmux (`tmux -L margot ls`), reads its state from its terminal's title, and resumes it from `hosted.json`.
 - Antigravity takes no system prompt, so a lasting Gemini agent starts in its project's folder, whose AGENTS.md gives the role.
 - The panel is the real terminal, drawn by xterm.js: questions and permission prompts are answered there. Closing it, or restarting Margot, leaves the agent running.
