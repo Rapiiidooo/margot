@@ -1,4 +1,4 @@
-"""The agents of Codex and Antigravity. Neither CLI has background sessions, so each agent lives in a tmux that only Régie uses, and `hosted.json` keeps what resumes it."""
+"""The agents of Codex and Antigravity. Neither CLI has background sessions, so each agent lives in a tmux that only Margot uses, and `hosted.json` keeps what resumes it."""
 import json
 import secrets
 import shlex
@@ -14,7 +14,7 @@ import terminal
 HERE = Path(__file__).resolve().parent
 CODEX = shutil.which("codex") or str(Path.home() / ".local" / "bin" / "codex")
 AGY = shutil.which("agy") or "/opt/homebrew/bin/agy"
-TMUX = [shutil.which("tmux") or "/opt/homebrew/bin/tmux", "-L", "regie", "-f", str(HERE / "tmux.conf")]
+TMUX = [shutil.which("tmux") or "/opt/homebrew/bin/tmux", "-L", "margot", "-f", str(HERE / "tmux.conf")]
 ROLLOUTS = Path.home() / ".codex" / "sessions"
 SAVED = HERE / "hosted.json"
 # Both CLIs write in the title of their terminal what they do and which conversation they hold, as `state | id`.

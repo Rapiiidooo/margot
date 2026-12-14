@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Régie</title>
+<title>Margot</title>
 <link rel="icon" id="icon" href="data:,">
 <link rel="stylesheet" href="/xterm.css">
 <style>
@@ -145,6 +145,7 @@
   .agent-row .tile svg { width: 15px; height: 15px }
   .agent-row .tile::after { content: ""; position: absolute; right: -5px; bottom: -5px; box-sizing: content-box; width: 8px; height: 8px; border: 2.5px solid var(--card); border-radius: 50%; background: var(--top) }
   .agent-row.busy .tile::after { background: var(--live); animation: breathe 1.8s ease-in-out infinite }
+  .agent-row.shell .tile::after { background: var(--live) }
   .agent-row.asks .tile::after { background: var(--wait) }
   .agent-row.asks i { color: var(--wait); font-weight: 560 }
   .agent-row.idle b, .agent-row.off b { color: var(--ink-2) }
@@ -201,6 +202,7 @@
   .card .agent:disabled { cursor: progress }
   .mood::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--ink-3) }
   .mood.busy::before { border: 0; background: var(--live); animation: breathe 1.8s ease-in-out infinite }
+  .mood.shell::before { border: 0; background: var(--live) }
   .mood.idle::before { border: 0; background: var(--top) }
   .mood.left::before, .mood.asks::before { border: 0; background: var(--wait) }
   .card.open { box-shadow: inset 0 0 0 1.5px var(--you) }
@@ -376,7 +378,7 @@ const ICONS = {
 };
 const tile = ({ icon, color }) => { const t = document.createElement('template'); t.innerHTML = `<span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon] || ICONS.layers}</svg></span>`; const one = t.content.firstChild; if (color) one.style.setProperty('--tint', color); return one; };
 const app = (id) => WS.apps[id] || { name: 'All projects', icon: 'layers', color: '' };
-// Régie's own mark, a board beside its terminals, for a workspace that has none.
+// Margot's own mark, a board beside its terminals, for a workspace that has none.
 const MARK = { viewBox: '0 0 56 36', path: 'M6 0h20a6 6 0 0 1 6 6v24a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6ZM42 0h9a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5ZM42 20h9a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-5v-6a5 5 0 0 1 5-5Z' };
 const drawn = ({ viewBox, path }) => { const t = document.createElement('template'); t.innerHTML = '<svg aria-hidden="true"><path fill="currentColor"/></svg>'; const one = t.content.firstChild; one.setAttribute('viewBox', viewBox); one.firstChild.setAttribute('d', path); return one; };
 {
@@ -415,7 +417,7 @@ function workspaces(s) {
     const a = el('a', `option ${one.id === WS.id ? 'here' : ''}`, face, one.name, el('small', k ? 'asks' : '', k ? (k > 1 ? `${k} need you` : 'Needs you') : ''), check);
     a.href = `/${one.id}`;
     return a;
-  }), el('p', 'foot', el('code', '', 'regie new <name>'), ' adds one'));
+  }), el('p', 'foot', el('code', '', 'margot new <name>'), ' adds one'));
 }
 workspaces({ waiting: {} });
 // A menu opens under its button, its choice under the keyboard.
@@ -645,14 +647,15 @@ async function send(path, asked) {
     draw(await r.json());
   } catch { shown = ''; read(); }
 }
-const MOODS = { busy: 'Working', asks: 'Needs you', idle: 'Idle', off: 'Stopped' };
+const MOODS = { busy: 'Working', shell: 'Shell running', asks: 'Needs you', idle: 'Idle', off: 'Stopped' };
 const HINTS = {
   busy: 'Working, click to watch',
+  shell: 'Turn finished, a shell still runs, click to watch',
   asks: 'Waiting for you, click to reply',
   idle: 'Turn finished, click to reply',
   off: 'Stopped, click to resume the conversation',
 };
-const temper = (a) => (a ? { busy: 'busy', waiting: 'asks' }[a.status] || 'idle' : 'off');
+const temper = (a) => (a ? { busy: 'busy', shell: 'shell', waiting: 'asks' }[a.status] || 'idle' : 'off');
 const mood = (s, id) => temper(s.agents.find((a) => a.id === id));
 const time = (text) => tip(el('time', '', text), 'Estimated work left, waits excluded');
 function kanban(s) {
@@ -728,7 +731,7 @@ function closerOf(s, key) {
   const one = s.closing[key];
   if (!one) return shutting.has(key) ? 'busy' : '';
   const feel = mood(s, one.agent);
-  return feel === 'asks' || feel === 'busy' ? feel : Date.now() / 1000 - one.at < 20 ? 'busy' : 'left';
+  return feel === 'asks' ? feel : feel === 'busy' || feel === 'shell' ? 'busy' : Date.now() / 1000 - one.at < 20 ? 'busy' : 'left';
 }
 // Starting one takes seconds, and the column is drawn again meanwhile.
 let starting = null;
@@ -774,7 +777,7 @@ async function show({ key, id, renew }) {
     starting = key;
     redraw();
     const r = await post(renew ? '/agent/renew' : '/agent/open', { key }).catch(() => null);
-    const said = r?.ok ? await r.json() : r?.status === 502 ? await r.text() : 'Régie did not answer, or this task has left the board.';
+    const said = r?.ok ? await r.json() : r?.status === 502 ? await r.text() : 'Margot did not answer, or this task has left the board.';
     starting = null;
     if (r?.ok) draw(said); else redraw();
     if (desk !== mine) return;
@@ -995,7 +998,7 @@ function fresh() {
   const late = last ? Date.now() - last > 25000 : failed;
   $('board').classList.toggle('stalled', late && !now);
   $('logo').classList.toggle('lost', late);
-  const text = late ? 'Régie is stopped: run regie' : notice;
+  const text = late ? 'Margot is stopped: run margot' : notice;
   if ($('fresh').lastChild.textContent !== text) $('fresh').lastChild.textContent = text;
 }
 const busy = () => held || heldColumn || composing || document.querySelector('.column input');

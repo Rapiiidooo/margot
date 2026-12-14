@@ -225,7 +225,7 @@ class Workspace:
         """The sessions of this workspace, those waiting for the owner first, with an `id` when the page can show them."""
         roots = [self.root, *(self.path_of(one) for one in self.helpers)]
         found = [{"id": one["id"], **self.read_name(one["name"], one["cwd"]), "status": one["status"], "since": one["since"]} for one in sessions() if any(Path(one["cwd"]).is_relative_to(root) for root in roots)]
-        return sorted(found, key=lambda a: ({"waiting": 0, "busy": 1}.get(a["status"], 2), -a["since"]))
+        return sorted(found, key=lambda a: ({"waiting": 0, "busy": 1, "shell": 2}.get(a["status"], 3), -a["since"]))
 
     def read_name(self, name, folder):
         """The app a session works on, from the prefix of its name or its folder, and the rest of the name."""
@@ -267,7 +267,7 @@ class Workspace:
         # Gemini takes no instruction of ours, but reads the AGENTS.md of the folder it starts in. The others start where the owner already trusts them.
         if folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
             folder = self.root
-        role = f"You are the lasting agent named {id}, which the owner opens from the {self.name} workspace of Régie instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(id)}"
+        role = f"You are the lasting agent named {id}, which the owner opens from the {self.name} workspace of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(id)}"
         return starter(pace)(folder, id, pace, role=role)
 
     def start_on(self, card):
@@ -294,7 +294,7 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
             closing, linked = self.read("closing.json"), self.read("agents.json")
             status = {one["id"]: one["status"] for one in live}
             for key, one in list(closing.items()):
-                if key in cards or status.get(one["agent"]) in ("busy", "waiting") or time.time() - one["at"] < CLOSE_STARTS_S:
+                if key in cards or status.get(one["agent"]) in ("busy", "shell", "waiting") or time.time() - one["at"] < CLOSE_STARTS_S:
                     continue
                 for agent in (one["agent"], linked.get(key)):
                     if status.get(agent) == "idle":

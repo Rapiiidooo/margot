@@ -1,6 +1,6 @@
 __pycache__/
 .DS_Store
-regie.log
+margot.log
 *.tmp
 hosted.json
 workspaces/

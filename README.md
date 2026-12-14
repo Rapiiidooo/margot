@@ -1,16 +1,16 @@
-# Régie
+# Margot
 
-The room the owner works from: one local page per workspace, with its releases, its tasks and the agents that work on them.
+The colleague who knows where everything stands: one local page per workspace, with its releases, its tasks and the agents that work on them.
 
 ```bash
-regie                       # opens http://localhost:4790, and starts it when it isn't running
-regie new "Perso"           # makes a workspace in workspaces/, or in the folder given after the name
-regie add <folder>          # takes a folder that has a workspace.json
-regie restart               # after an edit of Régie or of a workspace.json: the open pages reload by themselves
-regie stop                  # stops it, the agents going on
+margot                       # opens http://localhost:4790, and starts it when it isn't running
+margot new "Perso"           # makes a workspace in workspaces/, or in the folder given after the name
+margot add <folder>          # takes a folder that has a workspace.json
+margot restart               # after an edit of Margot or of a workspace.json: the open pages reload by themselves
+margot stop                  # stops it, the agents going on
 ```
 
-`regie.py` serves the pages on this Mac alone, `workspace.py` holds the tasks and the agents of one, `repository.py` reads Git, GitHub and the trackers, and `index.html` is the page. The list of workspaces is `~/.config/regie/workspaces.json`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
+`margot.py` serves the pages on this Mac alone, `workspace.py` holds the tasks and the agents of one, `repository.py` reads Git, GitHub and the trackers, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
 
 ## A workspace
 
@@ -32,14 +32,14 @@ A task comes from four places, and starts in the column its source gives it unti
 - `notes.json`: `you`, what waits for the owner, and `stores`, what an app store holds.
 - `tasks/todo*.md` and `docs/milestones.md` of each repository, never copied: `repository.backlog` reads them.
 
-`kanban.json` keeps the columns, and `estimates.json` the work left on a card, by its key. The check of a card closes its task. A line of `tasks.json` or `notes.json` goes at once. For a repository, a new agent, at medium effort, then removes the entry from the trackers and commits them by path. It leaves an entry that still holds open work, and the card says Not closed. Once the card is gone, Régie stops that agent and the task's own, if idle.
+`kanban.json` keeps the columns, and `estimates.json` the work left on a card, by its key. The check of a card closes its task. A line of `tasks.json` or `notes.json` goes at once. For a repository, a new agent, at medium effort, then removes the entry from the trackers and commits them by path. It leaves an entry that still holds open work, and the card says Not closed. Once the card is gone, Margot stops that agent and the task's own, if idle.
 
 ## Agents
 
-Each project has a lasting agent, in the first line of the strip. It costs nothing before its first message, and its role is a system prompt, so `/clear` gives a blank conversation that still knows its project. A card of the Priority column opens an agent on its task, which waits for the owner's go before any change. The second line lists the other sessions of the workspace: those started in a terminal window stay there. The icon is the project, its dot the state: green works, amber waits for the owner, grey is idle, none is off.
+Each project has a lasting agent, in the first line of the strip. It costs nothing before its first message, and its role is a system prompt, so `/clear` gives a blank conversation that still knows its project. A card of the Priority column opens an agent on its task, which waits for the owner's go before any change. The second line lists the other sessions of the workspace: those started in a terminal window stay there. The icon is the project, its dot the state: green works, and no longer pulses once the turn is over and a shell or a Monitor still runs, amber waits for the owner, grey is idle, none is off.
 
 - The menu under the strip's title chooses the model and the effort of the next agents. `MODELS` in `workspace.py` names the largest model of each family, pinned to its version: edit it when a new one comes out. The panel's round arrow starts an agent over with the choice.
-- Claude's models run in `claude --bg`. A `gpt-` model runs in Codex and a `gemini-` one in Antigravity (`agy`), which have no background sessions: `hosted.py` keeps each one in a private tmux (`tmux -L regie ls`), reads its state from its terminal's title, and resumes it from `hosted.json`.
+- Claude's models run in `claude --bg`. A `gpt-` model runs in Codex and a `gemini-` one in Antigravity (`agy`), which have no background sessions: `hosted.py` keeps each one in a private tmux (`tmux -L margot ls`), reads its state from its terminal's title, and resumes it from `hosted.json`.
 - Antigravity takes no system prompt, so a lasting Gemini agent starts in its project's folder, whose AGENTS.md gives the role.
-- The panel is the real terminal, drawn by xterm.js: questions and permission prompts are answered there. Closing it, or restarting Régie, leaves the agent running.
+- The panel is the real terminal, drawn by xterm.js: questions and permission prompts are answered there. Closing it, or restarting Margot, leaves the agent running.
 - Permissions are the owner's own settings. The page answers only to `localhost`, and takes orders only from itself.

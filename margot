@@ -1,0 +1,49 @@
+#!/bin/bash
+# margot [workspace]           opens Margot, and starts it when it isn't running
+# margot restart               takes an edit of Margot or of a workspace.json, the open pages reloading by themselves
+# margot stop                  stops it, the agents going on
+# margot new <name> [folder]   makes a workspace, in workspaces/ without a folder
+# margot add <folder>          takes a folder that has a workspace.json
+set -uo pipefail
+dir=$(dirname "$(readlink -f "$0")")
+port=4790
+url="http://localhost:$port"
+
+running() { curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$url/xterm.css" | grep -q 200; }
+
+start() {
+  nohup python3 "$dir/margot.py" "$port" >/dev/null 2>"$dir/margot.log" &
+  for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; running && return; done
+  echo "Margot did not start:"
+  tail -5 "$dir/margot.log"
+  exit 1
+}
+
+stop() {
+  pkill -f "$dir/margot.py $port" || return 1
+  while pgrep -f "$dir/margot.py $port" >/dev/null; do sleep 0.1; done
+}
+
+case "${1:-}" in
+  stop)
+    stop && echo "Margot is stopped." || echo "Margot was not running."
+    ;;
+  restart)
+    stop
+    start
+    echo "Margot has restarted: $url"
+    ;;
+  new | add)
+    python3 "$dir/register.py" "$@" || exit 1
+    stop
+    start
+    ;;
+  -*)
+    sed -n '2,6s/^# //p' "$0"
+    exit 1
+    ;;
+  *)
+    running || start
+    open "$url/${1:-}"
+    ;;
+esac

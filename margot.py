@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Régie: one local page per workspace, with its releases, its tasks and the agents that work on them."""
+"""Margot: one local page per workspace, with its releases, its tasks and the agents that work on them."""
 import json
 import os
 import re
@@ -13,7 +13,7 @@ import terminal
 from workspace import Workspace
 
 HERE = Path(__file__).resolve().parent
-REGISTER = Path(os.environ.get("REGIE_REGISTER") or Path.home() / ".config" / "regie" / "workspaces.json")
+REGISTER = Path(os.environ.get("MARGOT_REGISTER") or Path.home() / ".config" / "margot" / "workspaces.json")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4790
 # Read once, so that an open page reloads on a restart and never on a half-written edit.
 PAGE = (HERE / "index.html").read_text()
@@ -68,7 +68,7 @@ class Handler(BaseHTTPRequestHandler):
         return (WORKSPACES[first], rest) if first in WORKSPACES else (None, self.path.removeprefix("/"))
 
     def do_POST(self):
-        # Any site may post here: only Régie's own page names this origin.
+        # Any site may post here: only Margot's own page names this origin.
         if not self.is_local() or self.headers.get("Origin") != f"http://{self.headers['Host']}":
             return self.send_error(403)
         at, path = self.route()
@@ -154,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     if not WORKSPACES:
-        sys.exit("Régie has no workspace yet: regie new <name> makes one.")
+        sys.exit("Margot has no workspace yet: margot new <name> makes one.")
     try:
         os.setsid()  # Started by the command, it outlives the terminal or the session that called it.
     except PermissionError:
