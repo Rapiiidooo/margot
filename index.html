@@ -16,10 +16,10 @@
     --name: 168px; --badge: 72px;
     --cols: 1fr 1fr 1.25fr 1fr 1.45fr;
     --panel: clamp(680px, 44vw, 1080px);
-    --widest: calc(100vw - clamp(16px, 4vw, 56px) - 376px);  /* The board keeps 340 px beside an agent. */
+    --widest: calc(100vw - 388px);  /* The board keeps 340 px beside an agent. */
   }
   * { box-sizing: border-box; margin: 0 }
-  body { background: var(--page); color: var(--ink); font: 15px/1.45 -apple-system, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; padding: 16px clamp(16px, 4vw, 56px) 16px }
+  body { background: var(--page); color: var(--ink); font: 15px/1.45 -apple-system, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; padding: 16px }
   h1 { font: inherit }
 
   /* The top is built as an agent's panel is: a tile, a title, the actions on the right, then what it holds. */
@@ -164,7 +164,7 @@
   #agents-more:hover { background: var(--top); color: var(--ink) }
   @keyframes breathe { 50% { opacity: .3 } }
 
-  .kanban { margin-top: 16px; display: flex; gap: 20px; overflow-x: auto; border-radius: 20px }
+  .kanban { margin-top: 16px; display: flex; gap: 16px; overflow-x: auto; border-radius: 20px }
   .column { flex: 1 0 256px; display: flex; flex-direction: column; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); min-width: 0; transition: background .15s }
   .column.over { background: #202022 }
   .column.held { opacity: .5 }
@@ -234,12 +234,12 @@
   /* Claude takes the mouse, for which xterm.js shows an arrow: the text is still there to select. */
   #screen, #screen .xterm:not(.xterm-cursor-pointer) { cursor: text }
   #screen { min-width: 0; margin: 10px 4px 12px 16px; overflow: hidden }
-  @media (width >= 1200px) { body[data-agent] { padding-right: calc(var(--panel) + 36px) } }
+  @media (width >= 1200px) { body[data-agent] { padding-right: calc(var(--panel) + 32px) } }
   /* A folded column leaves its room to the terminal: an open one keeps 340 px. */
-  @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - clamp(16px, 4vw, 56px) - var(--unfolded, 4) * 340px - (4 - var(--unfolded, 4)) * 46px - 96px) } }
+  @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - var(--unfolded, 4) * 340px - (4 - var(--unfolded, 4)) * 46px - 96px) } }
   @media (width < 1200px) { :root { --widest: calc(100vw - 32px) } #panel { width: min(var(--panel), 100vw - 32px) } }
   /* It fills the space between the board and the panel. */
-  #grip { position: absolute; top: 20px; bottom: 20px; left: -20px; width: 20px; display: grid; place-items: center; outline: 0; cursor: col-resize; touch-action: none }
+  #grip { position: absolute; top: 20px; bottom: 20px; left: -16px; width: 16px; display: grid; place-items: center; outline: 0; cursor: col-resize; touch-action: none }
   #grip::before { content: ""; width: 4px; height: 44px; border-radius: 2px; background: var(--top); transition: height .15s, background .15s }
   #grip:hover::before, #grip.held::before { height: 72px; background: var(--ink-2) }
   #grip:focus-visible::before { height: 72px; background: var(--you) }
@@ -269,7 +269,7 @@
   @container (max-width: 1040px) { .unit { display: none } }
   @container (max-width: 700px) { #apps b { position: absolute; clip-path: inset(50%) } #apps .agent-row:not(.asks) i { display: none } }
   @media (width >= 2520px) {
-    main { display: grid; grid-template-columns: clamp(1260px, 30%, 1500px) minmax(0, 1fr); column-gap: 20px; align-items: start }
+    main { display: grid; grid-template-columns: clamp(1260px, 30%, 1500px) minmax(0, 1fr); column-gap: 16px; align-items: start }
     .top { grid-column: 1 / -1 }
     nav { display: none }
     .solo main { grid-template-columns: minmax(0, 1fr) }
