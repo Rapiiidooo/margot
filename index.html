@@ -16,6 +16,7 @@
     --name: 168px; --badge: 72px;
     --cols: 1fr 1fr 1.25fr 1fr 1.45fr;
     --panel: clamp(680px, 44vw, 1080px);
+    --widest: calc(100vw - clamp(16px, 4vw, 56px) - 376px);  /* The board keeps 340 px beside an agent. */
   }
   * { box-sizing: border-box; margin: 0 }
   body { background: var(--page); color: var(--ink); font: 15px/1.45 -apple-system, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; padding: 16px clamp(16px, 4vw, 56px) 16px }
@@ -236,7 +237,13 @@
   @media (width >= 1200px) { body[data-agent] { padding-right: calc(var(--panel) + 36px) } }
   /* A folded column leaves its room to the terminal: an open one keeps 340 px. */
   @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - clamp(16px, 4vw, 56px) - var(--unfolded, 4) * 340px - (4 - var(--unfolded, 4)) * 46px - 96px) } }
-  @media (width < 1200px) { #panel { width: min(var(--panel), 100vw - 32px) } }
+  @media (width < 1200px) { :root { --widest: calc(100vw - 32px) } #panel { width: min(var(--panel), 100vw - 32px) } }
+  /* It fills the space between the board and the panel. */
+  #grip { position: absolute; top: 20px; bottom: 20px; left: -20px; width: 20px; display: grid; place-items: center; outline: 0; cursor: col-resize; touch-action: none }
+  #grip::before { content: ""; width: 4px; height: 44px; border-radius: 2px; background: var(--top); transition: height .15s, background .15s }
+  #grip:hover::before, #grip.held::before { height: 72px; background: var(--ink-2) }
+  #grip:focus-visible::before { height: 72px; background: var(--you) }
+  @media (width < 700px) { #grip { display: none } }
   @media (2520px <= width < 3640px) { [data-agent] main { grid-template-columns: minmax(0, 1fr) } [data-agent] nav { display: flex } [data-agent] main[data-view=tasks] #themes, [data-agent] main[data-view=releases] .kanban { display: none } }
 
   #tip { position: fixed; z-index: 2; width: max-content; max-width: min(440px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
@@ -304,6 +311,7 @@
   <div class="kanban" id="kanban"></div>
 </main>
 <aside id="panel" aria-label="Agent" hidden>
+  <div id="grip" role="separator" aria-orientation="vertical" aria-controls="panel" tabindex="0"></div>
   <header><span class="tile"></span><h2 id="panel-title"></h2><span class="mood" id="panel-mood" role="status"></span><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
   <div id="screen"></div>
 </aside>
@@ -333,7 +341,8 @@ function point(node) {
     box.hidden = false;
     const at = node.getBoundingClientRect();
     box.style.left = `${Math.max(8, Math.min(at.left + (at.width - box.offsetWidth) / 2, innerWidth - box.offsetWidth - 8))}px`;
-    box.style.top = `${at.bottom + box.offsetHeight + 16 > innerHeight ? at.top - box.offsetHeight - 8 : at.bottom + 8}px`;
+    const end = at.height > innerHeight / 2 ? at.top + at.height / 2 + 40 : at.bottom;  // A tall bar is held by its middle.
+    box.style.top = `${end + box.offsetHeight + 16 > innerHeight ? at.top - box.offsetHeight - 8 : end + 8}px`;
   }, node.matches('button, select') ? 150 : 700);
 }
 // A click draws the page again under a still pointer, which would bring the tooltip back.
@@ -818,9 +827,11 @@ function attach(mine) {
   term.unicode.activeVersion = '11';  // Claude counts an emoji as two cells.
   term.open($('screen'));
   const left = new AbortController();
-  const size = new ResizeObserver(() => fit.fit());
+  // Claude draws itself again at each new size, so a drag counts once it slows down.
+  let resizing = 0;
+  const size = new ResizeObserver(() => { clearTimeout(resizing); resizing = setTimeout(() => fit.fit(), 60); });
   size.observe($('screen'));
-  mine.leave = () => { left.abort(); size.disconnect(); term.dispose(); };
+  mine.leave = () => { left.abort(); clearTimeout(resizing); size.disconnect(); term.dispose(); };
   let screen = '';
   let typed = '';
   let sending = false;
@@ -837,9 +848,11 @@ function attach(mine) {
     term.reset();
     fit.fit();
     try {
-      const r = await post('/screen', { agent: mine.id, cols: term.cols, rows: term.rows }, left.signal);
+      const { cols, rows } = term;
+      const r = await post('/screen', { agent: mine.id, cols, rows }, left.signal);
       if (!r.ok) throw new Error(r.status);
       screen = r.headers.get('X-Screen');
+      if (term.cols !== cols || term.rows !== rows) post('/screen/size', { screen, cols: term.cols, rows: term.rows }).catch(() => {});
       const reader = r.body.getReader();
       for (let part = await reader.read(); !part.done; part = await reader.read()) term.write(part.value);
     } catch { /* the line below says it */ }
@@ -876,6 +889,33 @@ for (const [id, path, text, act] of [
   tip(b, text);
   b.onclick = act;
 }
+// The owner's width, as a share of the window, or the page's own when there is none.
+let share = Number(localStorage.getItem('panel')) || 0;
+function widen(to) {
+  share = to && Math.min(Math.max(to, .1), 1);
+  if (share) document.body.style.setProperty('--panel', `clamp(420px, ${(share * 100).toFixed(2)}vw, var(--widest))`);
+  else document.body.style.removeProperty('--panel');
+  share ? localStorage.setItem('panel', share) : localStorage.removeItem('panel');
+  $('grip').setAttribute('aria-valuenow', Math.round(($('panel').offsetWidth / innerWidth) * 100));
+}
+widen(share);
+tip($('grip'), 'Drag to resize, double-click to reset');
+$('grip').onpointerdown = (e) => {
+  if (e.button) return;
+  e.preventDefault();
+  const off = $('panel').offsetWidth + e.clientX;
+  $('grip').setPointerCapture(e.pointerId);
+  $('grip').classList.add('held');
+  $('grip').onpointermove = (e) => widen((off - e.clientX) / innerWidth);
+  $('grip').onlostpointercapture = () => { $('grip').classList.remove('held'); $('grip').onpointermove = null; if (share) widen($('panel').offsetWidth / innerWidth); };
+};
+$('grip').onmousedown = (e) => e.preventDefault();  // The terminal keeps the keyboard.
+$('grip').ondblclick = () => widen(0);
+$('grip').onkeydown = (e) => {
+  const step = { ArrowLeft: 40, ArrowRight: -40 }[e.key];
+  if (step) { e.preventDefault(); widen(($('panel').offsetWidth + step) / innerWidth); }
+  if (e.key === 'Home') widen(0);
+};
 function panel(s) {
   if (!desk) return;
   const c = s.cards[desk.key];

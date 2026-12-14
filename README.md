@@ -41,5 +41,5 @@ Each project has a lasting agent, in the first line of agents. It costs nothing 
 - The menu at the top right chooses the model and the effort of the next agents. `MODELS` in `workspace.py` names the largest model of each family, pinned to its version: edit it when a new one comes out. The panel's round arrow starts an agent over with the choice.
 - Claude's models run in `claude --bg`. A `gpt-` model runs in Codex and a `gemini-` one in Antigravity (`agy`), which have no background sessions: `hosted.py` keeps each one in a private tmux (`tmux -L margot ls`), reads its state from its terminal's title, and resumes it from `hosted.json`.
 - Antigravity takes no system prompt, so a lasting Gemini agent starts in its project's folder, whose AGENTS.md gives the role.
-- The panel is the real terminal, drawn by xterm.js: questions and permission prompts are answered there. Closing it, or restarting Margot, leaves the agent running.
+- The panel is the real terminal, drawn by xterm.js: questions and permission prompts are answered there. The bar on its left sets its width, kept as a share of the window, and a double click gives back the automatic one, which grows as columns fold. Closing it, or restarting Margot, leaves the agent running.
 - Permissions are the owner's own settings. The page answers only to `localhost`, and takes orders only from itself.
