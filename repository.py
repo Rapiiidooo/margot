@@ -110,7 +110,7 @@ def version_at(repo, ref, file):
 
 def plain(text):
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text).replace("`", "").replace("**", "").strip(" .:;")
-    return text[:1].upper() + text[1:] if re.match(r"[a-z]+(?![\w.-])", text) else text  # A name such as project-docs keeps its case.
+    return text[:1].upper() + text[1:] if re.match(r"[a-z]+(?![\w.-])", text) else text  # A name such as my-app keeps its case.
 
 
 def backlog(repo):

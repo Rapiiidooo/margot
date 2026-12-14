@@ -84,6 +84,7 @@ class Handler(BaseHTTPRequestHandler):
             "agent/renew": lambda a: at.open_agent(a["key"], renew=True),
             "agent/pace": lambda a: at.set_pace(a["name"], a["value"]),
             "agent/stop": lambda a: at.stop_agent(a["agent"]),
+            "agent/close": lambda a: at.close_agent(a["agent"]),
         }
         screens = {
             "screen/type": lambda a: on_screen(a["screen"], lambda s: s.type(a["text"])),

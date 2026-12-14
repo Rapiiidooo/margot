@@ -4,3 +4,6 @@ margot.log
 *.tmp
 hosted.json
 workspaces/
+AGENTS.md
+CLAUDE.md
+.claude/

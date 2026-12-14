@@ -712,7 +712,7 @@ function sure(button, act) {
   const hint = button.dataset.tip;
   button.classList.add('sure');
   button.replaceChildren('Close it');
-  tip(button, 'Click again to close the task');
+  tip(button, 'Click again to confirm');
   const wait = setTimeout(() => button.calm(), 4000);
   button.calm = () => { clearTimeout(wait); button.classList.remove('sure'); button.replaceChildren(...was); button.removeAttribute('aria-description'); tip(button, hint); };
 }
@@ -724,6 +724,14 @@ async function shut(key) {
   shutting.delete(key);
   if (r?.ok) return draw(await r.json());
   say(r?.status === 502 ? await r.text() : 'the task could not be closed');
+  read();
+}
+// Ends a conversation that has no task.
+async function leave(agent) {
+  hide();
+  const r = await post('/agent/close', { agent }).catch(() => null);
+  if (r?.ok) return draw(await r.json());
+  say(r?.status === 502 ? await r.text() : 'the conversation could not be closed');
   read();
 }
 // What the agent that closes a card is doing: `left` once it has ended its turn with the card still there.
@@ -759,6 +767,7 @@ let desk = null;
 const redraw = () => { if (now) draw(now); };
 function hide() {
   desk?.leave();
+  $('panel-done').calm?.();
   desk = null;
   sessionStorage.removeItem(url('/agent'));
   $('panel').hidden = true;
@@ -768,6 +777,7 @@ function hide() {
 // An agent is asked for by its card's key, or by its id when no card has it.
 async function show({ key, id, renew }) {
   desk?.leave();
+  $('panel-done').calm?.();  // A click meant for one agent must not close the next.
   const mine = desk = { key, id, leave() {} };
   sessionStorage.setItem(url('/agent'), JSON.stringify({ key, id }));
   $('panel').hidden = false;
@@ -848,7 +858,7 @@ function attach(mine) {
   term.focus();
 }
 for (const [id, path, text, act] of [
-  ['panel-done', CHECK, 'Close the task', () => sure($('panel-done'), () => shut(desk.key))],
+  ['panel-done', CHECK, 'Close the task', () => sure($('panel-done'), () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id)))],
   ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over', () => show({ key: desk.key, renew: true })],
   ['panel-stop', '<rect width="9" height="9" x="4.5" y="4.5" rx="1.5"/>', 'Stop the agent, keep its conversation', () => send('/agent/stop', { agent: desk.id })],
   ['panel-close', '<path d="m5 5 8 8M13 5l-8 8"/>', 'Close the panel, the agent keeps running', hide],
@@ -875,7 +885,8 @@ function panel(s) {
   const text = starting ? 'Opening…' : closing ? 'Closing' : MOODS[feel];
   if ($('panel-mood').textContent !== text) $('panel-mood').textContent = text;
   $('panel-stop').hidden = !one;
-  $('panel-done').hidden = !c || closing;
+  $('panel-done').hidden = closing || !!starting || !desk.id;
+  if (!$('panel-done').classList.contains('sure')) tip($('panel-done'), c ? 'Close the task' : lasting ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
   $('panel-renew').hidden = !desk.key || starting === desk.key;
   tip($('panel-renew'), `Start a new conversation with ${pace(s)}`);
 }

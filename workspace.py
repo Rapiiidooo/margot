@@ -338,3 +338,13 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
             return False
         self.halt(agent)
         return True
+
+    def close_agent(self, agent):
+        """Ends a conversation: its app or its card opens a new one next time. The agent's own CLI still keeps it."""
+        with self.staffing:
+            if not self.knows(agent):
+                return False
+            if self.is_live(agent):
+                self.halt(agent)
+            self.save("agents.json", {key: one for key, one in self.read("agents.json").items() if one != agent})
+            return True
