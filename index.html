@@ -22,9 +22,9 @@
   h1 { font: inherit }
 
   /* The top is built as an agent's panel is: a tile, a title, the actions on the right, then what it holds. */
-  .top { --areas: "ws tabs note pace" "line line line line" "apps apps apps apps" "agents agents agents more"; --tracks: auto auto minmax(0, 1fr) auto; display: grid; grid-template-areas: var(--areas); grid-template-columns: var(--tracks); align-items: center; column-gap: 14px; padding: 14px 18px 12px; container-type: inline-size }
+  .top { --areas: "ws tabs note pace" "line line line line" "apps apps apps apps" "agents agents agents agents"; --tracks: auto auto minmax(0, 1fr) auto; display: grid; grid-template-areas: var(--areas); grid-template-columns: var(--tracks); align-items: center; column-gap: 14px; padding: 14px 18px 12px; container-type: inline-size }
   .top::before { content: ""; grid-area: line; height: 1px; margin: 12px -18px 10px; background: var(--hair) }
-  .top { --second: "ws agents agents more" }
+  .top { --second: "ws agents agents agents" }
   .top:has(#agents:empty) { --second: ; }
   .top h1 { grid-area: ws }
   .top button:focus-visible { outline: 2px solid var(--you) }
@@ -102,9 +102,11 @@
   .more em { font-style: normal; color: var(--ink) }
 
   .top ul { padding: 0 }
-  #apps:empty, #agents:empty { display: none !important }
-  #apps { grid-area: apps; display: flex; flex-wrap: wrap; gap: 8px 4px; margin-left: -6px }
-  #agents { grid-area: agents; margin-top: 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 8px 24px }
+  .lives:has(#agents:empty) { display: none }
+  #apps, .lives { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; margin-left: -6px }
+  #apps { grid-area: apps }
+  .lives { grid-area: agents; margin-top: 6px }
+  #agents { display: contents }
   #pace { grid-area: pace; display: flex; align-items: center; gap: 8px; height: 36px; margin-right: -6px; padding: 0 10px 0 11px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
   #pace span { color: var(--ink-2); font-weight: 450 }
   #pace .down { margin-left: -3px }
@@ -112,7 +114,8 @@
   .mark.claude { color: #d97757 } .mark.gemini { color: #7ba6ff }
   .menu { inset: auto; width: 300px; margin: 0; padding: 8px; border: 0; border-radius: 18px; background: #242427; color: var(--ink); font: inherit; box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 18px 56px rgb(0 0 0 / .65); transition: opacity .14s, translate .14s }
   @starting-style { .menu:popover-open { opacity: 0; translate: 0 -6px } }
-  .menu p { padding: 7px 10px 6px; color: var(--ink-3); font-size: 12.5px }
+  .menu:popover-open, .menu [role=radiogroup]:not(.steps) { display: grid; gap: 4px }
+  .menu p { padding: 6px 10px 2px; color: var(--ink-3); font-size: 12.5px }
   .menu input { position: absolute; opacity: 0; pointer-events: none }
   .menu label { cursor: pointer }
   .menu label:has(:focus-visible) { outline: 2px solid var(--you); outline-offset: -2px }
@@ -124,7 +127,8 @@
   .option.here .check { opacity: 1 }
   .option.here { background: rgb(255 255 255 / .09) }
   .option small.asks { color: var(--wait); font-weight: 560 }
-  .menu .foot { padding: 9px 10px 4px; border-top: 1px solid var(--hair); margin-top: 8px }
+  .menu .foot { padding: 11px 10px 5px; border-top: 1px solid var(--hair); margin-top: 4px }
+  .menu [role=radiogroup] + p { margin-top: 6px }
   .menu code { font: 12px Menlo, monospace; color: var(--ink-2) }
   .option:hover { background: rgb(255 255 255 / .05) }
   .option:has(:checked) { background: rgb(255 255 255 / .09) }
@@ -132,15 +136,14 @@
   .option small { margin-left: auto; color: var(--ink-3); font-size: 12.5px; font-weight: 400 }
   .option .check { width: 16px; height: 16px; color: var(--live); opacity: 0 }
   .option:has(:checked) .check { opacity: 1 }
-  .steps { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgb(0 0 0 / .3) }
-  .steps label { flex: 1 1 auto; display: grid; place-items: center; height: 32px; padding: 0 8px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 560; white-space: nowrap }
+  .steps { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(0 0 0 / .3) }
+  .steps label { flex: 1 1 auto; display: grid; place-items: center; height: 30px; padding: 0 6px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 560; white-space: nowrap }
   .steps label:hover { color: var(--ink) }
   .steps label:has(:checked) { background: var(--top); color: var(--ink) }
   .top li { display: flex; min-width: 0; list-style: none }
   .top li[hidden], #agents-more[hidden] { display: none }
-  .top:has(#agents-more[hidden]) #agents { grid-column-end: -1 }
   .agent-row { display: flex; align-items: center; gap: 10px; min-width: 0; height: 36px; padding: 0 7px 0 6px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left }
-  #agents .agent-row { margin-left: -6px }
+  #agents .agent-row { max-width: 340px }
   button.agent-row { cursor: pointer }
   button.agent-row:hover { background: rgb(255 255 255 / .05) }
   .agent-row.shown { background: var(--high) }
@@ -156,7 +159,7 @@
   .agent-row.idle b, .agent-row.off b { color: var(--ink-2) }
   .agent-row.off .tile { opacity: .45 }
   .agent-row.off .tile::after { display: none }
-  #agents-more { grid-area: more; justify-self: end; height: 32px; margin: 6px -4px 0 0; padding: 0 12px; border: 0; border-radius: 10px; background: var(--high); color: var(--ink-2); font: inherit; font-size: 13.5px; font-weight: 560; white-space: nowrap; cursor: pointer }
+  #agents-more { height: 28px; margin-left: 6px; padding: 0 11px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
   #agents-more:hover { background: var(--top); color: var(--ink) }
   @keyframes breathe { 50% { opacity: .3 } }
 
@@ -273,7 +276,7 @@
   @media (width >= 3640px) { .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
   @media (width > 700px) { .solo .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
   @media (max-width: 700px) {
-    .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents" "more more"; --tracks: minmax(0, 1fr) auto }
+    .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
     nav { margin-top: 12px } nav a { flex: 1; justify-content: center }
     .heads { grid-template-columns: 1fr; padding: 16px 18px 12px } .heads div { display: none }
     .row { grid-template-columns: minmax(0, 1fr) var(--badge) 20px; gap: 12px; padding: 16px 18px }
@@ -295,8 +298,7 @@
     <p class="fresh" id="fresh" role="status"></p>
     <button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button>
     <ul id="apps" aria-label="One lasting agent per project"></ul>
-    <ul id="agents" aria-label="Agents on a task, and open terminals"></ul>
-    <button id="agents-more" aria-controls="agents" hidden></button>
+    <div class="lives"><ul id="agents" aria-label="Agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
   </section>
   <div id="themes"></div>
   <div class="kanban" id="kanban"></div>
@@ -959,13 +961,18 @@ function strip(s) {
 let unfolded = false;
 function fold() {
   const all = [...$('agents').children];
-  const room = () => getComputedStyle($('agents')).gridTemplateColumns.split(' ').length;
   const more = $('agents-more');
+  for (const li of all) li.hidden = false;
   more.hidden = true;
-  more.hidden = all.length <= room();
-  const kept = more.hidden || unfolded ? all.length : room();
-  all.forEach((li, i) => { li.hidden = i >= kept; });
-  more.textContent = unfolded ? 'Show less' : `Show ${all.length - kept} more`;
+  const first = (node) => node.offsetTop < all[0].offsetTop + all[0].offsetHeight;
+  if (!all.length || first(all.at(-1))) return;
+  more.hidden = false;
+  more.textContent = 'Show less';
+  for (let kept = all.length; !unfolded && kept > 1; kept--) {
+    if (kept < all.length && first(more)) break;
+    all[kept - 1].hidden = true;
+    more.textContent = `Show ${all.length - kept + 1} more`;
+  }
   more.setAttribute('aria-expanded', unfolded);
 }
 $('agents-more').onclick = () => { unfolded = !unfolded; fold(); };
