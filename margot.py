@@ -10,6 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import dictation
 import hosted
 import register
 import terminal
@@ -97,7 +98,7 @@ def create(name):
 
 
 def page(workspace):
-    known = {**workspace.page(), "all": every()}
+    known = {**workspace.page(), "all": every(), "dictation": dictation.ENGINE}
     return PAGE.replace("/*WORKSPACE*/ null", json.dumps(known).replace("</", "<\\/"), 1).encode()
 
 
@@ -146,8 +147,12 @@ class Handler(BaseHTTPRequestHandler):
             "screen/type": lambda a: on_screen(a["screen"], lambda s: s.type(a["text"])),
             "screen/size": lambda a: on_screen(a["screen"], lambda s: s.resize(a["cols"], a["rows"])),
             "screen/close": lambda a: prune(a["screen"]),
+            "dictate/stop": lambda a: dictation.stop(a["dictation"]),
         }
         try:
+            if path == "dictate/audio":
+                audio = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), dictation.AUDIO_MAX))
+                return self.answer(b"", "text/plain") if dictation.hear(self.headers.get("X-Dictation", ""), audio) else self.send_error(409)
             asked = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1_000_000)))
             if path == "workspace/new":
                 made = create(asked["name"])
@@ -156,6 +161,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0))
             if path == "trust":
                 return self.trust(at, asked["folder"], asked["cols"], asked["rows"])
+            if path == "dictate":
+                return self.dictate(dictation.listen(asked["lang"], asked["rate"]))
+            if path == "dictate/install":
+                return self.dictate(dictation.install(asked["lang"]))
             if path in screens:
                 return self.answer(b"", "text/plain") if screens[path](asked) else self.send_error(409)
             if path not in actions:
@@ -201,6 +210,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Screen-From", str(start))
             self.end_headers()
             screen.stream(self.connection, self.wfile.write, int(start))
+        except ConnectionError:
+            pass
+
+    def dictate(self, session):
+        """Streams a dictation's or a download's events for as long as the page reads them."""
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Dictation", session.id)
+            self.end_headers()
+            session.run(self.connection, self.wfile.write)
         except ConnectionError:
             pass
 

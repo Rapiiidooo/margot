@@ -269,6 +269,7 @@
   .view .mic { position: absolute; z-index: 2; display: grid; place-items: center; width: var(--mic, 26px); height: var(--mic, 26px); padding: 0; border: 0; border-radius: 7px; background: var(--high); color: var(--ink-2); cursor: pointer }
   .view .mic svg { width: 15px }
   .view .mic:hover { background: var(--top); color: var(--ink) }
+  .view .mic:disabled { cursor: progress; opacity: .6 }
   .view .mic.listening { background: var(--you); color: #fff; animation: breathe 1.8s ease-in-out infinite }
   .view .heard { position: absolute; z-index: 2; max-width: min(520px, 80%); padding: 0 10px; border-radius: 7px; background: var(--top); color: var(--ink); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .view .heard[hidden], .view .mic[hidden] { display: none }
@@ -1144,10 +1145,10 @@ function makeView(ask) {
     resume: () => { if (!live) watch(); },
     drop: () => { pause(); size.disconnect(); term.dispose(); holder.remove(); if (screen) fetch(url('/screen/close'), { method: 'POST', body: JSON.stringify({ screen }), keepalive: true }).catch(() => {}); },
   };
-  if (Speech && ask.agent) {
+  if (WS.dictation && ask.agent && navigator.mediaDevices) {
     view.mic = el('button', 'mic', svg('<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>', 'currentColor'));
     view.mic.firstChild.setAttribute('width', 16);
-    tip(view.mic, 'Dictate: what you say goes to the prompt, unsent');
+    tip(view.mic, DICTATE);
     view.mic.onmousedown = (e) => e.preventDefault();  // The terminal keeps the keyboard.
     view.mic.onclick = () => dictate(view);
     view.heard = el('p', 'heard');
@@ -1241,42 +1242,149 @@ function panel(s) {
   $('panel-renew').hidden = !desk.key || starting === desk.key;
   tip($('panel-renew'), `Start a new conversation with ${pace(s)}`);
 }
-// Speech becomes words in the prompt, unsent: Chrome transcribes it on this Mac when it has the language, or else on its servers.
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+// Dictation runs on this computer: the page sends the microphone's sound to Margot, whose speech model answers with the words.
+const DICTATE = 'Dictate: what you say goes to the prompt, unsent';
+const HEARING = 'Listening, transcribed on this computer';
+const QUIET_MS = 30000;  // A microphone left open stops after this long without a word.
+const PCM = `registerProcessor('pcm', class extends AudioWorkletProcessor {
+  process([input]) { if (input[0]) this.port.postMessage(Int16Array.from(input[0], (x) => Math.max(-1, Math.min(1, x)) * 32767)); return true; }
+});`;
+let pcm = '';
 let listening = null;
-async function dictate(view) {
+// Margot streams a dictation, or a download, as one JSON event per line.
+async function events(r, on) {
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = '';
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    const lines = (rest + part.value).split('\n');
+    rest = lines.pop();
+    for (const line of lines) if (line) await on(JSON.parse(line));
+  }
+}
+// The line beside the microphone, which an error keeps for a few seconds.
+function label(view, text, hold = 0) {
+  clearTimeout(view.labelled);
+  view.heard.textContent = text;
+  view.heard.hidden = !text;
+  view.place();
+  if (hold) view.labelled = setTimeout(() => label(view, ''), hold);
+}
+function dictate(view) {
   const was = listening;
   if (was) { was.stop(); if (was.view === view) return; }
   const lang = navigator.language || 'en-US';
-  const rec = new Speech();
-  Object.assign(rec, { lang, continuous: true, interimResults: true, view });
-  let here = false;
-  if (Speech.available) {
-    const can = await Speech.available({ langs: [lang], processLocally: true }).catch(() => 'unavailable');
-    here = can === 'available' || (can === 'downloadable' && await Speech.install({ langs: [lang], processLocally: true }).catch(() => false));
-    if (here) rec.processLocally = true;
-  }
-  const where = here ? 'Listening, transcribed on this Mac' : 'Listening, transcribed by Google';
-  let said = false;
-  rec.onresult = (e) => {
-    let now = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const words = e.results[i][0].transcript.trim();
-      if (!e.results[i].isFinal) now += ` ${words}`;
-      else if (words) { view.type(`${said ? ' ' : ''}${words}`); said = true; }
-    }
-    view.heard.textContent = now.trim() || where;
+  const sound = new AudioContext();  // Made in the click, which lets it run.
+  const reading = new AbortController();
+  const queue = [];
+  let id = '', mic = null, pumping = 0, sending = null, quiet = 0, said = false, ended = false, missing = false;
+  const mute = () => mic?.getTracks().forEach((track) => track.stop());
+  const flush = async () => {
+    if (!queue.length || !id) return;
+    const all = new Int16Array(queue.reduce((n, one) => n + one.length, 0));
+    let at = 0;
+    for (const one of queue.splice(0)) { all.set(one, at); at += one.length; }
+    await fetch(url('/dictate/audio'), { method: 'POST', headers: { 'X-Dictation': id }, body: all }).catch(() => {});
   };
-  rec.onerror = (e) => { if (['not-allowed', 'service-not-allowed'].includes(e.error)) say('this page may not use the microphone'); else if (!['no-speech', 'aborted'].includes(e.error)) say(`dictation stopped: ${e.error}`); };
-  rec.onend = () => { if (listening === rec) listening = null; view.heard.hidden = true; view.mic.classList.remove('listening'); tip(view.mic, 'Dictate: what you say goes to the prompt, unsent'); };
-  listening = rec;
+  // The sound stops at once, the words already said still coming.
+  const close = () => {
+    if (ended) return false;
+    ended = true;
+    clearTimeout(quiet);
+    clearInterval(pumping);
+    mute();
+    sound.close().catch(() => {});
+    if (listening === run) listening = null;
+    view.mic.classList.remove('listening');
+    tip(view.mic, DICTATE);
+    return true;
+  };
+  const run = listening = {
+    view,
+    async stop() {
+      if (!close()) return;
+      label(view, '');
+      await sending;
+      await flush();
+      if (id) post('/dictate/stop', { dictation: id }).catch(() => {});
+    },
+    abort() { close(); reading.abort(); label(view, ''); },
+  };
+  const fail = (text) => { close(); reading.abort(); label(view, text, 8000); };
+  const hush = () => { clearTimeout(quiet); quiet = setTimeout(() => run.stop(), QUIET_MS); };
+  const open = async () => {
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+      if (ended) return mute();
+      pcm ||= URL.createObjectURL(new Blob([PCM], { type: 'text/javascript' }));
+      await sound.audioWorklet.addModule(pcm);
+      const tap = new AudioWorkletNode(sound, 'pcm', { numberOfOutputs: 0 });
+      tap.port.onmessage = ({ data }) => { if (!ended) queue.push(data); };
+      sound.createMediaStreamSource(mic).connect(tap);
+      await sound.resume();
+    } catch (e) {
+      if (ended) return mute();
+      return fail(e.name === 'NotAllowedError' ? 'The browser may not use the microphone: allow it for this page' : e.name === 'NotFoundError' ? 'No microphone found' : `The microphone did not open: ${e.message}`);
+    }
+    if (ended) return mute();
+    pumping = setInterval(() => { sending ||= flush().finally(() => { sending = null; }); }, 100);
+    label(view, HEARING);
+    hush();
+  };
+  const on = async (e) => {
+    if (reading.signal.aborted) return;
+    if (e.state === 'preparing') label(view, 'Preparing dictation, once');
+    else if (e.state === 'listening') await open();
+    else if (e.missing) missing = true;
+    else if (e.error) fail(e.error);
+    else if (typeof e.final === 'string') {
+      const words = e.final.trim();
+      if (words) { view.type(`${said ? ' ' : ''}${words}`); said = true; }
+      if (!ended) { label(view, HEARING); hush(); }
+    } else if (typeof e.heard === 'string' && !ended) { label(view, e.heard.trim() || HEARING); hush(); }
+  };
   view.mic.classList.add('listening');
   tip(view.mic, 'Stop dictating');
-  view.heard.textContent = where;
-  view.heard.hidden = false;
-  view.place();
-  rec.start();
+  label(view, '');
   view.term.focus();
+  (async () => {
+    try {
+      const r = await post('/dictate', { lang, rate: sound.sampleRate }, reading.signal);
+      if (!r.ok) throw new Error(r.status);
+      id = r.headers.get('X-Dictation');
+      await events(r, on);
+      if (close()) label(view, '');
+    } catch {
+      if (!reading.signal.aborted) fail('Dictation stopped: Margot did not answer');
+    }
+    if (missing && !reading.signal.aborted) offer(view, lang);
+  })();
+}
+// A missing speech model is offered for download, once, after which the dictation starts.
+async function offer(view, lang) {
+  const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || lang;
+  const text = WS.dictation === 'apple'
+    ? 'Dictation runs on this Mac with Apple\'s speech model, which macOS downloads once. What you say never leaves the Mac.'
+    : 'Dictation runs on this computer with Vosk\'s speech model, which Margot downloads once, about 50 MB. What you say never leaves the computer.';
+  if (!(await ask({ head: `Download the speech model for ${name}?`, text, yes: 'Download' }))) return;
+  view.mic.disabled = true;
+  label(view, 'Downloading the speech model');
+  let done = false;
+  let error = '';
+  try {
+    const r = await post('/dictate/install', { lang });
+    if (!r.ok) throw new Error(r.status);
+    await events(r, (e) => {
+      if (typeof e.progress === 'number') label(view, `Downloading the speech model, ${Math.floor(e.progress * 100)}%`);
+      if (e.state === 'installed') done = true;
+      if (e.error) error = e.error;
+    });
+  } catch {
+    error ||= 'The download stopped: Margot did not answer';
+  }
+  view.mic.disabled = false;
+  if (!done) return label(view, error || 'The speech model did not download', 8000);
+  label(view, '');
+  if (!view.holder.hidden && !$('panel').hidden) dictate(view);
 }
 // A conversation becomes a task: its title is asked in place of the panel's, and the card it makes shows this agent.
 let naming = false;
