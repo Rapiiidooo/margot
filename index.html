@@ -270,7 +270,7 @@
   .view .mic svg { width: 15px }
   .view .mic:hover { background: var(--top); color: var(--ink) }
   .view .mic.listening { background: var(--you); color: #fff; animation: breathe 1.8s ease-in-out infinite }
-  .view .heard { position: absolute; z-index: 2; max-width: min(520px, 80%); padding: 6px 11px; border-radius: 10px; background: var(--top); color: var(--ink); font-size: 13px; line-height: 1.4; box-shadow: 0 4px 20px rgb(0 0 0 / .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .view .heard { position: absolute; z-index: 2; max-width: min(520px, 80%); padding: 0 10px; border-radius: 7px; background: var(--top); color: var(--ink); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .view .heard[hidden], .view .mic[hidden] { display: none }
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
   #panel header .naming { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
@@ -281,7 +281,7 @@
   #panel header button.act.go:hover { background: var(--you); color: #fff; filter: brightness(1.1) }
   /* Claude takes the mouse, for which xterm.js shows an arrow: the text is still there to select. */
   #screen, #screen .xterm:not(.xterm-cursor-pointer) { cursor: text }
-  #screen { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; margin: 10px 4px 12px 16px; overflow: hidden }
+  #screen { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; margin: 10px 4px 0 16px; padding-bottom: 12px; overflow: hidden }
   #screen > .view { grid-row: 2; min-width: 0; min-height: 0 }
   #screen > :is(p, .trust) { grid-row: 1 }
   #screen > .trust { display: grid; gap: 8px; justify-items: start; padding: 4px 2px 14px; color: var(--ink-2); font-size: 14px }
@@ -1149,18 +1149,21 @@ function makeView(ask) {
     // From the bottom, the first line that starts as Claude's, Codex's or Gemini's prompt does; the corner when none shows.
     const PROMPT = /^\s*[❯›>]\s/;
     let placing = 0;
-    // It ends where the lines of the prompt's box end, at the last column, and stays below the line above,
-    // whose end holds the session's name, down to the line below, whose end holds nothing.
+    // It sits on the line under the prompt's box, the modes', ending where the box's lines end,
+    // 3px clear of the line above; the screen's bottom margin is padding, so it may spill below the last line.
     const place = () => {
       placing = 0;
       const box = holder.getBoundingClientRect();
       const text = holder.querySelector('.xterm-screen')?.getBoundingClientRect() || box;
-      const row = [...holder.querySelectorAll('.xterm-rows > div')].reverse().find((one) => PROMPT.test(one.textContent))?.getBoundingClientRect();
-      const size = Math.round(row ? Math.min(26, row.height * 1.5 - 3) : 26);
-      const top = (row ? row.top + 1 : text.bottom - size - 4) - box.top;
+      const rows = [...holder.querySelectorAll('.xterm-rows > div')];
+      const at = rows.findLastIndex((one) => PROMPT.test(one.textContent));
+      const edge = at < 0 ? -1 : rows.findIndex((one, i) => i > at && /^\s*─{8,}/.test(one.textContent));
+      const row = edge < 0 ? null : rows[edge + 1]?.getBoundingClientRect();
+      const size = Math.round(row ? Math.min(24, row.height * 2 - 6) : 24);
+      const top = (row ? row.top + row.height / 2 - size / 2 : text.bottom - size) - box.top;
       Object.assign(view.mic.style, { top: `${Math.max(0, top)}px`, right: `${box.right - text.right}px` });
       view.mic.style.setProperty('--mic', `${size}px`);
-      Object.assign(view.heard.style, { top: `${Math.max(0, top - 40)}px`, right: `${box.right - text.right}px` });
+      Object.assign(view.heard.style, { top: `${Math.max(0, top)}px`, right: `${box.right - text.right + size + 6}px`, lineHeight: `${size}px` });
     };
     term.onRender(() => { placing ||= requestAnimationFrame(place); });
     view.place = place;
