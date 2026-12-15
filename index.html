@@ -264,6 +264,9 @@
   #panel header button:not(.sure):hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
   #panel header button[hidden] { display: none }
+  #panel header button.listening, #panel header button.listening:hover { background: var(--you); color: #fff; animation: breathe 1.8s ease-in-out infinite }
+  #screen > p.heard { padding: 2px 2px 10px; color: var(--ink-2); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  #screen > p.heard::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--you); vertical-align: 1px }
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
   #panel header .naming { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
   #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
@@ -360,7 +363,7 @@
 </main>
 <aside id="panel" aria-label="Agent" hidden>
   <div id="grip" role="separator" aria-orientation="vertical" aria-controls="panel" tabindex="0"></div>
-  <header><span class="tile"></span><h2 id="panel-title"></h2><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
+  <header><span class="tile"></span><h2 id="panel-title"></h2><span class="mood" id="panel-mood" role="status"></span><button id="panel-dictate"></button><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
   <div id="screen"></div>
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
@@ -958,6 +961,7 @@ function hide() {
   desk = null;
   sessionStorage.removeItem(url('/agent'));
   $('panel').hidden = true;
+  listening?.abort();
   delete document.body.dataset.agent;
   redraw();
 }
@@ -1028,7 +1032,10 @@ function trust(mine, folder, renew) {
 // The views opened last stay drawn and keep their place on the server, so that coming back to one is instant.
 const views = new Map();
 const KEPT_VIEWS = 6;
+let onScreen = null;
 function note(text) {
+  listening?.abort();
+  onScreen = null;
   for (const v of views.values()) v.holder.hidden = true;
   for (const one of $('screen').querySelectorAll(':scope > :is(p, .trust)')) one.remove();
   if (text) $('screen').append(el('p', '', text));
@@ -1040,6 +1047,7 @@ function attach(mine) {
   for (const [id, old] of views) if (views.size > KEPT_VIEWS && old !== v) { old.drop(); views.delete(id); }
   note('');
   v.holder.hidden = false;
+  onScreen = v;
   mine.leave = v.pause;
   v.resume();
   requestAnimationFrame(() => { v.fit(); v.term.refresh(0, v.term.rows - 1); });
@@ -1119,7 +1127,7 @@ function makeView(ask) {
   });
   const pause = () => { live?.abort(); live = null; clearTimeout(resizing); };
   return {
-    holder, term, pause,
+    holder, term, pause, type,
     fit: () => fit.fit(),
     resume: () => { if (!live) watch(); },
     drop: () => { pause(); size.disconnect(); term.dispose(); holder.remove(); if (screen) fetch(url('/screen/close'), { method: 'POST', body: JSON.stringify({ screen }), keepalive: true }).catch(() => {}); },
@@ -1128,6 +1136,7 @@ function makeView(ask) {
 // A page that goes frees the views it kept.
 addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); });
 for (const [id, path, text, act] of [
+  ['panel-dictate', '<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>', 'Dictate: what you say goes to the prompt, unsent', () => dictate()],
   ['panel-task', '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M9 6.2v5.6M6.2 9h5.6"/>', 'Make a task of this conversation', () => adopt()],
   ['panel-done', CHECK, 'Close the task', () => sure($('panel-done'), () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id)))],
   ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over', () => show({ key: desk.key, renew: true })],
@@ -1183,11 +1192,48 @@ function panel(s) {
   const text = starting ? 'Opening…' : closing ? 'Closing' : MOODS[feel];
   if ($('panel-mood').textContent !== text) $('panel-mood').textContent = text;
   $('panel-stop').hidden = !one;
+  $('panel-dictate').hidden = !Speech || !desk.id || !!starting || naming;
   $('panel-task').hidden = !!c || !desk.id || !!starting || naming || Object.values(s.closing).some((x) => x.agent === desk.id);
   $('panel-done').hidden = closing || !!starting || !desk.id;
   if (!$('panel-done').classList.contains('sure')) tip($('panel-done'), c ? 'Close the task' : lasting ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
   $('panel-renew').hidden = !desk.key || starting === desk.key;
   tip($('panel-renew'), `Start a new conversation with ${pace(s)}`);
+}
+// Speech becomes words in the prompt, unsent: Chrome transcribes it on this Mac when it has the language, or else on its servers.
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let listening = null;
+async function dictate() {
+  if (listening) return listening.stop();
+  const view = onScreen;
+  if (!view) return;
+  const lang = navigator.language || 'en-US';
+  const rec = new Speech();
+  Object.assign(rec, { lang, continuous: true, interimResults: true });
+  let here = false;
+  if (Speech.available) {
+    const can = await Speech.available({ langs: [lang], processLocally: true }).catch(() => 'unavailable');
+    here = can === 'available' || (can === 'downloadable' && await Speech.install({ langs: [lang], processLocally: true }).catch(() => false));
+    if (here) rec.processLocally = true;
+  }
+  const heard = el('p', 'heard', here ? 'Listening, transcribed on this Mac' : 'Listening, transcribed by Google');
+  let said = false;
+  rec.onresult = (e) => {
+    let now = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const words = e.results[i][0].transcript.trim();
+      if (!e.results[i].isFinal) now += ` ${words}`;
+      else if (words) { view.type(`${said ? ' ' : ''}${words}`); said = true; }
+    }
+    heard.textContent = now.trim() || (here ? 'Listening, transcribed on this Mac' : 'Listening, transcribed by Google');
+  };
+  rec.onerror = (e) => { if (['not-allowed', 'service-not-allowed'].includes(e.error)) say('this page may not use the microphone'); else if (!['no-speech', 'aborted'].includes(e.error)) say(`dictation stopped: ${e.error}`); };
+  rec.onend = () => { if (listening === rec) listening = null; heard.remove(); $('panel-dictate').classList.remove('listening'); tip($('panel-dictate'), 'Dictate: what you say goes to the prompt, unsent'); };
+  listening = rec;
+  $('panel-dictate').classList.add('listening');
+  tip($('panel-dictate'), 'Stop dictating');
+  $('screen').append(heard);
+  rec.start();
+  view.term.focus();
 }
 // A conversation becomes a task: its title is asked in place of the panel's, and the card it makes shows this agent.
 let naming = false;
