@@ -247,6 +247,7 @@
   .mood.shell::before { border: 0; background: var(--live) }
   .mood.idle::before { border: 0; background: var(--top) }
   .mood.left::before, .mood.asks::before { border: 0; background: var(--wait) }
+  .mood .age { color: var(--ink-3) }
   .card.open { box-shadow: inset 0 0 0 1.5px var(--you) }
   .column h2 .fold { margin-right: -8px; opacity: 1 }
   .column h2 .plus { margin-right: -6px; opacity: 1 }
@@ -564,6 +565,9 @@ const n = new Intl.NumberFormat('en-US');
 const many = (k, one, more) => `${n.format(k)} ${k > 1 ? more : one}`;
 const ago = (s) => { const m = Math.max(0, Math.round((Date.now() / 1000 - s) / 60)); return m < 1 ? 'less than a minute' : m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} days`; };
 const brief = (s) => { const m = Math.max(0, Math.round((Date.now() / 1000 - s) / 60)); return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`; };
+// Its text follows the clock in place; the panel's status speaks when the state changes, not each minute.
+const age = (since) => { const t = el('span', 'age', brief(since)); t.dataset.since = since; t.setAttribute('aria-live', 'off'); return t; };
+function aging() { for (const t of document.querySelectorAll('.age')) { const text = brief(+t.dataset.since); if (t.textContent !== text) t.textContent = text; } }
 const open = new Set();
 const seen = new Map();
 let last = null;
@@ -855,7 +859,7 @@ const temper = (a) => (a ? { busy: 'busy', shell: 'shell', waiting: 'asks' }[a.s
 const mood = (s, id) => temper(s.agents.find((a) => a.id === id));
 const time = (text) => tip(el('time', '', text), 'Estimated work left, waits excluded');
 function kanban(s) {
-  const now = JSON.stringify([s.kanban, s.cards, s.labels, s.pace, desk?.key, starting, [...shutting], Object.keys(s.closing).map((key) => [key, closerOf(s, key)]), Object.keys(s.renaming).map((key) => [key, renamerOf(s, key)]), Object.entries(s.linked).map(([key, id]) => [key, mood(s, id)])]);
+  const now = JSON.stringify([s.kanban, s.cards, s.labels, s.pace, desk?.key, starting, [...shutting], Object.keys(s.closing).map((key) => [key, closerOf(s, key)]), Object.keys(s.renaming).map((key) => [key, renamerOf(s, key)]), Object.entries(s.linked).map(([key, id]) => [key, mood(s, id), s.agents.find((a) => a.id === id)?.since])]);
   if (held || heldColumn || composing || editing || now === shown) return;
   shown = now;
   const names = Object.keys(s.kanban);
@@ -1051,8 +1055,9 @@ function agent(s, key, first) {
   }
   const id = s.linked[key];
   if (!id && !first) return '';
-  const feel = id && mood(s, id);
-  const b = el('button', `agent ${feel ? `mood ${feel}` : ''}`, feel ? '' : svg('<path d="m3.5 5 4 4-4 4M9.5 13.5h5"/>', 'currentColor'), starting === key ? 'Opening…' : feel ? MOODS[feel] : 'Open an agent');
+  const one = id && s.agents.find((a) => a.id === id);
+  const feel = id && temper(one);
+  const b = el('button', `agent ${feel ? `mood ${feel}` : ''}`, feel ? '' : svg('<path d="m3.5 5 4 4-4 4M9.5 13.5h5"/>', 'currentColor'), starting === key ? 'Opening…' : feel ? MOODS[feel] : 'Open an agent', one?.since && starting !== key ? age(one.since) : '');
   b.disabled = starting === key;
   tip(b, feel ? HINTS[feel] : `Open ${pace(s)} on this task`);
   b.onclick = () => { go('tasks'); show({ key }); };
@@ -1352,7 +1357,11 @@ function panel(s) {
   $('panel-mood').className = `mood ${feel}`;
   const closing = c && closerOf(s, desk.key) === 'busy';
   const text = starting ? 'Opening…' : closing ? 'Closing' : MOODS[feel];
-  if ($('panel-mood').textContent !== text) $('panel-mood').textContent = text;
+  const since = !starting && !closing && one?.since;
+  if ($('panel-mood').dataset.mood !== `${text} ${since}`) {
+    $('panel-mood').dataset.mood = `${text} ${since}`;
+    $('panel-mood').replaceChildren(text, ...(since ? [age(since)] : []));
+  }
   $('panel-stop').hidden = !one;
   $('panel-rename').hidden = !c || closing || !!pending || !!starting || naming;
   if (c) tip($('panel-rename'), renameTip(c));
@@ -1725,7 +1734,7 @@ view(); addEventListener('popstate', view);
 // The columns of Tasks end where the agent's panel does, under however many lines the strip takes.
 const above = new ResizeObserver(() => { fold(); document.documentElement.style.setProperty('--above', `${document.querySelector('.top').getBoundingClientRect().bottom + scrollY}px`); });
 above.observe(document.querySelector('.top'));
-read().then(() => { const was = sessionStorage.getItem(url('/agent')); if (was) show(JSON.parse(was)); }); setInterval(fresh, 1000);
+read().then(() => { const was = sessionStorage.getItem(url('/agent')); if (was) show(JSON.parse(was)); }); setInterval(() => { fresh(); aging(); }, 1000);
 document.addEventListener('visibilitychange', read);
 </script>
 </body>
