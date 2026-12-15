@@ -133,6 +133,17 @@
   .option.here .check { opacity: 1 }
   .option.here { background: rgb(255 255 255 / .09) }
   .option small.asks { color: var(--wait); font-weight: 560 }
+  #drop-ask { inset: 0; width: 380px; height: fit-content; margin: auto; padding: 20px 20px 16px }
+  #drop-ask:popover-open { gap: 10px }
+  #drop-ask::backdrop { background: rgb(0 0 0 / .45) }
+  #drop-ask p { padding: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45 }
+  #drop-ask p.head { color: var(--ink); font-size: 16px; font-weight: 620 }
+  #drop-ask .quiet { display: flex; align-items: center; gap: 9px; margin-top: 2px; color: var(--ink-2); font-size: 13.5px }
+  #drop-ask .quiet input { position: static; width: 15px; height: 15px; margin: 0; opacity: 1; pointer-events: auto; accent-color: var(--you) }
+  #drop-ask .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
+  #drop-ask button { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
+  #drop-ask button.go { background: var(--you); color: #fff }
+  #drop-ask button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
   .option.add { width: 100%; border: 0; background: none; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer }
   .option.add:hover { color: var(--ink) }
   .option.add .tile { background: rgb(255 255 255 / .07); color: inherit }
@@ -193,6 +204,7 @@
   .column ul { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); align-content: start; gap: 8px; min-height: 0; padding: 0 12px 14px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--top) transparent }
   .column ul:empty::before { content: "Drag here what comes first"; padding: 8px; color: var(--ink-3); font-size: 13.5px }
   .column:not(.now) ul:empty::before { content: "Nothing here" }
+  .column.wip ul:empty::before { content: "A card comes here once its agent starts" }
   .card { position: relative; list-style: none; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 11px; padding: 11px 12px; border-radius: 13px; background: var(--high); font-size: 14px; line-height: 1.4; cursor: grab }
   .card.closing { opacity: .55 }
   .card.compose { grid-template-columns: minmax(0, 1fr); gap: 9px; box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
@@ -243,8 +255,13 @@
   #panel header button:not(.sure):hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
   #panel header button[hidden] { display: none }
-  #panel header .naming { flex: 1; min-width: 0; height: 32px; margin: 0 4px 0 -8px; padding: 0 8px; border: 0; border-radius: 9px; outline: 2px solid var(--you); background: var(--high); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600 }
+  /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
+  #panel header .naming { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
   #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
+  #panel header.naming-on > :is(.mood, button:not(.act)) { display: none }
+  #panel header button.act { width: auto; height: 34px; padding: 0 14px; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600 }
+  #panel header button.act.go { background: var(--you); color: #fff }
+  #panel header button.act.go:hover { background: var(--you); color: #fff; filter: brightness(1.1) }
   /* Claude takes the mouse, for which xterm.js shows an arrow: the text is still there to select. */
   #screen, #screen .xterm:not(.xterm-cursor-pointer) { cursor: text }
   #screen { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; margin: 10px 4px 12px 16px; overflow: hidden }
@@ -256,7 +273,7 @@
   #screen > [hidden] { display: none }
   @media (width >= 1200px) { body[data-agent] { padding-right: calc(var(--panel) + 32px) } }
   /* A folded column leaves its room to the terminal: an open one keeps 340 px. */
-  @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - var(--unfolded, 4) * 340px - (4 - var(--unfolded, 4)) * 46px - 96px) } }
+  @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - var(--unfolded, 5) * 340px - (5 - var(--unfolded, 5)) * 46px - 96px) } }
   @media (width < 1200px) { :root { --widest: calc(100vw - 32px) } #panel { width: min(var(--panel), 100vw - 32px) } }
   /* It fills the space between the board and the panel. */
   #grip { position: absolute; top: 20px; bottom: 20px; left: -16px; width: 16px; display: grid; place-items: center; outline: 0; cursor: col-resize; touch-action: none }
@@ -339,6 +356,7 @@
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
 <div id="pace-menu" class="menu" popover role="dialog" aria-label="Model and effort of the agents to open"></div>
+<div id="drop-ask" class="menu" popover role="alertdialog" aria-label="Leaving In progress"></div>
 <div id="tip" role="tooltip" hidden></div>
 <script src="/xterm.js"></script>
 <script src="/addon-fit.js"></script>
@@ -380,7 +398,7 @@ const url = (path) => `/${WS.id}${path}`;
 document.cookie = `workspace=${WS.id}; path=/; max-age=31536000; SameSite=Strict`;
 // What this browser remembers of a workspace.
 const memo = { get: (key, other) => JSON.parse(localStorage.getItem(`${WS.id}:${key}`)) ?? other, set: (key, value) => localStorage.setItem(`${WS.id}:${key}`, JSON.stringify(value)) };
-const COLUMNS = { later: 'Later', you: 'Waiting for you', todo: 'To do', now: 'Priority' };
+const COLUMNS = { later: 'Later', you: 'Waiting for you', todo: 'To do', now: 'Priority', wip: 'In progress' };
 // Lucide 1.91.0 (ISC), Simple Icons 16.40.0 (CC0) for the two platforms, and Margot's own hive.
 const ICONS = {
   server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
@@ -717,7 +735,37 @@ function edit(id, title, label) {
   input.onkeydown = (e) => { if (e.isComposing) return; if (e.key === 'Enter') close(true); if (e.key === 'Escape') close(false); };
   input.onblur = () => close(true);
 }
-const move = (key, column, before) => send('/move', { key, column, before });
+const move = async (key, column, before) => {
+  const agent = column !== 'wip' && now?.cards[key] && now.linked[key];
+  if (agent) {
+    if (!(await drops())) { shown = ''; return redraw(); }
+    if (desk?.key === key) hide();
+    views.get(agent)?.drop();
+    views.delete(agent);
+  }
+  return send('/move', { key, column, before });
+};
+// Out of In progress, a card's conversation ends: the owner is told so until they ask not to be.
+const QUIET = 'margot:leaving-progress';
+function drops() {
+  if (localStorage.getItem(QUIET)) return Promise.resolve(true);
+  return new Promise((done) => {
+    const box = $('drop-ask');
+    const quiet = el('input', '');
+    quiet.type = 'checkbox';
+    const yes = el('button', 'go', 'Move it');
+    const no = el('button', '', 'Cancel');
+    box.replaceChildren(el('p', 'head', 'Its agent stops'), el('p', '', 'Out of In progress, the card loses its conversation: the next agent on this task starts blank.'), el('label', 'quiet', quiet, 'Don\'t remind me'), el('div', 'acts', no, yes));
+    let answered = false;
+    const closed = (e) => { if (e.newState === 'closed') end(false); };
+    const end = (ok) => { if (answered) return; answered = true; box.removeEventListener('toggle', closed); if (ok && quiet.checked) localStorage.setItem(QUIET, '1'); if (box.matches(':popover-open')) box.hidePopover(); done(ok); };
+    yes.onclick = () => end(true);
+    no.onclick = () => end(false);
+    box.addEventListener('toggle', closed);
+    box.showPopover();
+    yes.focus();
+  });
+}
 async function send(path, asked) {
   try {
     const r = await post(path, asked);
@@ -751,7 +799,7 @@ function kanban(s) {
   const role = document.activeElement?.classList[0];
   const card = (key, column) => {
     const c = s.cards[key];
-    const first = column === 'now';
+    const first = column === 'now' || column === 'wip';
     const done = el('button', 'done', svg(CHECK, 'currentColor'));
     tip(done, c.own ? 'Close the task' : 'Close the task, an agent clears its tracker');
     done.firstChild.setAttribute('width', 17);
@@ -1090,24 +1138,19 @@ function panel(s) {
 let naming = false;
 function adopt() {
   const mine = desk;
+  const header = $('panel').querySelector('header');
   const title = $('panel-title');
   const input = el('input', 'naming');
-  Object.assign(input, { placeholder: 'The task, in a few words, Enter to add it', maxLength: 300, ariaLabel: 'Title of the task' });
+  Object.assign(input, { placeholder: 'The task, in a few words', maxLength: 300, ariaLabel: 'Title of the task' });
+  const add = el('button', 'act go', 'Add the task');
+  const cancel = el('button', 'act', 'Cancel');
   let over = false;
-  const end = () => { if (over) return; over = true; naming = false; input.remove(); title.hidden = false; redraw(); };
-  naming = true;
-  title.hidden = true;
-  $('panel-task').hidden = true;
-  title.after(input);
-  input.focus();
-  input.onblur = () => { if (!input.disabled) end(); };
-  input.onkeydown = async (e) => {
-    if (e.isComposing) return;
-    if (e.key === 'Escape') { e.preventDefault(); return end(); }
-    if (e.key !== 'Enter' || !input.value.trim()) return;
-    input.disabled = true;
+  const end = () => { if (over) return; over = true; naming = false; header.classList.remove('naming-on'); input.remove(); add.remove(); cancel.remove(); title.hidden = false; redraw(); };
+  const save = async () => {
+    if (!input.value.trim() || input.disabled) return input.focus();
+    input.disabled = add.disabled = true;
     const r = await post('/agent/task', { agent: mine.id, text: input.value }).catch(() => null);
-    if (!r?.ok) { input.disabled = false; input.focus(); return say(r?.status === 409 ? 'a task already has that title' : 'the task could not be added'); }
+    if (!r?.ok) { input.disabled = add.disabled = false; input.focus(); return say(r?.status === 409 ? 'a task already has that title' : 'the task could not be added'); }
     const s = await r.json();
     const key = Object.keys(s.linked).find((k) => s.linked[k] === mine.id && s.cards[k]);
     end();
@@ -1118,6 +1161,19 @@ function adopt() {
     }
     draw(s);
     document.querySelector('.card.open')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  naming = true;
+  title.hidden = true;
+  header.classList.add('naming-on');
+  title.after(input, add, cancel);
+  input.focus();
+  add.onclick = save;
+  cancel.onclick = end;
+  input.onblur = (e) => { if (!input.disabled && !header.contains(e.relatedTarget)) end(); };
+  input.onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); end(); }
+    if (e.key === 'Enter') save();
   };
 }
 function row(feel, on, name, aside, id) {

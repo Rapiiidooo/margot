@@ -17,7 +17,7 @@ SESSIONS = Path.home() / ".claude" / "sessions"
 HOME = Path(__file__).resolve().parent
 # The lasting agent that every workspace has, to change Margot itself.
 SELF = "margot"
-COLUMNS = ("later", "you", "todo", "now")
+COLUMNS = ("later", "you", "todo", "now", "wip")
 # The largest model of each family, by the name its CLI takes: the first is the default.
 MODELS = {"claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
 EFFORTS = {"max": "Max", "xhigh": "X-high", "high": "High", "medium": "Medium", "low": "Low"}
@@ -134,8 +134,13 @@ class Workspace:
         self.save("kanban.json", {"labels": labels, **columns})
 
     def kanban(self, cards):
-        """The keys of each column: as the owner left them, a card never moved following its neighbour in the trackers."""
+        """The keys of each column: as the owner left them, a card never moved following its neighbour in the trackers, and a card with an agent in progress."""
         columns = self.read_moves(cards)
+        held = [key for key in self.read("agents.json") if key in cards]
+        for name in columns:
+            if name != "wip":
+                columns[name] = [key for key in columns[name] if key not in held]
+        columns["wip"] = [key for key in held if key not in columns["wip"]] + columns["wip"]
         placed = {key: name for name, keys in columns.items() for key in keys}
         last = {}
         for key, card in cards.items():
@@ -177,6 +182,10 @@ class Workspace:
 
     def move(self, key, column, before):
         """Puts a card in `column`, ahead of the card `before` or last. False when the page showed a card that has gone."""
+        agent = self.read("agents.json").get(key)
+        # Out of progress, a card loses its conversation: the agent that takes it up later starts blank.
+        if agent and column != "wip" and key in self.fresh["cards"]:
+            self.close_agent(agent)
         with self.arranging:
             cards = self.fresh["cards"]
             if key not in cards or column not in COLUMNS:

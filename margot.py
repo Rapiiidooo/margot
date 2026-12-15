@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
             "agent/pace": lambda a: at.set_pace(a["name"], a["value"]),
             "agent/stop": lambda a: at.stop_agent(a["agent"]),
             "agent/close": lambda a: at.close_agent(a["agent"]),
-            "agent/task": lambda a: at.adopt(a["agent"], a["text"], a.get("column", "todo")),
+            "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
         }
         screens = {
             "screen/type": lambda a: on_screen(a["screen"], lambda s: s.type(a["text"])),
