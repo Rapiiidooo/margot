@@ -266,10 +266,11 @@
   #panel header button[hidden] { display: none }
   /* The microphone sits at the end of the prompt's line, which the terminal draws and the page finds. */
   #screen > .view { position: relative }
-  .view .mic { position: absolute; z-index: 2; right: 10px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--high); color: var(--ink-2); cursor: pointer; box-shadow: 0 0 0 4px var(--card) }
+  .view .mic { position: absolute; z-index: 2; display: grid; place-items: center; width: var(--mic, 26px); height: var(--mic, 26px); padding: 0; border: 0; border-radius: 7px; background: var(--high); color: var(--ink-2); cursor: pointer }
+  .view .mic svg { width: 15px }
   .view .mic:hover { background: var(--top); color: var(--ink) }
   .view .mic.listening { background: var(--you); color: #fff; animation: breathe 1.8s ease-in-out infinite }
-  .view .heard { position: absolute; z-index: 2; right: 10px; max-width: min(520px, 80%); padding: 6px 11px; border-radius: 10px; background: var(--top); color: var(--ink); font-size: 13px; line-height: 1.4; box-shadow: 0 4px 20px rgb(0 0 0 / .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .view .heard { position: absolute; z-index: 2; max-width: min(520px, 80%); padding: 6px 11px; border-radius: 10px; background: var(--top); color: var(--ink); font-size: 13px; line-height: 1.4; box-shadow: 0 4px 20px rgb(0 0 0 / .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .view .heard[hidden], .view .mic[hidden] { display: none }
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
   #panel header .naming { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
@@ -1148,13 +1149,17 @@ function makeView(ask) {
     // From the bottom, the first line that starts as Claude's, Codex's or Gemini's prompt does; the corner when none shows.
     const PROMPT = /^\s*[❯›>]\s/;
     let placing = 0;
+    // It ends where the lines of the prompt's box end, at the last column, and fits between them.
     const place = () => {
       placing = 0;
       const box = holder.getBoundingClientRect();
+      const text = holder.querySelector('.xterm-screen')?.getBoundingClientRect() || box;
       const row = [...holder.querySelectorAll('.xterm-rows > div')].reverse().find((one) => PROMPT.test(one.textContent))?.getBoundingClientRect();
-      const top = (row ? row.top + row.height / 2 : box.bottom - 24) - box.top - 14;
-      view.mic.style.top = `${Math.max(0, top)}px`;
-      view.heard.style.top = `${Math.max(0, top - 40)}px`;
+      const size = Math.round(row ? Math.min(26, row.height * 2 - 6) : 26);
+      const top = (row ? row.top + row.height / 2 : text.bottom - size / 2 - 4) - box.top - size / 2;
+      Object.assign(view.mic.style, { top: `${Math.max(0, top)}px`, right: `${box.right - text.right}px` });
+      view.mic.style.setProperty('--mic', `${size}px`);
+      Object.assign(view.heard.style, { top: `${Math.max(0, top - 40)}px`, right: `${box.right - text.right}px` });
     };
     term.onRender(() => { placing ||= requestAnimationFrame(place); });
     view.place = place;
