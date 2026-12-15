@@ -202,6 +202,7 @@
   .tools button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer }
   :is(.tools, #panel header) button.sure { width: auto; height: 24px; padding: 0 11px; border-radius: 8px; background: var(--live); color: #06281a; font: inherit; font-size: 12.5px; font-weight: 600 }
   .card.held { opacity: .4 }
+  .card.linked { cursor: pointer }
   .card .tile { width: 26px; height: 26px; border-radius: 8px }
   .card .tile svg { width: 15px; height: 15px }
   .card span { overflow-wrap: anywhere }
@@ -236,7 +237,9 @@
   #panel header button[hidden] { display: none }
   /* Claude takes the mouse, for which xterm.js shows an arrow: the text is still there to select. */
   #screen, #screen .xterm:not(.xterm-cursor-pointer) { cursor: text }
-  #screen { min-width: 0; margin: 10px 4px 12px 16px; overflow: hidden }
+  #screen { display: grid; min-width: 0; margin: 10px 4px 12px 16px; overflow: hidden }
+  #screen > div { min-width: 0; min-height: 0 }
+  #screen > [hidden] { display: none }
   @media (width >= 1200px) { body[data-agent] { padding-right: calc(var(--panel) + 32px) } }
   /* A folded column leaves its room to the terminal: an open one keeps 340 px. */
   @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - var(--unfolded, 4) * 340px - (4 - var(--unfolded, 4)) * 46px - 96px) } }
@@ -712,6 +715,11 @@ function kanban(s) {
     if (desk?.key === key) li.classList.add('open');
     li.dataset.key = key;
     tip(li, c.file);
+    const seen = closer ? s.closing[key]?.agent : s.linked[key];
+    if (seen) {
+      li.classList.add('linked');
+      li.onclick = (e) => { if (!e.target.closest('button')) { go('tasks'); show(closer ? { id: seen } : { key }); } };
+    }
     li.draggable = true;
     li.ondragstart = (e) => { held = li; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.text); requestAnimationFrame(() => li.classList.add('held')); };
     li.ondragend = () => { li.classList.remove('held'); for (const { box } of columns) box.classList.remove('over'); if (held) { held = null; shown = ''; read(); } };
@@ -804,8 +812,10 @@ async function show({ key, id, renew }) {
   sessionStorage.setItem(url('/agent'), JSON.stringify({ key, id }));
   $('panel').hidden = false;
   document.body.dataset.agent = '';
-  $('screen').replaceChildren();
-  if (key) {
+  note('');
+  const kept = key && !renew && now?.linked[key];
+  if (kept && views.has(kept)) mine.id = kept;
+  else if (key) {
     starting = key;
     redraw();
     const r = await post(renew ? '/agent/renew' : '/agent/open', { key }).catch(() => null);
@@ -813,14 +823,34 @@ async function show({ key, id, renew }) {
     starting = null;
     if (r?.ok) draw(said); else redraw();
     if (desk !== mine) return;
-    if (!r?.ok) return $('screen').replaceChildren(el('p', '', said));
+    if (!r?.ok) return note(said);
     mine.id = said.linked[key];
   }
   attach(mine);
   redraw();
   document.querySelector('.card.open')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+// The views opened last stay drawn and keep their place on the server, so that coming back to one is instant.
+const views = new Map();
+const KEPT_VIEWS = 6;
+function note(text) {
+  for (const v of views.values()) v.holder.hidden = true;
+  $('screen').querySelector(':scope > p')?.remove();
+  if (text) $('screen').append(el('p', '', text));
+}
 function attach(mine) {
+  const v = views.get(mine.id) || makeView(mine.id);
+  views.delete(mine.id);
+  views.set(mine.id, v);
+  for (const [id, old] of views) if (views.size > KEPT_VIEWS && old !== v) { old.drop(); views.delete(id); }
+  note('');
+  v.holder.hidden = false;
+  mine.leave = v.pause;
+  v.resume();
+  requestAnimationFrame(() => { v.fit(); v.term.refresh(0, v.term.rows - 1); });
+  v.term.focus();
+}
+function makeView(agent) {
   const css = getComputedStyle(document.documentElement);
   const term = new Terminal({
     fontFamily: 'Menlo, monospace', fontSize: innerWidth >= 2520 ? 15 : 13, macOptionClickForcesSelection: true, allowProposedApi: true,
@@ -831,19 +861,23 @@ function attach(mine) {
   term.loadAddon(fit);
   term.loadAddon(new Unicode11Addon.Unicode11Addon());
   term.unicode.activeVersion = '11';  // Claude counts an emoji as two cells.
-  term.open($('screen'));
-  const left = new AbortController();
+  const holder = el('div', '');
+  holder.hidden = true;
+  $('screen').append(holder);
+  term.open(holder);
   // Claude draws itself again at each new size, so a drag counts once it slows down.
   let resizing = 0;
-  const size = new ResizeObserver(() => { clearTimeout(resizing); resizing = setTimeout(() => fit.fit(), 60); });
-  size.observe($('screen'));
-  mine.leave = () => { left.abort(); clearTimeout(resizing); size.disconnect(); term.dispose(); };
+  const size = new ResizeObserver(() => { clearTimeout(resizing); resizing = setTimeout(() => { if (!holder.hidden) fit.fit(); }, 60); });
+  size.observe(holder);
+  // `screen` names the view on the server, `got` counts the bytes it sent, and `live` is the reading under way.
   let screen = '';
+  let got = 0;
+  let live = null;
   let typed = '';
   let sending = false;
   // One request at a time keeps the keys in order.
   async function type(text) {
-    if (!screen) { if (text === '\r') watch(); return; }
+    if (!live) { if (text === '\r') watch(); return; }
     typed += text;
     if (sending) return;
     sending = true;
@@ -851,19 +885,26 @@ function attach(mine) {
     sending = false;
   }
   async function watch() {
-    term.reset();
+    const mine = live = new AbortController();
+    if (!screen) term.reset();
     fit.fit();
+    let ended = false;
     try {
       const { cols, rows } = term;
-      const r = await post('/screen', { agent: mine.id, cols, rows }, left.signal);
+      const r = await post('/screen', { agent, cols, rows, screen, at: got }, mine.signal);
       if (!r.ok) throw new Error(r.status);
+      // A view the server no longer holds starts again, on a blank terminal.
+      if (r.headers.get('X-Screen') !== screen || Number(r.headers.get('X-Screen-From')) !== got) { term.reset(); got = 0; }
       screen = r.headers.get('X-Screen');
       if (term.cols !== cols || term.rows !== rows) post('/screen/size', { screen, cols: term.cols, rows: term.rows }).catch(() => {});
       const reader = r.body.getReader();
-      for (let part = await reader.read(); !part.done; part = await reader.read()) term.write(part.value);
-    } catch { /* the line below says it */ }
+      for (let part = await reader.read(); !part.done; part = await reader.read()) { term.write(part.value); got += part.value.length; }
+      ended = true;
+    } catch { ended = !mine.signal.aborted; }
+    if (live === mine) live = null;
+    if (!ended) return;
     screen = '';
-    if (left.signal.aborted) return;
+    got = 0;
     term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?25h\x1b[0m', () => {
       // Claude leaves the cursor above its last lines, so the end of the text is looked for.
       const { active } = term.buffer;
@@ -873,16 +914,23 @@ function attach(mine) {
     });
   }
   term.onData(type);
-  term.onResize(({ cols, rows }) => { if (screen) post('/screen/size', { screen, cols, rows }).catch(() => {}); });
+  term.onResize(({ cols, rows }) => { if (live && screen) post('/screen/size', { screen, cols, rows }).catch(() => {}); });
   term.attachCustomKeyEventHandler((e) => {
     if (e.key !== 'Enter' || !e.shiftKey) return true;
     e.preventDefault();
     if (e.type === 'keydown') type('\x1b\r');  // Claude's new line.
     return false;
   });
-  watch();
-  term.focus();
+  const pause = () => { live?.abort(); live = null; clearTimeout(resizing); };
+  return {
+    holder, term, pause,
+    fit: () => fit.fit(),
+    resume: () => { if (!live) watch(); },
+    drop: () => { pause(); size.disconnect(); term.dispose(); holder.remove(); if (screen) fetch(url('/screen/close'), { method: 'POST', body: JSON.stringify({ screen }), keepalive: true }).catch(() => {}); },
+  };
 }
+// A page that goes frees the views it kept.
+addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); });
 for (const [id, path, text, act] of [
   ['panel-done', CHECK, 'Close the task', () => sure($('panel-done'), () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id)))],
   ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over', () => show({ key: desk.key, renew: true })],

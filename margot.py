@@ -5,6 +5,8 @@ import os
 import re
 import secrets
 import sys
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,6 +22,8 @@ PAGE = (HERE / "index.html").read_text()
 FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kind in {"xterm.css": "text/css", "xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "addon-unicode11.js": "text/javascript"}.items()}
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("releases", "tasks")
+# A view that no page reads is kept for a page that comes back to it, each costing a process of about 100 MB.
+KEPT_VIEWS, KEPT_S = 6, 600
 
 
 def load():
@@ -35,10 +39,27 @@ def load():
 
 WORKSPACES = load()
 _screens = {}
+_screening = threading.Lock()
+
+
+def prune(name=None):
+    """Closes the view named, and the views no page has read for a while or beyond the few kept."""
+    with _screening:
+        # A page that lets a view go may still be read by it for a second.
+        idle = sorted((one for one in _screens.values() if not one.readers and one.id != name), key=lambda one: one.left)
+        gone = [one for one in _screens.values() if one.id == name] + [one for one in idle if one.ended or time.time() - one.left > KEPT_S]
+        kept = [one for one in idle if one not in gone]
+        gone += kept[: max(len(kept) - KEPT_VIEWS, 0)]
+        for one in gone:
+            del _screens[one.id]
+    for one in gone:
+        one.close()
+    return bool(gone)
 
 
 def state(workspace):
     """A workspace's state, and for each of them how many agents wait for the owner."""
+    prune()
     waiting = {one.id: sum(a["status"] == "waiting" for a in one.agents()) for one in WORKSPACES.values()}
     return json.dumps({**workspace.state(), "waiting": waiting, "page": PAGE_VERSION}).encode()
 
@@ -89,11 +110,12 @@ class Handler(BaseHTTPRequestHandler):
         screens = {
             "screen/type": lambda a: on_screen(a["screen"], lambda s: s.type(a["text"])),
             "screen/size": lambda a: on_screen(a["screen"], lambda s: s.resize(a["cols"], a["rows"])),
+            "screen/close": lambda a: prune(a["screen"]),
         }
         try:
             asked = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1_000_000)))
             if path == "screen":
-                return self.show(at, asked["agent"], asked["cols"], asked["rows"])
+                return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0))
             if path in screens:
                 return self.answer(b"", "text/plain") if screens[path](asked) else self.send_error(409)
             if path not in actions:
@@ -105,24 +127,28 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(400)
         return self.answer(state(at), "application/json") if done else self.send_error(409)
 
-    def show(self, at, agent, cols, rows):
-        """Streams an agent's terminal for as long as the page reads it."""
-        if not at.knows(agent):
+    def show(self, at, agent, cols, rows, name=None, start=0):
+        """Streams an agent's terminal for as long as the page reads it: the view it names from byte `start` on, while the view holds it, or a new one."""
+        prune()
+        screen = _screens.get(name or "")
+        if screen and screen.agent == agent and not screen.ended and screen.has(int(start)):
+            screen.resize(cols, rows)
+        elif at.knows(agent):
+            screen, start = terminal.Screen(agent, (hosted if hosted.owns(agent) else terminal).view(agent), cols, rows), 0
+            with _screening:
+                _screens[screen.id] = screen
+        else:
             return self.send_error(409)
-        screen = terminal.Screen((hosted if hosted.owns(agent) else terminal).view(agent), cols, rows)
-        _screens[screen.id] = screen
         try:
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Screen", screen.id)
+            self.send_header("X-Screen-From", str(start))
             self.end_headers()
-            screen.stream(self.connection, self.wfile.write)
+            screen.stream(self.connection, self.wfile.write, int(start))
         except ConnectionError:
             pass
-        finally:
-            del _screens[screen.id]
-            screen.close()
 
     def do_GET(self):
         if not self.is_local():

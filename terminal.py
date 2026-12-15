@@ -12,6 +12,7 @@ import subprocess
 import sys
 import termios
 import threading
+import time
 from pathlib import Path
 
 CLAUDE = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude")
@@ -19,6 +20,8 @@ AGENT = re.compile(r"[0-9a-f]{8}")
 # A server started from a Claude session would hand that session's identity to its agents, and its terminal's habits to the page.
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "TERM", "TMUX", "ITERM", "LC_TERMINAL"))}
 ENV |= {"TERM": "xterm-256color", "COLORTERM": "truecolor"}
+# What a view keeps of its agent's drawing while no page reads it, for the page that comes back.
+KEPT_BYTES = 4 << 20
 # `preexec_fn` may deadlock in a threaded server, so the child takes its terminal itself.
 TAKE_TERMINAL = "import os, sys; os.login_tty(0); os.execv(sys.argv[1], sys.argv[1:])"
 
@@ -61,16 +64,50 @@ def view(agent):
 
 
 class Screen:
-    """One view of an agent. Closing it leaves the agent running."""
+    """One view of an agent, which keeps drawing while no page reads it. Closing it leaves the agent running."""
 
-    def __init__(self, command, cols, rows):
+    def __init__(self, agent, command, cols, rows):
         self.id = secrets.token_hex(8)
+        self.agent = agent
         self.lock = threading.Lock()
         self.open = True
+        self.drawn, self.dropped, self.ended = bytearray(), 0, False
+        self.changed = threading.Condition()
+        self.readers, self.left = 0, time.time()
         self.fd, end = pty.openpty()
         self.resize(cols, rows)
         self.process = subprocess.Popen([sys.executable, "-c", TAKE_TERMINAL, *command], stdin=end, stdout=end, stderr=end, env=ENV)
         os.close(end)
+        self.reading = threading.Thread(target=self.read, daemon=True)
+        self.reading.start()
+
+    @property
+    def size(self):
+        """How many bytes the agent has drawn since the view opened."""
+        return self.dropped + len(self.drawn)
+
+    def read(self):
+        while True:
+            try:
+                data = os.read(self.fd, 65536)
+            except OSError:
+                data = b""
+            with self.changed:
+                if not data:
+                    self.ended = True
+                    self.changed.notify_all()
+                    return
+                self.drawn += data
+                if len(self.drawn) > KEPT_BYTES:
+                    cut = len(self.drawn) - KEPT_BYTES
+                    del self.drawn[:cut]
+                    self.dropped += cut
+                self.changed.notify_all()
+
+    def has(self, at):
+        """Whether the view still holds what it drew from byte `at` on."""
+        with self.changed:
+            return self.dropped <= at <= self.size
 
     def resize(self, cols, rows):
         size = struct.pack("HHHH", min(max(int(rows), 5), 500), min(max(int(cols), 20), 500), 0, 0)
@@ -84,24 +121,32 @@ class Screen:
             while data and self.open:
                 data = data[os.write(self.fd, data):]
 
-    def stream(self, client, send):
-        """Sends what the agent draws until the page leaves or the view ends."""
-        while True:
-            ready = select.select([self.fd, client], [], [])[0]
-            if client in ready:  # The page sends nothing more on this connection: it has left.
-                return
-            try:
-                data = os.read(self.fd, 65536)
-            except OSError:
-                return
-            if not data:
-                return
-            send(data)
+    def stream(self, client, send, at=0):
+        """Sends what the agent draws from byte `at` on, until the page leaves or the view ends."""
+        with self.changed:
+            self.readers += 1
+        try:
+            while True:
+                with self.changed:
+                    self.changed.wait_for(lambda: self.size > at or self.ended, timeout=1)
+                    data = bytes(self.drawn[max(at - self.dropped, 0):])
+                    at, ended = self.size, self.ended
+                if select.select([client], [], [], 0)[0]:  # The page sends nothing more on this connection: it has left.
+                    return
+                if data:
+                    send(data)
+                elif ended:
+                    return
+        finally:
+            with self.changed:
+                self.readers -= 1
+                self.left = time.time()
 
     def close(self):
         # Killed first: a write the agent never reads would otherwise hold the lock.
         self.process.kill()
         self.process.wait()
+        self.reading.join(2)
         with self.lock:
             self.open = False
             os.close(self.fd)
