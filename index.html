@@ -33,9 +33,11 @@
   #workspace:hover, #pace:hover, body:has(#workspace-menu:popover-open) #workspace, body:has(#pace-menu:popover-open) #pace { background: var(--high) }
   .top .down { flex: none; width: 16px; height: 16px; margin-left: -6px; color: var(--ink-3) }
   #workspace .elsewhere { width: 8px; height: 8px; border-radius: 50%; background: var(--wait) }
-  nav { grid-area: tabs; display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgb(0 0 0 / .35) }
-  nav a { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 13px; border-radius: 9px; color: var(--ink-2); font-size: 14px; font-weight: 560; text-decoration: none }
-  nav a:hover { color: var(--ink) }
+  /* The views are buttons as the workspace and the model are, set apart from the name by the rule that sets it apart from the projects elsewhere. */
+  nav { grid-area: tabs; display: flex; align-items: center; gap: 4px }
+  nav::before { content: ""; width: 1px; height: 22px; margin: 0 10px 0 2px; background: var(--hair) }
+  nav a { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; color: var(--ink-2); font-size: 15px; font-weight: 560; text-decoration: none }
+  nav a:hover { background: rgb(255 255 255 / .05); color: var(--ink) }
   nav a[aria-current] { background: var(--high); color: var(--ink) }
   nav a:focus-visible { outline: 2px solid var(--you) }
   nav span:empty { display: none }
@@ -290,7 +292,9 @@
   @media (width > 700px) { .solo .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
   @media (max-width: 700px) {
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
-    nav { margin-top: 12px } nav a { flex: 1; justify-content: center }
+    nav { margin-top: 12px } nav::before { display: none } nav a { flex: 1; justify-content: center }
+    /* The model's name gives way to the workspace's: its mark and the effort still say it. */
+    #pace { font-size: 0 } #pace span { font-size: 14px }
     .heads { grid-template-columns: 1fr; padding: 16px 18px 12px } .heads div { display: none }
     .row { grid-template-columns: minmax(0, 1fr) var(--badge) 20px; gap: 12px; padding: 16px 18px }
     .row .track { grid-column: 1 / -1; grid-row: 2 }
