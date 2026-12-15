@@ -1,3 +1,5 @@
+<img src="logo.svg" width="72" alt="">
+
 # Margot
 
 The colleague who knows where everything stands: one local page per workspace, with its releases, its tasks and the agents that work on them.

@@ -65,7 +65,7 @@ class Workspace:
         self.projects = config.get("projects", [])
         self.helpers = config.get("agents", [])
         self.specs = {one["id"]: one for one in [*self.helpers, *self.projects]}
-        self.specs.setdefault(SELF, {"id": SELF, "name": "Margot", "icon": None, "title": "Margot changes this page or this workspace", "folder": str(HOME), "role": self.own_role()})
+        self.specs.setdefault(SELF, {"id": SELF, "name": "Margot", "icon": "margot", "color": "linear-gradient(135deg, #ff9a5a, #e5487f)", "title": "Margot changes this page or this workspace", "folder": str(HOME), "role": self.own_role()})
         self.repositories = [spec for spec in self.projects if "base" in spec]
         self.fresh = {"at": 0, "cards": {}}
         self.reading, self.arranging, self.staffing = threading.Lock(), threading.Lock(), threading.Lock()

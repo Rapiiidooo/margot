@@ -109,6 +109,8 @@
   #agents { display: contents }
   .corner { grid-area: pace; display: flex; align-items: center; gap: 4px; margin-right: -6px }
   #margot { padding: 0 5px }
+  /* Alone and without a name, a dimmed mark would read as a disabled button. */
+  #margot.off .tile { opacity: 1 }
   #pace { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 11px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
   #pace span { color: var(--ink-2); font-weight: 450 }
   #pace .down { margin-left: -3px }
@@ -360,7 +362,7 @@ document.cookie = `workspace=${WS.id}; path=/; max-age=31536000; SameSite=Strict
 // What this browser remembers of a workspace.
 const memo = { get: (key, other) => JSON.parse(localStorage.getItem(`${WS.id}:${key}`)) ?? other, set: (key, value) => localStorage.setItem(`${WS.id}:${key}`, JSON.stringify(value)) };
 const COLUMNS = { later: 'Later', you: 'Waiting for you', todo: 'To do', now: 'Priority' };
-// Lucide 1.91.0 (ISC), and Simple Icons 16.40.0 (CC0) for the two platforms.
+// Lucide 1.91.0 (ISC), Simple Icons 16.40.0 (CC0) for the two platforms, and Margot's own hive.
 const ICONS = {
   server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
   braces: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
@@ -398,10 +400,11 @@ const ICONS = {
   game: '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5"/>',
   bank: '<path d="M10 18v-7"/><path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/>',
   health: '<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>',
+  margot: '<path fill="currentColor" stroke-width="1.4" d="M12 4.18L15.55 6.23L15.55 10.33L12 12.38L8.45 10.33L8.45 6.23ZM7.7 11.62L11.25 13.67L11.25 17.77L7.7 19.82L4.15 17.77L4.15 13.67ZM16.3 11.62L19.85 13.67L19.85 17.77L16.3 19.82L12.75 17.77L12.75 13.67Z"/>',
 };
 const tile = ({ icon, color }) => { const t = document.createElement('template'); t.innerHTML = `<span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon] || ICONS.layers}</svg></span>`; const one = t.content.firstChild; if (color) one.style.setProperty('--tint', color); return one; };
 const app = (id) => WS.apps[id] || { name: 'All projects', icon: 'layers', color: '' };
-// Margot's own mark, a board beside its terminals, for a workspace that has none.
+// A board beside its terminals, for a workspace that has no logo.
 const MARK = { viewBox: '0 0 56 36', path: 'M6 0h20a6 6 0 0 1 6 6v24a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6ZM42 0h9a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5ZM42 20h9a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-5v-6a5 5 0 0 1 5-5Z' };
 const drawn = ({ viewBox, path }) => { const t = document.createElement('template'); t.innerHTML = '<svg class="drawn" aria-hidden="true"><path fill="currentColor"/></svg>'; const one = t.content.firstChild; one.setAttribute('viewBox', viewBox); one.firstChild.setAttribute('d', path); return one; };
 const face = (one) => (one.icon ? tile(one) : el('span', 'tile mark-tile', drawn(one.mark || MARK)));
