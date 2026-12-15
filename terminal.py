@@ -37,10 +37,10 @@ def claude(root, *args):
     return done.stdout
 
 
-def start(folder, name, pace, prompt="", role=""):
-    """Opens a session and returns its id, which outlives `/clear` and a stop."""
+def start(folder, name, pace, prompt="", role="", reach=()):
+    """Opens a session and returns its id, which outlives `/clear` and a stop. `reach` names the other folders it may edit."""
     more = [*(["--append-system-prompt", role] if role else []), *([prompt] if prompt else [])]
-    said = claude(folder, "--bg", "--model", pace["model"], "--effort", pace["effort"], f"--name={name}", *more)
+    said = claude(folder, "--bg", *(arg for one in reach for arg in ("--add-dir", str(one))), "--model", pace["model"], "--effort", pace["effort"], f"--name={name}", *more)
     found = re.search(rf"claude attach ({AGENT.pattern})", said)
     if not found:
         raise Refused(said.strip())

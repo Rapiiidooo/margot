@@ -14,6 +14,9 @@ import repository
 import terminal
 
 SESSIONS = Path.home() / ".claude" / "sessions"
+HOME = Path(__file__).resolve().parent
+# The lasting agent that every workspace has, to change Margot itself.
+SELF = "margot"
 COLUMNS = ("later", "you", "todo", "now")
 # The largest model of each family, by the name its CLI takes: the first is the default.
 MODELS = {"claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
@@ -62,6 +65,7 @@ class Workspace:
         self.projects = config.get("projects", [])
         self.helpers = config.get("agents", [])
         self.specs = {one["id"]: one for one in [*self.helpers, *self.projects]}
+        self.specs.setdefault(SELF, {"id": SELF, "name": "Margot", "icon": None, "title": "Margot, the page and this workspace", "folder": str(HOME), "role": self.own_role()})
         self.repositories = [spec for spec in self.projects if "base" in spec]
         self.fresh = {"at": 0, "cards": {}}
         self.reading, self.arranging, self.staffing = threading.Lock(), threading.Lock(), threading.Lock()
@@ -95,6 +99,9 @@ class Workspace:
             return []
         except (OSError, ValueError, AttributeError) as error:
             return [{"project": "", "text": f"Fix {self.named(name)}: {error}"}]
+
+    def own_role(self):
+        return f"""Change Margot as the owner asks: the page, how it looks and what it shows, or the {self.name} workspace. Margot is the app of this folder: read its AGENTS.md and README.md first. The workspace's name, logo, projects and lasting agents are in {self.folder / "workspace.json"}; to commit there, follow that folder's own AGENTS.md or README.md. An edit of the page reaches every workspace, one of workspace.json this one alone. Run `margot restart` after either: the open pages reload and the agents go on. Answer in {self.language}."""
 
     # What the page draws
 
@@ -224,7 +231,9 @@ class Workspace:
     def agents(self):
         """The sessions of this workspace, those waiting for the owner first, with an `id` when the page can show them."""
         roots = [self.root, *(self.path_of(one) for one in self.helpers)]
-        found = [{"id": one["id"], **self.read_name(one["name"], one["cwd"]), "status": one["status"], "since": one["since"]} for one in sessions() if any(Path(one["cwd"]).is_relative_to(root) for root in roots)]
+        # Every workspace starts its own in Margot's folder, so the folder alone does not tell whose it is.
+        own = self.read("agents.json").get(SELF)
+        found = [{"id": one["id"], **self.read_name(one["name"], one["cwd"]), "status": one["status"], "since": one["since"]} for one in sessions() if one["id"] == own or any(Path(one["cwd"]).is_relative_to(root) for root in roots)]
         return sorted(found, key=lambda a: ({"waiting": 0, "busy": 1, "shell": 2}.get(a["status"], 3), -a["since"]))
 
     def read_name(self, name, folder):
@@ -265,9 +274,11 @@ class Workspace:
         pace, spec = self.read_pace(), self.specs[id]
         folder = self.path_of(spec)
         # Gemini takes no instruction of ours, but reads the AGENTS.md of the folder it starts in. The others start where the owner already trusts them.
-        if folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
+        if id != SELF and folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
             folder = self.root
         role = f"You are the lasting agent named {id}, which the owner opens from the {self.name} workspace of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(id)}"
+        if id == SELF and not self.folder.is_relative_to(folder) and pace["model"].startswith("claude-"):
+            return terminal.start(folder, id, pace, role=role, reach=[self.folder])
         return starter(pace)(folder, id, pace, role=role)
 
     def start_on(self, card):

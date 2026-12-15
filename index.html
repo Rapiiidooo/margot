@@ -923,7 +923,7 @@ function panel(s) {
   const feel = starting ? 'busy' : mood(s, desk.id);
   const lasting = WS.lasting.includes(desk.key);
   const on = app(c ? c.project : lasting ? desk.key : one?.app);
-  $('panel').querySelector('.tile').replaceWith(tile(on));
+  $('panel').querySelector('.tile').replaceWith(face(on));
   $('panel-title').textContent = c?.text || (lasting && on.name) || one?.name || 'Agent';
   if ($('panel-title').scrollWidth > $('panel-title').clientWidth) tip($('panel-title'), $('panel-title').textContent);
   else delete $('panel-title').dataset.tip;
@@ -938,7 +938,7 @@ function panel(s) {
   tip($('panel-renew'), `Start a new conversation with ${pace(s)}`);
 }
 function row(feel, on, name, aside, id) {
-  const b = el(id ? 'button' : 'span', `agent-row ${feel}`, tile(on), el('b', '', name), aside && el('i', '', aside));
+  const b = el(id ? 'button' : 'span', `agent-row ${feel}`, face(on), el('b', '', name), aside && el('i', '', aside));
   if (id) b.dataset.id = id;
   return b;
 }
