@@ -107,7 +107,9 @@
   #apps { grid-area: apps }
   .lives { grid-area: agents; margin-top: 6px }
   #agents { display: contents }
-  #pace { grid-area: pace; display: flex; align-items: center; gap: 8px; height: 36px; margin-right: -6px; padding: 0 10px 0 11px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
+  .corner { grid-area: pace; display: flex; align-items: center; gap: 4px; margin-right: -6px }
+  #margot { padding: 0 5px }
+  #pace { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 11px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
   #pace span { color: var(--ink-2); font-weight: 450 }
   #pace .down { margin-left: -3px }
   .mark { flex: none; width: 15px; height: 15px }
@@ -302,7 +304,7 @@
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
     <nav aria-label="Views"><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a></nav>
     <p class="fresh" id="fresh" role="status"></p>
-    <button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button>
+    <div class="corner"><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
     <ul id="apps" aria-label="One lasting agent per project"></ul>
     <div class="lives"><ul id="agents" aria-label="Agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
   </section>
@@ -621,7 +623,8 @@ columns.forEach(({ list }, c) => list.append(...Array.from({ length: Math.ceil(i
 })));
 $('themes').append(...WS.themes.map(({ name, projects }) => ghost('section', '', el('div', 'heads', el('h2', '', name)),
   ...projects.map((_, i) => el('div', 'project', el('div', 'row', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))), bone('72px', 22, 11), bone(`${88 - i * 9}%`, 10)))))));
-$('apps').append(...WS.lasting.map((id) => app(id).name.length * 7.2).map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
+$('margot').append(face(app(WS.own)));
+$('apps').append(...WS.lasting.filter((id) => id !== WS.own).map((id) => app(id).name.length * 7.2).map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
 $('agents').append(...[150, 120, 170].map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
 // The columns as the last visit left them, which the first reading confirms.
 for (const [id, name] of memo.get('columns', [])) {
@@ -938,7 +941,7 @@ function panel(s) {
   tip($('panel-renew'), `Start a new conversation with ${pace(s)}`);
 }
 function row(feel, on, name, aside, id) {
-  const b = el(id ? 'button' : 'span', `agent-row ${feel}`, face(on), el('b', '', name), aside && el('i', '', aside));
+  const b = el(id ? 'button' : 'span', `agent-row ${feel}`, face(on), name && el('b', '', name), aside && el('i', '', aside));
   if (id) b.dataset.id = id;
   return b;
 }
@@ -974,19 +977,24 @@ function choose(s) {
     ...group('Effort', 'steps', ...Object.entries(s.choices.effort).reverse().map(([id, name]) => radio('effort', id, '', name))));
   if (at) $('pace-menu').querySelector(`[name=${at}]:checked`).focus();
 }
+// A lasting agent, by its project's name, or by its tile alone.
+function lastingRow(s, key, name) {
+  const on = app(key);
+  const id = s.linked[key];
+  const one = id && s.agents.find((a) => a.id === id);
+  const feel = starting === key ? 'busy' : temper(one);
+  const b = row(feel, on, name, name && one ? said(one, feel) : '', `app-${key}`);
+  if (desk?.key === key) b.classList.add('shown');
+  tip(b, `${on.title}: ${id ? HINTS[feel][0].toLowerCase() + HINTS[feel].slice(1) : `open ${pace(s)}`}`);
+  b.onclick = () => show({ key });
+  return b;
+}
 function strip(s) {
   choose(s);
-  $('apps').replaceChildren(...WS.lasting.map((key) => {
-    const on = app(key);
-    const id = s.linked[key];
-    const one = id && s.agents.find((a) => a.id === id);
-    const feel = starting === key ? 'busy' : temper(one);
-    const b = row(feel, on, on.name, one ? said(one, feel) : '', `app-${key}`);
-    if (desk?.key === key) b.classList.add('shown');
-    tip(b, `${on.title}: ${id ? HINTS[feel][0].toLowerCase() + HINTS[feel].slice(1) : `open ${pace(s)}`}`);
-    b.onclick = () => show({ key });
-    return el('li', '', b);
-  }));
+  $('apps').replaceChildren(...WS.lasting.filter((key) => key !== WS.own).map((key) => el('li', '', lastingRow(s, key, app(key).name))));
+  const own = lastingRow(s, WS.own, '');
+  own.id = 'margot';
+  $('margot').replaceWith(own);
   const lasting = WS.lasting.map((key) => s.linked[key]).filter(Boolean);
   $('agents').replaceChildren(...s.agents.filter((a) => !lasting.includes(a.id)).map((a) => {
     const feel = temper(a);

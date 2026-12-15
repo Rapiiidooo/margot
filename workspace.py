@@ -65,7 +65,7 @@ class Workspace:
         self.projects = config.get("projects", [])
         self.helpers = config.get("agents", [])
         self.specs = {one["id"]: one for one in [*self.helpers, *self.projects]}
-        self.specs.setdefault(SELF, {"id": SELF, "name": "Margot", "icon": None, "title": "Margot, the page and this workspace", "folder": str(HOME), "role": self.own_role()})
+        self.specs.setdefault(SELF, {"id": SELF, "name": "Margot", "icon": None, "title": "Margot changes this page or this workspace", "folder": str(HOME), "role": self.own_role()})
         self.repositories = [spec for spec in self.projects if "base" in spec]
         self.fresh = {"at": 0, "cards": {}}
         self.reading, self.arranging, self.staffing = threading.Lock(), threading.Lock(), threading.Lock()
@@ -109,7 +109,7 @@ class Workspace:
         """What the page needs before its first reading."""
         apps = {one["id"]: {"name": one["name"], "icon": one.get("icon", "layers"), "color": one.get("color") or self.themes.get(one.get("theme"), {}).get("color", ""), "theme": one.get("theme"), "waits": one.get("to_release", "To release"), "title": one.get("title", one["name"])} for one in self.specs.values()}
         themes = [{"name": theme["name"], "projects": found} for id, theme in self.themes.items() if (found := [spec["id"] for spec in self.repositories if spec.get("theme") == id])]
-        return {"id": self.id, "name": self.name, "mark": self.mark, "apps": apps, "themes": themes, "lasting": list(self.specs), "projects": [spec["id"] for spec in self.projects]}
+        return {"id": self.id, "name": self.name, "mark": self.mark, "apps": apps, "themes": themes, "lasting": list(self.specs), "own": SELF, "projects": [spec["id"] for spec in self.projects]}
 
     def read_cards(self, projects):
         """Every task by its key: the owner's lines first, then the trackers in their order. `state` is the column it starts in, `own` a task no tracker holds."""
