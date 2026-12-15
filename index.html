@@ -261,12 +261,16 @@
   #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; display: grid; grid-template-rows: auto minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
   #panel[hidden] { display: none }
   #panel header { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--hair) }
-  #panel h2 { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  #panel .mood { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
+  #panel h2 { flex: 0 1 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #panel .mood { margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
   #panel header button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer }
   #panel header button:not(.sure):hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
   #panel header button[hidden] { display: none }
+  /* The pencil shows once the title is hovered. */
+  #panel-rename { margin-left: -8px; opacity: 0 }
+  #panel header:has(#panel-title:hover) #panel-rename, #panel-rename:is(:hover, :focus-visible) { opacity: 1 }
+  @media (hover: none) { #panel-rename { opacity: 1 } }
   /* The microphone sits at the end of the prompt's line, which the terminal draws and the page finds. */
   #screen > .view { position: relative }
   .view .mic { position: absolute; z-index: 2; display: grid; place-items: center; width: var(--mic, 26px); height: var(--mic, 26px); padding: 0; border: 0; border-radius: 7px; background: var(--high); color: var(--ink-2); cursor: pointer }
@@ -372,7 +376,7 @@
 </main>
 <aside id="panel" aria-label="Agent" hidden>
   <div id="grip" role="separator" aria-orientation="vertical" aria-controls="panel" tabindex="0"></div>
-  <header><span class="tile"></span><h2 id="panel-title"></h2><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
+  <header><span class="tile"></span><h2 id="panel-title"></h2><button id="panel-rename"></button><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
   <div id="screen"></div>
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
@@ -879,9 +883,9 @@ function kanban(s) {
     }
     const closer = closerOf(s, key);
     const words = ['busy', 'asks'].includes(renamerOf(s, key)) ? s.renaming[key].text : c.text;
-    const pen = el('button', 'rename', svg('<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>', 'currentColor'));
+    const pen = el('button', 'rename', svg(PENCIL, 'currentColor'));
     pen.firstChild.setAttribute('width', 16);
-    tip(pen, c.own || c.file.endsWith('notes.json') ? 'Rename the task' : 'Rename the task, an agent rewords its tracker');
+    tip(pen, renameTip(c));
     const tools = closer === 'busy' || renamerOf(s, key) === 'busy' ? '' : el('span', 'tools', pen, done, up);
     const li = el('li', 'card', tile(app(c.project)), el('span', 'words', words.replace(/« | »| :/g, (m) => m.replace(' ', '\u00a0')), el('small', '', app(c.project).name, c.time ? time(c.time) : '', renamer(s, key), agent(s, key, first))), tools);
     pen.onclick = () => reword(li, key, c.text);
@@ -909,6 +913,8 @@ function kanban(s) {
   if (focused) document.querySelector(`.card[data-key="${CSS.escape(focused)}"] .${role}`)?.focus();
 }
 const CHECK = '<path d="m4 9.5 3.4 3.4L14 6"/>';
+const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>';
+const renameTip = (c) => (c.own || c.file.endsWith('notes.json') ? 'Rename the task' : 'Rename the task, an agent rewords its tracker');
 // The first click asks, the second acts.
 function sure(button, act) {
   if (button.classList.contains('sure')) { button.calm(); return act(); }
@@ -984,16 +990,53 @@ function reword(li, key, was) {
     if (!open) return;
     open = false;
     editing = null;
-    const text = field.value.trim().split(/\s+/).join(' ');
     shown = '';
-    if (!save || !text || text === was) return redraw();
-    const r = await post('/task/rename', { key, text }).catch(() => null);
-    if (r?.ok) return draw(await r.json());
-    say(r?.status === 409 ? 'another task has that title, or this one has left the board' : await refused(r, 'the task could not be renamed'));
-    read();
+    if (!save || !(await rename(key, was, field.value))) redraw();
   };
   field.onkeydown = (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); close(true); } if (e.key === 'Escape') close(false); };
   field.onblur = () => close(true);
+}
+// Renames a task, from its card or the panel's title. False when there was nothing to rename, or it failed.
+async function rename(key, was, typed) {
+  const text = typed.trim().split(/\s+/).join(' ');
+  if (!text || text === was) return false;
+  const r = await post('/task/rename', { key, text }).catch(() => null);
+  if (r?.ok) { draw(await r.json()); return true; }
+  say(r?.status === 409 ? 'another task has that title, or this one has left the board' : await refused(r, 'the task could not be renamed'));
+  read();
+  return false;
+}
+// The panel's title turns into a field, as a card's does.
+function retitle() {
+  const key = desk?.key;
+  if (!now?.cards[key] || naming) return;
+  const header = $('panel').querySelector('header');
+  const title = $('panel-title');
+  const was = title.textContent;
+  const input = el('input', 'naming');
+  Object.assign(input, { value: was, maxLength: 300, ariaLabel: 'Title of the task' });
+  naming = true;
+  title.hidden = true;
+  header.classList.add('naming-on');
+  title.after(input);
+  input.focus();
+  input.select();
+  let over = false;
+  const end = (save) => {
+    if (over) return;
+    over = true;
+    naming = false;
+    header.classList.remove('naming-on');
+    input.remove();
+    title.hidden = false;
+    if (save) rename(key, was, input.value); else redraw();
+  };
+  input.onblur = () => end(true);
+  input.onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); end(false); }
+    if (e.key === 'Enter') { e.preventDefault(); end(true); }
+  };
 }
 // Starting one takes seconds, and the column is drawn again meanwhile.
 let starting = null;
@@ -1254,6 +1297,7 @@ function makeView(ask) {
 // A page that goes frees the views it kept.
 addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); });
 for (const [id, path, text, act] of [
+  ['panel-rename', PENCIL, 'Rename the task', () => retitle()],
   ['panel-task', '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M9 6.2v5.6M6.2 9h5.6"/>', 'Make a task of this conversation', () => adopt()],
   ['panel-done', CHECK, 'Close the task', () => sure($('panel-done'), () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id)))],
   ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over', () => show({ key: desk.key, renew: true })],
@@ -1301,7 +1345,8 @@ function panel(s) {
   const lasting = WS.lasting.includes(desk.key);
   const on = app(c ? c.project : lasting ? desk.key : one?.app);
   $('panel').querySelector('.tile').replaceWith(face(on));
-  $('panel-title').textContent = c?.text || (lasting && on.name) || one?.name || 'Agent';
+  const pending = ['busy', 'asks'].includes(renamerOf(s, desk.key)) && s.renaming[desk.key].text;
+  $('panel-title').textContent = pending || c?.text || (lasting && on.name) || one?.name || 'Agent';
   if ($('panel-title').scrollWidth > $('panel-title').clientWidth) tip($('panel-title'), $('panel-title').textContent);
   else delete $('panel-title').dataset.tip;
   $('panel-mood').className = `mood ${feel}`;
@@ -1309,6 +1354,8 @@ function panel(s) {
   const text = starting ? 'Opening…' : closing ? 'Closing' : MOODS[feel];
   if ($('panel-mood').textContent !== text) $('panel-mood').textContent = text;
   $('panel-stop').hidden = !one;
+  $('panel-rename').hidden = !c || closing || !!pending || !!starting || naming;
+  if (c) tip($('panel-rename'), renameTip(c));
   $('panel-task').hidden = !!c || !desk.id || !!starting || naming || Object.values(s.closing).some((x) => x.agent === desk.id);
   $('panel-done').hidden = closing || !!starting || !desk.id;
   if (!$('panel-done').classList.contains('sure')) tip($('panel-done'), c ? 'Close the task' : lasting ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
