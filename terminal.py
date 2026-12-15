@@ -24,6 +24,7 @@ ENV |= {"TERM": "xterm-256color", "COLORTERM": "truecolor"}
 # Claude Code keeps a background session out of the shared checkout until it moves to a worktree, but the owner drives
 # Margot's agents from the page as from a terminal, and their work, and their trackers' closing, is in that checkout.
 IN_PLACE = json.dumps({"worktree": {"bgIsolation": "none"}})
+LOCAL_SETTINGS = Path(".claude") / "settings.local.json"
 # What a view keeps of its agent's drawing while no page reads it, for the page that comes back.
 KEPT_BYTES = 4 << 20
 # `preexec_fn` may deadlock in a threaded server, so the child takes its terminal itself.
@@ -66,6 +67,23 @@ UNTRUSTED = (re.compile(r"Run `claude` in (.+?) once and accept"), re.compile(r"
 def refusal(said):
     found = next((one for pattern in UNTRUSTED if (one := pattern.search(said))), None)
     return Untrusted(said, found[1]) if found else Refused(said)
+
+
+def keep_in_place(folder):
+    """Writes IN_PLACE into a folder's local settings, which Claude Code reads live, for the sessions started there without it. An owner's own choice stays."""
+    file = Path(folder) / LOCAL_SETTINGS
+    try:
+        kept = json.loads(file.read_text()) if file.exists() else {}
+        worktree = kept.setdefault("worktree", {})
+        if "bgIsolation" in worktree:
+            return
+        worktree["bgIsolation"] = "none"
+        file.parent.mkdir(exist_ok=True)
+        draft = file.with_name(f".{file.name}.tmp")
+        draft.write_text(json.dumps(kept, ensure_ascii=False, indent=2) + "\n")
+        draft.replace(file)
+    except (OSError, ValueError, AttributeError, TypeError) as error:
+        print(f"{file}: {error!r}", file=sys.stderr)
 
 
 def claude(root, *args):

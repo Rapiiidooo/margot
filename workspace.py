@@ -72,6 +72,7 @@ class Workspace:
         self.repositories = [spec for spec in self.projects if "base" in spec]
         self.fresh = {"at": 0, "cards": {}}
         self.reading, self.arranging, self.staffing = threading.Lock(), threading.Lock(), threading.Lock()
+        terminal.keep_in_place(self.folder)
 
     # Its files
 
