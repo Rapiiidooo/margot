@@ -30,13 +30,29 @@ class Refused(Exception):
     """What Claude Code or tmux answered instead of doing what the board asked."""
 
 
+class Untrusted(Refused):
+    """Claude Code's refusal of a folder whose trust prompt was never accepted, which only the owner may accept."""
+
+    def __init__(self, said, folder):
+        super().__init__(said)
+        self.folder = folder
+
+
+UNTRUSTED = (re.compile(r"Run `claude` in (.+?) once and accept"), re.compile(r"Added folder not trusted: (.+?)\. Leave out"))
+
+
+def refusal(said):
+    found = next((one for pattern in UNTRUSTED if (one := pattern.search(said))), None)
+    return Untrusted(said, found[1]) if found else Refused(said)
+
+
 def claude(root, *args):
     try:
         done = subprocess.run([CLAUDE, *args], cwd=root, env=ENV, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise Refused(str(error)) from error
     if done.returncode:
-        raise Refused((done.stderr or done.stdout).strip())
+        raise refusal((done.stderr or done.stdout).strip())
     return done.stdout
 
 
@@ -46,7 +62,7 @@ def start(folder, name, pace, prompt="", role="", reach=()):
     said = claude(folder, "--bg", *(arg for one in reach for arg in ("--add-dir", str(one))), "--model", pace["model"], "--effort", pace["effort"], f"--name={name}", *more)
     found = re.search(rf"claude attach ({AGENT.pattern})", said)
     if not found:
-        raise Refused(said.strip())
+        raise refusal(said.strip())
     return found[1]
 
 
@@ -66,7 +82,7 @@ def view(agent):
 class Screen:
     """One view of an agent, which keeps drawing while no page reads it. Closing it leaves the agent running."""
 
-    def __init__(self, agent, command, cols, rows):
+    def __init__(self, agent, command, cols, rows, folder=None):
         self.id = secrets.token_hex(8)
         self.agent = agent
         self.lock = threading.Lock()
@@ -76,7 +92,7 @@ class Screen:
         self.readers, self.left = 0, time.time()
         self.fd, end = pty.openpty()
         self.resize(cols, rows)
-        self.process = subprocess.Popen([sys.executable, "-c", TAKE_TERMINAL, *command], stdin=end, stdout=end, stderr=end, env=ENV)
+        self.process = subprocess.Popen([sys.executable, "-c", TAKE_TERMINAL, *command], stdin=end, stdout=end, stderr=end, env=ENV, cwd=folder)
         os.close(end)
         self.reading = threading.Thread(target=self.read, daemon=True)
         self.reading.start()

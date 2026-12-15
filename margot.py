@@ -139,11 +139,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(json.dumps({"id": made}).encode(), "application/json") if made else self.answer(b"A workspace already has that name, or it has no letter or digit.", "text/plain; charset=utf-8", 409)
             if path == "screen":
                 return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0))
+            if path == "trust":
+                return self.trust(at, asked["folder"], asked["cols"], asked["rows"])
             if path in screens:
                 return self.answer(b"", "text/plain") if screens[path](asked) else self.send_error(409)
             if path not in actions:
                 return self.send_error(404)
             done = actions[path](asked)
+        except terminal.Untrusted as refusal:
+            return self.answer(json.dumps({"folder": refusal.folder, "text": str(refusal)}).encode(), "application/json", 428)
         except terminal.Refused as refusal:
             return self.answer(str(refusal).encode(), "text/plain; charset=utf-8", 502)
         except (ValueError, KeyError, TypeError, AttributeError):
@@ -162,6 +166,18 @@ class Handler(BaseHTTPRequestHandler):
                 _screens[screen.id] = screen
         else:
             return self.send_error(409)
+        self.send_screen(screen, start)
+
+    def trust(self, at, folder, cols, rows):
+        """Opens Claude Code in a folder whose trust prompt was never accepted, for the owner to answer it in the page."""
+        if not at.may_trust(folder) or not Path(folder).is_dir():
+            return self.send_error(409)
+        screen = terminal.Screen(f"trust:{folder}", [terminal.CLAUDE], cols, rows, folder=folder)
+        with _screening:
+            _screens[screen.id] = screen
+        self.send_screen(screen, 0)
+
+    def send_screen(self, screen, start):
         try:
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")

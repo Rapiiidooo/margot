@@ -245,8 +245,12 @@
   #panel header button[hidden] { display: none }
   /* Claude takes the mouse, for which xterm.js shows an arrow: the text is still there to select. */
   #screen, #screen .xterm:not(.xterm-cursor-pointer) { cursor: text }
-  #screen { display: grid; min-width: 0; margin: 10px 4px 12px 16px; overflow: hidden }
-  #screen > div { min-width: 0; min-height: 0 }
+  #screen { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; margin: 10px 4px 12px 16px; overflow: hidden }
+  #screen > .view { grid-row: 2; min-width: 0; min-height: 0 }
+  #screen > :is(p, .trust) { grid-row: 1 }
+  #screen > .trust { display: grid; gap: 8px; justify-items: start; padding: 4px 2px 14px; color: var(--ink-2); font-size: 14px }
+  #screen > .trust p:first-child { color: var(--ink); font-weight: 560 }
+  #screen > .trust button { height: 34px; margin-top: 6px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--you); color: #fff; font: inherit; font-weight: 600; cursor: pointer }
   #screen > [hidden] { display: none }
   @media (width >= 1200px) { body[data-agent] { padding-right: calc(var(--panel) + 32px) } }
   /* A folded column leaves its room to the terminal: an open one keeps 340 px. */
@@ -801,7 +805,7 @@ async function shut(key) {
   const r = await post('/close', { key }).catch(() => null);
   shutting.delete(key);
   if (r?.ok) return draw(await r.json());
-  say(r?.status === 502 ? await r.text() : 'the task could not be closed');
+  say(await refused(r, 'the task could not be closed'));
   read();
 }
 // Ends a conversation that has no task.
@@ -809,7 +813,7 @@ async function leave(agent) {
   hide();
   const r = await post('/agent/close', { agent }).catch(() => null);
   if (r?.ok) return draw(await r.json());
-  say(r?.status === 502 ? await r.text() : 'the conversation could not be closed');
+  say(await refused(r, 'the conversation could not be closed'));
   read();
 }
 // What the agent that closes a card is doing: `left` once it has ended its turn with the card still there.
@@ -867,10 +871,11 @@ async function show({ key, id, renew }) {
     starting = key;
     redraw();
     const r = await post(renew ? '/agent/renew' : '/agent/open', { key }).catch(() => null);
-    const said = r?.ok ? await r.json() : r?.status === 502 ? await r.text() : 'Margot did not answer, or this task has left the board.';
+    const said = r?.ok || r?.status === 428 ? await r.json() : await refused(r, 'Margot did not answer, or this task has left the board.');
     starting = null;
     if (r?.ok) draw(said); else redraw();
     if (desk !== mine) return;
+    if (r?.status === 428) return trust(mine, said.folder, renew);
     if (!r?.ok) return note(said);
     mine.id = said.linked[key];
   }
@@ -878,16 +883,53 @@ async function show({ key, id, renew }) {
   redraw();
   document.querySelector('.card.open')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+// What Margot answered instead of doing it: Claude Code's own words, with the folder it does not trust yet.
+const refused = async (r, other) => (r?.status === 502 ? r.text() : r?.status === 428 ? (await r.json()).text : other);
+// Claude Code starts no agent in a folder whose trust prompt was never accepted, a question only the owner answers:
+// the panel opens Claude Code there to ask it, and starts the agent once it is accepted.
+function trust(mine, folder, renew) {
+  const open = el('button', '', 'Open Claude Code there');
+  const box = el('div', 'trust', el('p', '', `Claude Code has never been opened in ${folder}, so it starts no agent there.`), el('p', '', 'It asks once whether you trust this folder, then the agent starts.'), open);
+  note('');
+  $('screen').append(box);
+  open.onclick = () => {
+    box.replaceChildren(el('p', '', 'Answer its question below: the agent starts as soon as you accept.'));
+    const v = makeView({ folder });
+    v.holder.hidden = false;
+    v.resume();
+    v.term.focus();
+    let waiting = true;
+    mine.leave = () => { waiting = false; v.drop(); };
+    (async () => {
+      while (waiting && desk === mine) {
+        await new Promise((go) => setTimeout(go, 2000));
+        if (!waiting || desk !== mine) return;
+        const r = await post(renew ? '/agent/renew' : '/agent/open', { key: mine.key }).catch(() => null);
+        const said = r?.ok || r?.status === 428 ? await r.json() : await refused(r, 'Margot did not answer, or this task has left the board.');
+        if (r?.status === 428 && said.folder === folder) continue;
+        waiting = false;
+        v.drop();
+        if (desk !== mine) return;
+        if (r?.status === 428) return trust(mine, said.folder, renew);
+        if (!r?.ok) return note(said);
+        draw(said);
+        mine.id = said.linked[mine.key];
+        attach(mine);
+        redraw();
+      }
+    })();
+  };
+}
 // The views opened last stay drawn and keep their place on the server, so that coming back to one is instant.
 const views = new Map();
 const KEPT_VIEWS = 6;
 function note(text) {
   for (const v of views.values()) v.holder.hidden = true;
-  $('screen').querySelector(':scope > p')?.remove();
+  for (const one of $('screen').querySelectorAll(':scope > :is(p, .trust)')) one.remove();
   if (text) $('screen').append(el('p', '', text));
 }
 function attach(mine) {
-  const v = views.get(mine.id) || makeView(mine.id);
+  const v = views.get(mine.id) || makeView({ agent: mine.id });
   views.delete(mine.id);
   views.set(mine.id, v);
   for (const [id, old] of views) if (views.size > KEPT_VIEWS && old !== v) { old.drop(); views.delete(id); }
@@ -898,7 +940,8 @@ function attach(mine) {
   requestAnimationFrame(() => { v.fit(); v.term.refresh(0, v.term.rows - 1); });
   v.term.focus();
 }
-function makeView(agent) {
+// A view of an agent, or of Claude Code opened in a folder to accept its trust prompt.
+function makeView(ask) {
   const css = getComputedStyle(document.documentElement);
   const term = new Terminal({
     fontFamily: 'Menlo, monospace', fontSize: innerWidth >= 2520 ? 15 : 13, macOptionClickForcesSelection: true, allowProposedApi: true,
@@ -909,7 +952,7 @@ function makeView(agent) {
   term.loadAddon(fit);
   term.loadAddon(new Unicode11Addon.Unicode11Addon());
   term.unicode.activeVersion = '11';  // Claude counts an emoji as two cells.
-  const holder = el('div', '');
+  const holder = el('div', 'view');
   holder.hidden = true;
   $('screen').append(holder);
   term.open(holder);
@@ -939,7 +982,7 @@ function makeView(agent) {
     let ended = false;
     try {
       const { cols, rows } = term;
-      const r = await post('/screen', { agent, cols, rows, screen, at: got }, mine.signal);
+      const r = await post(ask.folder ? '/trust' : '/screen', { ...ask, cols, rows, screen, at: got }, mine.signal);
       if (!r.ok) throw new Error(r.status);
       // A view the server no longer holds starts again, on a blank terminal.
       if (r.headers.get('X-Screen') !== screen || Number(r.headers.get('X-Screen-From')) !== got) { term.reset(); got = 0; }

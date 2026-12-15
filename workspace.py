@@ -278,7 +278,12 @@ class Workspace:
             folder = self.root
         role = f"You are the lasting agent named {id}, which the owner opens from the {self.name} workspace of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(id)}"
         if id == SELF and not self.folder.is_relative_to(folder) and pace["model"].startswith("claude-"):
-            return terminal.start(folder, id, pace, role=role, reach=[self.folder])
+            try:
+                return terminal.start(folder, id, pace, role=role, reach=[self.folder])
+            except terminal.Untrusted as refusal:
+                # Without it, the agent asks before each edit of workspace.json.
+                if Path(refusal.folder).resolve() != self.folder:
+                    raise
         return starter(pace)(folder, id, pace, role=role)
 
     def start_on(self, card):
@@ -330,6 +335,10 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
                 if old and self.is_live(old):
                     self.halt(old)
             return True
+
+    def may_trust(self, folder):
+        """Whether Margot starts agents in this folder or lets them reach it, so that the owner may accept Claude Code's trust prompt there from the page."""
+        return Path(folder).resolve() in {self.root, self.folder, HOME, *(self.path_of(spec) for spec in self.specs.values())}
 
     def is_live(self, agent):
         return any(agent == one["id"] for one in self.agents() if one["id"])
