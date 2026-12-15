@@ -315,13 +315,15 @@
   /* A folded column leaves its room to the terminal: an open one keeps 340 px. */
   @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - var(--unfolded, 5) * 340px - var(--folded, 0) * 46px - 158px) } }
   @media (width < 1200px) { :root { --widest: calc(100vw - 32px) } #panel { width: min(var(--panel), 100vw - 32px) } }
-  /* It fills the space between the board and the panel. */
-  #grip { position: absolute; top: 20px; bottom: 20px; left: -16px; width: 16px; display: grid; place-items: center; outline: 0; cursor: col-resize; touch-action: none }
-  #grip::before { content: ""; width: 4px; height: 44px; border-radius: 2px; background: var(--top); transition: height .15s, background .15s }
-  #grip:hover::before, #grip.held::before { height: 72px; background: var(--ink-2) }
-  #grip:focus-visible::before { height: 72px; background: var(--you) }
+  /* It fills the space between the board and the panel, as the gutter fills the one between Releases and Tasks side by side. */
+  #grip { position: absolute; top: 20px; bottom: 20px; left: -16px; display: grid }
+  #gutter { display: none }
+  :is(#grip, #gutter) { width: 16px; place-items: center; outline: 0; cursor: col-resize; touch-action: none }
+  :is(#grip, #gutter)::before { content: ""; width: 4px; height: 44px; border-radius: 2px; background: var(--top); transition: height .15s, background .15s }
+  :is(#grip, #gutter):is(:hover, .held)::before { height: 72px; background: var(--ink-2) }
+  :is(#grip, #gutter):focus-visible::before { height: 72px; background: var(--you) }
   @media (width < 700px) { #grip { display: none } }
-  @media (2520px <= width < 3640px) { [data-agent] main { grid-template-columns: minmax(0, 1fr) } [data-agent] nav { display: flex } [data-agent] main[data-view=tasks] #themes, [data-agent] main[data-view=releases] .kanban { display: none } }
+  @media (2520px <= width < 3640px) { [data-agent] main { grid-template-columns: minmax(0, 1fr) } [data-agent] nav { display: flex } [data-agent] main[data-view=tasks] #themes, [data-agent] main[data-view=releases] .kanban, [data-agent] #gutter { display: none } }
 
   #tip { position: fixed; z-index: 2; width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
   #tip[hidden] { display: none }
@@ -338,7 +340,7 @@
   @keyframes arrive { from { opacity: 0 } }
 
   /* A workspace without a repository has no releases. */
-  .solo :is(nav, #themes) { display: none !important }
+  .solo :is(nav, #themes, #gutter) { display: none !important }
 
   .changed { animation: flash 2.4s ease-out }
   @keyframes flash { from { background: rgb(54 113 254 / .22) } }
@@ -346,14 +348,15 @@
   @container (max-width: 1040px) { .unit, .ci-name { display: none } }
   @container (max-width: 700px) { #apps b { position: absolute; clip-path: inset(50%) } #apps .agent-row:not(.asks) i { display: none } }
   @media (width >= 2520px) {
-    main { display: grid; grid-template-columns: clamp(1260px, 30%, 1500px) minmax(0, 1fr); column-gap: 16px; align-items: start }
+    main { display: grid; grid-template-columns: var(--releases, clamp(1260px, 30%, 1500px)) 16px minmax(0, 1fr); align-items: start }
     .top { grid-column: 1 / -1 }
     nav { display: none }
     .solo main { grid-template-columns: minmax(0, 1fr) }
     .top, #themes { zoom: 1.2 }
     [data-agent] .top { zoom: 1 }
     #themes { gap: calc(16px / 1.2); margin-top: calc(16px / 1.2) }
-    .kanban { position: sticky; top: 16px }
+    .kanban, #gutter { position: sticky; top: 16px }
+    #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
   }
   /* Without tabs the first line has room for the projects, and the rule stands up. */
   @media (width >= 2520px) { body:not([data-agent]) .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } body:not([data-agent]) .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
@@ -387,6 +390,7 @@
     <div class="lives"><ul id="agents" aria-label="Agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
   </section>
   <div id="themes"></div>
+  <div id="gutter" role="separator" aria-orientation="vertical" aria-controls="themes" tabindex="0"></div>
   <div class="kanban" id="kanban"></div>
 </main>
 <aside id="panel" aria-label="Agent" hidden>
@@ -1391,6 +1395,35 @@ $('grip').onkeydown = (e) => {
   const step = { ArrowLeft: 40, ArrowRight: -40 }[e.key];
   if (step) { e.preventDefault(); widen(($('panel').offsetWidth + step) / innerWidth); }
   if (e.key === 'Home') widen(0);
+};
+// The width of Releases beside Tasks, as a share of the board, or the page's own when there is none.
+let split = Number(localStorage.getItem('releases')) || 0;
+const releases = () => $('gutter').getBoundingClientRect().left - $('board').getBoundingClientRect().left;
+function divide(to) {
+  split = to && Math.min(Math.max(to, .1), .9);
+  if (split) document.body.style.setProperty('--releases', `clamp(1000px, ${(split * 100).toFixed(2)}%, 100% - 356px)`);
+  else document.body.style.removeProperty('--releases');
+  split ? localStorage.setItem('releases', split) : localStorage.removeItem('releases');
+  if ($('gutter').offsetWidth) $('gutter').setAttribute('aria-valuenow', Math.round((releases() / $('board').clientWidth) * 100));
+}
+divide(split);
+tip($('gutter'), 'Drag to resize, double-click to reset');
+$('gutter').onpointerdown = (e) => {
+  if (e.button) return;
+  e.preventDefault();
+  const off = releases() - e.clientX;
+  $('gutter').setPointerCapture(e.pointerId);
+  $('gutter').classList.add('held');
+  $('gutter').onpointermove = (e) => divide((off + e.clientX) / $('board').clientWidth);
+  $('gutter').onlostpointercapture = () => { $('gutter').classList.remove('held'); $('gutter').onpointermove = null; if (split) divide(releases() / $('board').clientWidth); };
+};
+$('gutter').onmousedown = (e) => e.preventDefault();  // A terminal shown keeps the keyboard.
+$('gutter').ondblclick = () => divide(0);
+$('gutter').onfocus = () => divide(split);
+$('gutter').onkeydown = (e) => {
+  const step = { ArrowLeft: -40, ArrowRight: 40 }[e.key];
+  if (step) { e.preventDefault(); divide((releases() + step) / $('board').clientWidth); }
+  if (e.key === 'Home') divide(0);
 };
 function panel(s) {
   if (!desk) return;
