@@ -20,6 +20,9 @@ AGENT = re.compile(r"[0-9a-f]{8}")
 # A server started from a Claude session would hand that session's identity to its agents, and its terminal's habits to the page.
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "TERM", "TMUX", "ITERM", "LC_TERMINAL"))}
 ENV |= {"TERM": "xterm-256color", "COLORTERM": "truecolor"}
+# Claude Code keeps a background session out of the shared checkout until it moves to a worktree, but the owner drives
+# Margot's agents from the page as from a terminal, and their work, and their trackers' closing, is in that checkout.
+IN_PLACE = json.dumps({"worktree": {"bgIsolation": "none"}})
 # What a view keeps of its agent's drawing while no page reads it, for the page that comes back.
 KEPT_BYTES = 4 << 20
 # `preexec_fn` may deadlock in a threaded server, so the child takes its terminal itself.
@@ -59,7 +62,7 @@ def claude(root, *args):
 def start(folder, name, pace, prompt="", role="", reach=()):
     """Opens a session and returns its id, which outlives `/clear` and a stop. `reach` names the other folders it may edit."""
     more = [*(["--append-system-prompt", role] if role else []), *([prompt] if prompt else [])]
-    said = claude(folder, "--bg", *(arg for one in reach for arg in ("--add-dir", str(one))), "--model", pace["model"], "--effort", pace["effort"], f"--name={name}", *more)
+    said = claude(folder, "--bg", "--settings", IN_PLACE, *(arg for one in reach for arg in ("--add-dir", str(one))), "--model", pace["model"], "--effort", pace["effort"], f"--name={name}", *more)
     found = re.search(rf"claude attach ({AGENT.pattern})", said)
     if not found:
         raise refusal(said.strip())
