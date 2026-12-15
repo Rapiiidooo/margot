@@ -249,7 +249,7 @@
   @media (width < 700px) { #grip { display: none } }
   @media (2520px <= width < 3640px) { [data-agent] main { grid-template-columns: minmax(0, 1fr) } [data-agent] nav { display: flex } [data-agent] main[data-view=tasks] #themes, [data-agent] main[data-view=releases] .kanban { display: none } }
 
-  #tip { position: fixed; z-index: 2; width: max-content; max-width: min(440px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
+  #tip { position: fixed; z-index: 2; width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
   #tip[hidden] { display: none }
 
   /* One light crosses every shape at once: the gradient belongs to the window, not to the shape. */
@@ -672,10 +672,10 @@ async function send(path, asked) {
 const MOODS = { busy: 'Working', shell: 'Shell running', asks: 'Needs you', idle: 'Idle', off: 'Stopped' };
 const HINTS = {
   busy: 'Working, click to watch',
-  shell: 'Turn finished, a shell still runs, click to watch',
+  shell: 'A shell still runs, click to watch',
   asks: 'Waiting for you, click to reply',
   idle: 'Turn finished, click to reply',
-  off: 'Stopped, click to resume the conversation',
+  off: 'Stopped, click to resume',
 };
 const temper = (a) => (a ? { busy: 'busy', shell: 'shell', waiting: 'asks' }[a.status] || 'idle' : 'off');
 const mood = (s, id) => temper(s.agents.find((a) => a.id === id));
