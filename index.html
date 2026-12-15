@@ -12,7 +12,7 @@
     --page: #090909; --card: #19191b; --high: #29292c; --top: #4a4a50;
     --ink: rgb(250 250 250 / .95); --ink-2: rgb(255 255 255 / .7); --ink-3: rgb(255 255 255 / .55);
     --hair: rgb(255 255 255 / .07);
-    --wait: #f59e0b; --you: #3671fe; --live: #3ef6a6;
+    --wait: #f59e0b; --you: #e5487f; --live: #3ef6a6;
     --name: 168px; --badge: 72px;
     --cols: 1fr 1fr 1.25fr 1fr 1.45fr;
     --panel: clamp(680px, 44vw, 1080px);
@@ -995,7 +995,7 @@ function makeView(ask) {
   const css = getComputedStyle(document.documentElement);
   const term = new Terminal({
     fontFamily: 'Menlo, monospace', fontSize: innerWidth >= 2520 ? 15 : 13, macOptionClickForcesSelection: true, allowProposedApi: true,
-    theme: { background: css.getPropertyValue('--card').trim(), foreground: '#f2f2f2', selectionBackground: '#3671fe80' },
+    theme: { background: css.getPropertyValue('--card').trim(), foreground: '#f2f2f2', selectionBackground: '#e5487f66' },
     linkHandler: { activate: (_, url) => window.open(url, '_blank', 'noopener') },
   });
   const fit = new FitAddon.FitAddon();
