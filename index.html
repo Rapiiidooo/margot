@@ -1149,14 +1149,15 @@ function makeView(ask) {
     // From the bottom, the first line that starts as Claude's, Codex's or Gemini's prompt does; the corner when none shows.
     const PROMPT = /^\s*[❯›>]\s/;
     let placing = 0;
-    // It ends where the lines of the prompt's box end, at the last column, and fits between them.
+    // It ends where the lines of the prompt's box end, at the last column, and stays below the line above,
+    // whose end holds the session's name, down to the line below, whose end holds nothing.
     const place = () => {
       placing = 0;
       const box = holder.getBoundingClientRect();
       const text = holder.querySelector('.xterm-screen')?.getBoundingClientRect() || box;
       const row = [...holder.querySelectorAll('.xterm-rows > div')].reverse().find((one) => PROMPT.test(one.textContent))?.getBoundingClientRect();
-      const size = Math.round(row ? Math.min(26, row.height * 2 - 6) : 26);
-      const top = (row ? row.top + row.height / 2 : text.bottom - size / 2 - 4) - box.top - size / 2;
+      const size = Math.round(row ? Math.min(26, row.height * 1.5 - 3) : 26);
+      const top = (row ? row.top + 1 : text.bottom - size - 4) - box.top;
       Object.assign(view.mic.style, { top: `${Math.max(0, top)}px`, right: `${box.right - text.right}px` });
       view.mic.style.setProperty('--mic', `${size}px`);
       Object.assign(view.heard.style, { top: `${Math.max(0, top - 40)}px`, right: `${box.right - text.right}px` });
