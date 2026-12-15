@@ -1149,6 +1149,7 @@ function makeView(ask) {
     view.mic = el('button', 'mic', svg('<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>', 'currentColor'));
     view.mic.firstChild.setAttribute('width', 16);
     tip(view.mic, DICTATE);
+    view.mic.setAttribute('aria-keyshortcuts', MAC ? 'Meta+Shift+D' : 'Control+Shift+D');
     view.mic.onmousedown = (e) => e.preventDefault();  // The terminal keeps the keyboard.
     view.mic.onclick = () => dictate(view);
     view.heard = el('p', 'heard');
@@ -1243,7 +1244,9 @@ function panel(s) {
   tip($('panel-renew'), `Start a new conversation with ${pace(s)}`);
 }
 // Dictation runs on this computer: the page sends the microphone's sound to Margot, whose speech model answers with the words.
-const DICTATE = 'Dictate: what you say goes to the prompt, unsent';
+const MAC = /Mac/.test(navigator.platform);
+const SHORTCUT = MAC ? '⌘⇧D' : 'Ctrl+Shift+D';
+const DICTATE = `Dictate (${SHORTCUT}): what you say goes to the prompt, unsent`;
 const HEARING = 'Listening, transcribed on this computer';
 const QUIET_MS = 30000;  // A microphone left open stops after this long without a word.
 const PCM = `registerProcessor('pcm', class extends AudioWorkletProcessor {
@@ -1343,7 +1346,7 @@ function dictate(view) {
     } else if (typeof e.heard === 'string' && !ended) { label(view, e.heard.trim() || HEARING); hush(); }
   };
   view.mic.classList.add('listening');
-  tip(view.mic, 'Stop dictating');
+  tip(view.mic, `Stop dictating (${SHORTCUT})`);
   label(view, '');
   view.term.focus();
   (async () => {
@@ -1386,6 +1389,14 @@ async function offer(view, lang) {
   label(view, '');
   if (!view.holder.hidden && !$('panel').hidden) dictate(view);
 }
+// The shortcut is caught before the terminal, which would read Ctrl+Shift+D as Ctrl+D; on Margot's page it never bookmarks the tabs.
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyD' || !e.shiftKey || e.altKey || (MAC ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const view = !$('panel').hidden && onScreen;
+  if (!e.repeat && view?.mic && !view.mic.disabled) dictate(view);
+}, true);
 // A conversation becomes a task: its title is asked in place of the panel's, and the card it makes shows this agent.
 let naming = false;
 function adopt() {
