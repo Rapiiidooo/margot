@@ -78,6 +78,14 @@ def stop(root, agent):
     claude(root, "stop", agent)
 
 
+def remove(root, agent):
+    """Takes a stopped agent off Claude Code's list, its conversation left to `claude --resume`; Claude keeps one whose worktree holds unsaved work."""
+    try:
+        claude(root, "rm", agent)
+    except Refused:
+        pass
+
+
 def view(agent):
     return [CLAUDE, "attach", agent]
 

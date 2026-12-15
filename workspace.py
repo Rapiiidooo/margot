@@ -260,11 +260,13 @@ class Workspace:
             return True
 
     def close(self, key):
-        """Closes a task: a line of `notes.json` or `tasks.json` goes at once, and an agent clears the trackers of a repository. False when the page showed a card that has gone."""
+        """Closes a task and ends its conversation: a line of `notes.json` or `tasks.json` goes at once, and an agent clears the trackers of a repository. False when the page showed a card that has gone."""
         with self.staffing:
             card, closing = self.fresh["cards"].get(key), self.read("closing.json")
             if not card:
                 return False
+            if self.read("agents.json").get(key):
+                self.forget(self.read("agents.json")[key])
             if not card["own"] and "base" in self.specs.get(card["project"], {}):
                 old = closing.get(key)
                 closing[key] = {"agent": self.start_closer(card), "at": int(time.time())}
@@ -427,11 +429,19 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
         return True
 
     def close_agent(self, agent):
-        """Ends a conversation: its app or its card opens a new one next time. The agent's own CLI still keeps it."""
+        """Ends a conversation for good: its app or its card opens a new one next time."""
         with self.staffing:
-            if not self.knows(agent):
-                return False
+            return self.forget(agent)
+
+    def forget(self, agent):
+        """Stops an agent, takes it off the agents' lists and unlinks it. Claude Code still keeps its conversation for `claude --resume`."""
+        if not self.knows(agent):
+            return False
+        if hosted.owns(agent):
+            hosted.forget(agent)
+        else:
             if self.is_live(agent):
                 self.halt(agent)
-            self.save("agents.json", {key: one for key, one in self.read("agents.json").items() if one != agent})
-            return True
+            terminal.remove(self.root, agent)
+        self.save("agents.json", {key: one for key, one in self.read("agents.json").items() if one != agent})
+        return True

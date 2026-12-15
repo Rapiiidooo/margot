@@ -126,3 +126,11 @@ def view(agent):
 def stop(agent):
     sessions()
     tmux("kill-session", "-t", f"={agent}")
+
+
+def forget(agent):
+    """Stops an agent and lets its conversation go: nothing resumes it any more."""
+    if agent in panes():
+        stop(agent)
+    with _lock:
+        save({one: kept for one, kept in saved().items() if one != agent})

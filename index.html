@@ -800,8 +800,7 @@ const move = async (key, column, before) => {
   if (agent) {
     if (!(await drops())) { shown = ''; return redraw(); }
     if (desk?.key === key) hide();
-    views.get(agent)?.drop();
-    views.delete(agent);
+    unview(agent);
   }
   return send('/move', { key, column, before });
 };
@@ -911,8 +910,15 @@ function sure(button, act) {
   const wait = setTimeout(() => button.calm(), 4000);
   button.calm = () => { clearTimeout(wait); button.classList.remove('sure'); button.replaceChildren(...was); button.removeAttribute('aria-description'); tip(button, hint); };
 }
+// Closing a task or a conversation ends it for good: the panel goes, and the view the page kept of it.
+function unview(agent) {
+  views.get(agent)?.drop();
+  views.delete(agent);
+}
 const shutting = new Set();
 async function shut(key) {
+  if (desk?.key === key) hide();
+  if (now.linked[key]) unview(now.linked[key]);
   shutting.add(key);
   redraw();
   const r = await post('/close', { key }).catch(() => null);
@@ -924,6 +930,7 @@ async function shut(key) {
 // Ends a conversation that has no task.
 async function leave(agent) {
   hide();
+  unview(agent);
   const r = await post('/agent/close', { agent }).catch(() => null);
   if (r?.ok) return draw(await r.json());
   say(await refused(r, 'the conversation could not be closed'));

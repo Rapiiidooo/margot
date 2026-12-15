@@ -59,6 +59,18 @@ def prune(name=None):
     return bool(gone)
 
 
+def ended(agent, done):
+    """After a conversation ends, closes its views, which would otherwise attach to it again."""
+    if done and agent:
+        with _screening:
+            gone = [one for one in _screens.values() if one.agent == agent]
+            for one in gone:
+                del _screens[one.id]
+        for one in gone:
+            one.close()
+    return done
+
+
 def state(workspace):
     """A workspace's state, and for each of them how many agents wait for the owner."""
     prune()
@@ -122,12 +134,12 @@ class Handler(BaseHTTPRequestHandler):
             "rename": lambda a: at.rename(a["column"], a["label"]),
             "column/add": lambda a: at.add_column(a["label"], a.get("restore"), a.get("after")),
             "column/remove": lambda a: at.remove_column(a["column"]),
-            "close": lambda a: at.close(a["key"]),
+            "close": lambda a: ended(at.read("agents.json").get(a["key"]), at.close(a["key"])),
             "agent/open": lambda a: at.open_agent(a["key"]),
             "agent/renew": lambda a: at.open_agent(a["key"], renew=True),
             "agent/pace": lambda a: at.set_pace(a["name"], a["value"]),
             "agent/stop": lambda a: at.stop_agent(a["agent"]),
-            "agent/close": lambda a: at.close_agent(a["agent"]),
+            "agent/close": lambda a: ended(a["agent"], at.close_agent(a["agent"])),
             "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
         }
         screens = {
