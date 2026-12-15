@@ -243,6 +243,8 @@
   #panel header button:not(.sure):hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
   #panel header button[hidden] { display: none }
+  #panel header .naming { flex: 1; min-width: 0; height: 32px; margin: 0 4px 0 -8px; padding: 0 8px; border: 0; border-radius: 9px; outline: 2px solid var(--you); background: var(--high); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600 }
+  #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
   /* Claude takes the mouse, for which xterm.js shows an arrow: the text is still there to select. */
   #screen, #screen .xterm:not(.xterm-cursor-pointer) { cursor: text }
   #screen { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; margin: 10px 4px 12px 16px; overflow: hidden }
@@ -332,7 +334,7 @@
 </main>
 <aside id="panel" aria-label="Agent" hidden>
   <div id="grip" role="separator" aria-orientation="vertical" aria-controls="panel" tabindex="0"></div>
-  <header><span class="tile"></span><h2 id="panel-title"></h2><span class="mood" id="panel-mood" role="status"></span><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
+  <header><span class="tile"></span><h2 id="panel-title"></h2><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
   <div id="screen"></div>
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
@@ -1023,6 +1025,7 @@ function makeView(ask) {
 // A page that goes frees the views it kept.
 addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); });
 for (const [id, path, text, act] of [
+  ['panel-task', '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M9 6.2v5.6M6.2 9h5.6"/>', 'Make a task of this conversation', () => adopt()],
   ['panel-done', CHECK, 'Close the task', () => sure($('panel-done'), () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id)))],
   ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over', () => show({ key: desk.key, renew: true })],
   ['panel-stop', '<rect width="9" height="9" x="4.5" y="4.5" rx="1.5"/>', 'Stop the agent, keep its conversation', () => send('/agent/stop', { agent: desk.id })],
@@ -1077,10 +1080,45 @@ function panel(s) {
   const text = starting ? 'Opening…' : closing ? 'Closing' : MOODS[feel];
   if ($('panel-mood').textContent !== text) $('panel-mood').textContent = text;
   $('panel-stop').hidden = !one;
+  $('panel-task').hidden = !!c || !desk.id || !!starting || naming || Object.values(s.closing).some((x) => x.agent === desk.id);
   $('panel-done').hidden = closing || !!starting || !desk.id;
   if (!$('panel-done').classList.contains('sure')) tip($('panel-done'), c ? 'Close the task' : lasting ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
   $('panel-renew').hidden = !desk.key || starting === desk.key;
   tip($('panel-renew'), `Start a new conversation with ${pace(s)}`);
+}
+// A conversation becomes a task: its title is asked in place of the panel's, and the card it makes shows this agent.
+let naming = false;
+function adopt() {
+  const mine = desk;
+  const title = $('panel-title');
+  const input = el('input', 'naming');
+  Object.assign(input, { placeholder: 'The task, in a few words, Enter to add it', maxLength: 300, ariaLabel: 'Title of the task' });
+  let over = false;
+  const end = () => { if (over) return; over = true; naming = false; input.remove(); title.hidden = false; redraw(); };
+  naming = true;
+  title.hidden = true;
+  $('panel-task').hidden = true;
+  title.after(input);
+  input.focus();
+  input.onblur = () => { if (!input.disabled) end(); };
+  input.onkeydown = async (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); return end(); }
+    if (e.key !== 'Enter' || !input.value.trim()) return;
+    input.disabled = true;
+    const r = await post('/agent/task', { agent: mine.id, text: input.value }).catch(() => null);
+    if (!r?.ok) { input.disabled = false; input.focus(); return say(r?.status === 409 ? 'a task already has that title' : 'the task could not be added'); }
+    const s = await r.json();
+    const key = Object.keys(s.linked).find((k) => s.linked[k] === mine.id && s.cards[k]);
+    end();
+    if (desk === mine && key) {
+      mine.key = key;
+      sessionStorage.setItem(url('/agent'), JSON.stringify({ key, id: mine.id }));
+      go('tasks');
+    }
+    draw(s);
+    document.querySelector('.card.open')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
 }
 function row(feel, on, name, aside, id) {
   const b = el(id ? 'button' : 'span', `agent-row ${feel}`, face(on), name && el('b', '', name), aside && el('i', '', aside));

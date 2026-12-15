@@ -340,6 +340,20 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
         """Whether Margot starts agents in this folder or lets them reach it, so that the owner may accept Claude Code's trust prompt there from the page."""
         return Path(folder).resolve() in {self.root, self.folder, HOME, *(self.path_of(spec) for spec in self.specs.values())}
 
+    def adopt(self, agent, text, column):
+        """Makes a task of a conversation: a line of tasks.json whose card shows that agent, its project's lasting agent opening a blank one next time. False when the agent is unknown, or the task is there already."""
+        if not self.knows(agent):
+            return False
+        lasting = next((key for key, one in self.read("agents.json").items() if one == agent and key in self.specs), None)
+        project = lasting or next((one["app"] for one in self.agents() if one["id"] == agent), "")
+        text = " ".join(str(text).split())[:TEXT_MAX]
+        if not self.add(project, text, column):
+            return False
+        with self.staffing:
+            linked = {key: one for key, one in self.read("agents.json").items() if one != agent}
+            self.save("agents.json", {**linked, f"{project or 'all'}: {text}": agent})
+        return True
+
     def is_live(self, agent):
         return any(agent == one["id"] for one in self.agents() if one["id"])
 
