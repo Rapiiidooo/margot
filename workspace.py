@@ -233,7 +233,7 @@ class Workspace:
         roots = [self.root, *(self.path_of(one) for one in self.helpers)]
         # Every workspace starts its own in Margot's folder, so the folder alone does not tell whose it is.
         own = self.read("agents.json").get(SELF)
-        found = [{"id": one["id"], **self.read_name(one["name"], one["cwd"]), "status": one["status"], "since": one["since"]} for one in sessions() if one["id"] == own or any(Path(one["cwd"]).is_relative_to(root) for root in roots)]
+        found = [{"id": one["id"], **self.read_name(one["name"], one["cwd"]), "status": one["status"], "since": one["since"]} for one in sessions() if own and one["id"] == own or any(Path(one["cwd"]).is_relative_to(root) for root in roots)]
         return sorted(found, key=lambda a: ({"waiting": 0, "busy": 1, "shell": 2}.get(a["status"], 3), -a["since"]))
 
     def read_name(self, name, folder):
