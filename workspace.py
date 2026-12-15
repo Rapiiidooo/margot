@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import secrets
 import sys
 import threading
 import time
@@ -18,6 +19,8 @@ HOME = Path(__file__).resolve().parent
 # The lasting agent that every workspace has, to change Margot itself.
 SELF = "margot"
 COLUMNS = ("later", "you", "todo", "now", "wip")
+# To do holds what the trackers give, and In progress what has an agent: neither may go.
+KEPT = ("todo", "wip")
 # The largest model of each family, by the name its CLI takes: the first is the default.
 MODELS = {"claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
 EFFORTS = {"max": "Max", "xhigh": "X-high", "high": "High", "medium": "Medium", "low": "Low"}
@@ -109,7 +112,7 @@ class Workspace:
         """What the page needs before its first reading."""
         apps = {one["id"]: {"name": one["name"], "icon": one.get("icon", "layers"), "color": one.get("color") or self.themes.get(one.get("theme"), {}).get("color", ""), "theme": one.get("theme"), "waits": one.get("to_release", "To release"), "title": one.get("title", one["name"])} for one in self.specs.values()}
         themes = [{"name": theme["name"], "projects": found} for id, theme in self.themes.items() if (found := [spec["id"] for spec in self.repositories if spec.get("theme") == id])]
-        return {"id": self.id, "name": self.name, "mark": self.mark, "apps": apps, "themes": themes, "lasting": list(self.specs), "own": SELF, "projects": [spec["id"] for spec in self.projects]}
+        return {"id": self.id, "name": self.name, "mark": self.mark, "apps": apps, "themes": themes, "lasting": list(self.specs), "own": SELF, "columns": self.column_ids(), "labels": self.read_labels(), "projects": [spec["id"] for spec in self.projects]}
 
     def read_cards(self, projects):
         """Every task by its key: the owner's lines first, then the trackers in their order. `state` is the column it starts in, `own` a task no tracker holds."""
@@ -119,19 +122,55 @@ class Workspace:
         times = self.read("estimates.json")
         return {key: {**card, "time": times.get(key, "")} for card in found for key in [f"{card['project'] or 'all'}: {card['text']}"]}
 
+    def column_ids(self, saved=None):
+        """The page's own columns the owner kept, then the ones they made."""
+        saved = self.read("kanban.json") if saved is None else saved
+        return [name for name in COLUMNS if name not in saved.get("removed", [])] + saved.get("made", [])
+
     def read_moves(self, cards):
         """The columns in the owner's order, each with the cards they arranged that are still there."""
         saved = self.read("kanban.json")
-        names = [name for name in saved if name in COLUMNS]
-        names += [name for name in COLUMNS if name not in names]
+        ids = self.column_ids(saved)
+        names = [name for name in saved if name in ids]
+        names += [name for name in ids if name not in names]
         return {name: [key for key in saved.get(name, []) if key in cards] for name in names}
 
     def read_labels(self):
-        """The columns the owner renamed, with their names."""
-        return {name: label for name, label in self.read("kanban.json").get("labels", {}).items() if name in COLUMNS}
+        """The columns the owner named, with their names."""
+        ids = self.column_ids()
+        return {name: label for name, label in self.read("kanban.json").get("labels", {}).items() if name in ids}
 
     def save_kanban(self, columns, labels):
-        self.save("kanban.json", {"labels": labels, **columns})
+        saved = self.read("kanban.json")
+        self.save("kanban.json", {"labels": labels, "made": saved.get("made", []), "removed": saved.get("removed", []), **columns})
+
+    def add_column(self, label, restore=None):
+        """Makes a column of the owner's, last, or brings back one of the page's own. False when its name is empty."""
+        label = " ".join(str(label).split())[:LABEL_MAX]
+        with self.arranging:
+            if not self.fresh["at"] or not label:
+                return False
+            saved, made = self.read("kanban.json"), f"c-{secrets.token_hex(3)}"
+            if restore in saved.get("removed", []):
+                self.save("kanban.json", {**saved, "removed": [one for one in saved["removed"] if one != restore]})
+                return True
+            self.save("kanban.json", {**saved, "labels": {**saved.get("labels", {}), made: label}, "made": [*saved.get("made", []), made]})
+            return True
+
+    def remove_column(self, name):
+        """Takes a column away: its cards go back to the column their source gives them. False for To do, In progress, or a column that is not there."""
+        with self.arranging:
+            saved = self.read("kanban.json")
+            if name in KEPT or name not in self.column_ids(saved):
+                return False
+            kept = {key: value for key, value in saved.items() if key != name}
+            kept["labels"] = {key: value for key, value in saved.get("labels", {}).items() if key != name}
+            if name in COLUMNS:
+                kept["removed"] = [*saved.get("removed", []), name]
+            else:
+                kept["made"] = [one for one in saved.get("made", []) if one != name]
+            self.save("kanban.json", kept)
+            return True
 
     def kanban(self, cards):
         """The keys of each column: as the owner left them, a card never moved following its neighbour in the trackers, and a card with an agent in progress."""
@@ -144,7 +183,7 @@ class Workspace:
         placed = {key: name for name, keys in columns.items() for key in keys}
         last = {}
         for key, card in cards.items():
-            name = card["state"]
+            name = card["state"] if card["state"] in columns else "todo"
             if key not in placed:
                 columns[name].insert(columns[name].index(last[name]) + 1 if name in last else 0, key)
             if placed.get(key, name) == name:
@@ -171,7 +210,7 @@ class Workspace:
         text = " ".join(str(text).split())[:TEXT_MAX]
         key = f"{project or 'all'}: {text}"
         with self.staffing:
-            if not text or column not in COLUMNS or key in self.fresh["cards"] or project and project not in self.specs:
+            if not text or column not in self.column_ids() or key in self.fresh["cards"] or project and project not in self.specs:
                 return False
             kept = self.read("tasks.json")
             self.save("tasks.json", {**kept, "tasks": [*kept.get("tasks", []), {"project": project, "text": text}]})
@@ -188,7 +227,7 @@ class Workspace:
             self.close_agent(agent)
         with self.arranging:
             cards = self.fresh["cards"]
-            if key not in cards or column not in COLUMNS:
+            if key not in cards or column not in self.column_ids():
                 return False
             # A column the owner never arranged stays out of the file, so it keeps following its source.
             columns = {name: [k for k in keys if k != key] for name, keys in self.read_moves(cards).items()}
@@ -200,16 +239,16 @@ class Workspace:
     def arrange(self, names):
         """Puts the columns in this order. False when it does not name each of them once."""
         with self.arranging:
-            if not self.fresh["at"] or sorted(names) != sorted(COLUMNS):
+            if not self.fresh["at"] or sorted(names) != sorted(self.column_ids()):
                 return False
             columns = self.read_moves(self.fresh["cards"])
             self.save_kanban({name: columns[name] for name in names}, self.read_labels())
             return True
 
     def rename(self, column, label):
-        """Names a column, or gives it back the page's own name when `label` is empty. False when there is no such column."""
+        """Names a column, or gives it back the page's own name when `label` is empty. False when there is no such column, or one of the owner's would lose its name."""
         with self.arranging:
-            if not self.fresh["at"] or column not in COLUMNS or not isinstance(label, str):
+            if not self.fresh["at"] or column not in self.column_ids() or not isinstance(label, str) or column not in COLUMNS and not label.strip():
                 return False
             labels = {**self.read_labels(), column: " ".join(label.split())[:LABEL_MAX]}
             self.save_kanban(self.read_moves(self.fresh["cards"]), {name: text for name, text in labels.items() if text})

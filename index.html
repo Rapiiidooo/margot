@@ -191,6 +191,12 @@
   .column.over { background: #202022 }
   .column.held { opacity: .5 }
   .column.folded { flex: 0 0 46px }
+  #add-column { flex: none; align-self: flex-start; display: grid; place-items: center; width: 46px; height: 60px; border: 0; border-radius: 20px; background: var(--card); color: var(--ink-3); cursor: pointer }
+  #add-column:hover { color: var(--ink) }
+  #add-column:focus-visible { outline: 2px solid var(--you); outline-offset: -2px }
+  #add-column.naming { width: 256px; padding: 0 14px; cursor: auto }
+  #add-column input { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--you); border-radius: 9px; outline: 0; background: var(--page); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
+  #add-column input::placeholder { color: var(--ink-3); font-weight: 450 }
   .column.folded ul, .column.folded .pencil, .column.folded .plus { display: none }
   .column.folded h2 { flex: 1; flex-direction: column; justify-content: flex-start; gap: 12px; padding: 17px 0; cursor: pointer }
   .column.folded .count { order: 1; margin: 0 }
@@ -243,6 +249,10 @@
   .column h2 .plus { margin-right: -6px; opacity: 1 }
   .column.folded h2 .fold { margin: 0 }
   .column button:not(.sure):hover { background: var(--top); color: var(--ink) }
+  .column h2 .drop { opacity: 1 }
+  /* A name being typed takes the title's room. */
+  .column h2:has(input) :is(.pencil, .count, .plus, .fold) { display: none }
+  .column h2 .drop.sure { width: auto; height: 24px; padding: 0 10px; background: var(--wait); color: #2b1900; font: inherit; font-size: 12.5px; font-weight: 600 }
   .column button:focus-visible { outline: 2px solid var(--you) }
   @media (hover: none) { .column button { opacity: 1 } }
 
@@ -273,7 +283,7 @@
   #screen > [hidden] { display: none }
   @media (width >= 1200px) { body[data-agent] { padding-right: calc(var(--panel) + 32px) } }
   /* A folded column leaves its room to the terminal: an open one keeps 340 px. */
-  @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - var(--unfolded, 5) * 340px - (5 - var(--unfolded, 5)) * 46px - 96px) } }
+  @media (1200px <= width < 3640px) { body:has(main[data-view=tasks]) { --panel: max(clamp(680px, 44vw, 1080px), 100vw - var(--unfolded, 5) * 340px - var(--folded, 0) * 46px - 158px) } }
   @media (width < 1200px) { :root { --widest: calc(100vw - 32px) } #panel { width: min(var(--panel), 100vw - 32px) } }
   /* It fills the space between the board and the panel. */
   #grip { position: absolute; top: 20px; bottom: 20px; left: -16px; width: 16px; display: grid; place-items: center; outline: 0; cursor: col-resize; touch-action: none }
@@ -623,7 +633,8 @@ function compose(column, list) {
 }
 let heldColumn = null;
 let shown = '';
-const columns = Object.entries(COLUMNS).map(([id, name]) => {
+// The page's own columns the owner kept, then theirs, which only have the name they gave.
+const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map(([id, name]) => {
   const list = el('ul');
   const count = el('span', 'count');
   const label = el('b', '', name);
@@ -669,7 +680,7 @@ const columns = Object.entries(COLUMNS).map(([id, name]) => {
   box.ondrop = (e) => { if (!held) return; e.preventDefault(); const card = held; held = null; move(card.dataset.key, id, folded.has(id) ? null : card.nextElementSibling?.dataset.key ?? null); };
   return { id, box, list, count, label, fold };
 });
-$('kanban').append(...columns.map((c) => c.box));
+$('kanban').append(...columns.map((c) => c.box), adder_column());
 const folded = new Set(memo.get('folded', []));
 function foldColumn(id) {
   if (id) folded.has(id) ? folded.delete(id) : folded.add(id);
@@ -681,6 +692,7 @@ function foldColumn(id) {
     tip(c.fold, shut ? 'Unfold the column' : 'Fold the column');
   }
   document.body.style.setProperty('--unfolded', columns.length - folded.size);
+  document.body.style.setProperty('--folded', columns.filter((c) => folded.has(c.id)).length);
 }
 foldColumn();
 $('kanban').ondragover = (e) => {
@@ -691,7 +703,7 @@ $('kanban').ondragover = (e) => {
 };
 $('kanban').ondrop = (e) => { if (!heldColumn) return; e.preventDefault(); heldColumn = null; arrange(); };
 // A box put back in the page starts at its top again.
-function place(box, next) { const at = box.lastChild.scrollTop; $('kanban').insertBefore(box, next); box.lastChild.scrollTop = at; }
+function place(box, next) { const at = box.lastChild.scrollTop; $('kanban').insertBefore(box, next || $('add-column')); box.lastChild.scrollTop = at; }
 // The shapes of what comes, at its size, until the first reading replaces them.
 const bone = (width, height, radius) => { const b = el('i', 'bone'); Object.assign(b.style, { width, height: `${height}px`, ...(radius && { borderRadius: `${radius}px`, flex: 'none' }) }); return b; };
 const ghost = (tag, cls, ...kids) => { const g = el(tag, `ghost ${cls}`, ...kids); g.setAttribute('aria-hidden', 'true'); return g; };
@@ -707,19 +719,53 @@ $('agents').append(...[150, 120, 170].map((width) => ghost('li', '', el('span', 
 // The columns as the last visit left them, which the first reading confirms.
 for (const [id, name] of memo.get('columns', [])) {
   const c = columns.find((one) => one.id === id);
-  if (c) { c.label.textContent = name; $('kanban').append(c.box); }
+  if (c) { c.label.textContent = name; place(c.box, null); }
 }
-const order = () => [...$('kanban').children].map((box) => columns.find((c) => c.box === box).id);
+function adder_column() {
+  const b = el('button', '', svg('<path d="M9 4v10M4 9h10"/>', 'currentColor'));
+  b.id = 'add-column';
+  b.firstChild.setAttribute('width', 18);
+  tip(b, 'Add a column');
+  b.onclick = () => {
+    if (b.querySelector('input')) return;
+    const input = el('input');
+    Object.assign(input, { placeholder: 'Its name, Enter to add it', maxLength: 40, ariaLabel: 'Name of the new column' });
+    b.classList.add('naming');
+    b.replaceChildren(input);
+    delete b.dataset.tip;
+    input.focus();
+    const back = () => { b.classList.remove('naming'); b.replaceChildren(svg('<path d="M9 4v10M4 9h10"/>', 'currentColor')); b.firstChild.setAttribute('width', 18); tip(b, 'Add a column'); };
+    input.onblur = back;
+    input.onkeydown = (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') back();
+      // A column of the page's own that was taken away comes back by its name.
+      const restore = Object.keys(COLUMNS).find((id) => !WS.columns.includes(id) && COLUMNS[id].toLowerCase() === input.value.trim().toLowerCase());
+      if (e.key === 'Enter' && input.value.trim()) { input.onblur = null; send('/column/add', { label: input.value, restore }); }
+    };
+  };
+  return b;
+}
+const order = () => [...$('kanban').children].map((box) => columns.find((c) => c.box === box)?.id).filter(Boolean);
 const arrange = () => send('/arrange', { columns: order() });
 function edit(id, title, label) {
   const input = el('input');
   input.value = label.textContent;
-  input.placeholder = COLUMNS[id];
+  input.placeholder = COLUMNS[id] || 'Column name';
   input.maxLength = 40;
   input.setAttribute('aria-label', 'Column name');
   // A draggable title would take the mouse from the field.
   title.draggable = false;
+  // To do and In progress stay: the trackers' cards start in one, and a card with an agent sits in the other.
+  const drop = ['todo', 'wip'].includes(id) ? '' : el('button', 'drop', svg('<path d="M3.5 5h11M7.5 5V3.5h3V5M5 5l.7 9.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8L13 5"/>', 'currentColor'));
+  if (drop) {
+    drop.firstChild.setAttribute('width', 16);
+    tip(drop, 'Remove the column, its cards go back to the column their source gives them');
+    drop.onmousedown = (e) => e.preventDefault();  // The field keeps the focus, and stays open for the second click.
+    drop.onclick = () => sure(drop, () => { open = false; send('/column/remove', { column: id }); }, 'Remove it');
+  }
   label.replaceWith(input);
+  if (drop) input.after(drop);
   input.select();
   let open = true;
   const close = (save) => {
@@ -727,8 +773,9 @@ function edit(id, title, label) {
     open = false;
     const text = input.value.trim();
     input.replaceWith(label);
+    if (drop) drop.remove();
     title.draggable = true;
-    if (!save || text === label.textContent) return;
+    if (!save || text === label.textContent || !text && !COLUMNS[id]) return;
     label.textContent = text || COLUMNS[id];
     send('/rename', { column: id, label: text === COLUMNS[id] ? '' : text });
   };
@@ -790,10 +837,12 @@ function kanban(s) {
   if (held || heldColumn || composing || now === shown) return;
   shown = now;
   const names = Object.keys(s.kanban);
+  // A column made or taken away, here or in another page, is drawn again with the page.
+  if ([...names].sort().join() !== columns.map((c) => c.id).sort().join()) return location.reload();
   if (order().join() !== names.join()) for (const id of names) place(columns.find((c) => c.id === id).box, null);
   const called = { ...COLUMNS, ...s.labels };
   memo.set('columns', names.map((id) => [id, called[id]]));
-  $('now-n').textContent = s.kanban.now.length || '';
+  $('now-n').textContent = s.kanban.now?.length || '';
   tip($('now-n'), `Cards in ${called.now}`);
   const focused = document.activeElement?.closest('.card')?.dataset.key;
   const role = document.activeElement?.classList[0];
@@ -838,12 +887,12 @@ function kanban(s) {
 }
 const CHECK = '<path d="m4 9.5 3.4 3.4L14 6"/>';
 // The first click asks, the second acts.
-function sure(button, act) {
+function sure(button, act, word = 'Close it') {
   if (button.classList.contains('sure')) { button.calm(); return act(); }
   const was = [...button.childNodes];
   const hint = button.dataset.tip;
   button.classList.add('sure');
-  button.replaceChildren('Close it');
+  button.replaceChildren(word);
   tip(button, 'Click again to confirm');
   const wait = setTimeout(() => button.calm(), 4000);
   button.calm = () => { clearTimeout(wait); button.classList.remove('sure'); button.replaceChildren(...was); button.removeAttribute('aria-description'); tip(button, hint); };

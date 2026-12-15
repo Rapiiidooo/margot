@@ -34,7 +34,7 @@ A task comes from four places, and starts in the column its source gives it unti
 - `notes.json`: `you`, what waits for the owner, and `stores`, what an app store holds.
 - `tasks/todo*.md` and `docs/milestones.md` of each repository, never copied: `repository.backlog` reads them.
 
-`kanban.json` keeps the columns, and a card with an agent sits in In progress: moved out, it loses its conversation, so that the next agent on it starts blank, which the page says once. `estimates.json` keeps the work left on a card, by its key. The check of a card closes its task. A line of `tasks.json` or `notes.json` goes at once. For a repository, a new agent, at medium effort, then removes the entry from the trackers and commits them by path. It leaves an entry that still holds open work, and the card says Not closed. Once the card is gone, Margot stops that agent and the task's own, if idle.
+`kanban.json` keeps the columns: the plus after the last one makes one, and renaming one offers to remove it, its cards going back to the column their source gives them, except To do and In progress; a column of the page's own comes back when one is made under its name. A card with an agent sits in In progress: moved out, it loses its conversation, so that the next agent on it starts blank, which the page says once. `estimates.json` keeps the work left on a card, by its key. The check of a card closes its task. A line of `tasks.json` or `notes.json` goes at once. For a repository, a new agent, at medium effort, then removes the entry from the trackers and commits them by path. It leaves an entry that still holds open work, and the card says Not closed. Once the card is gone, Margot stops that agent and the task's own, if idle.
 
 ## Agents
 
