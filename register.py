@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -20,7 +21,9 @@ A workspace of Margot, the board the owner works from. Its files are yours to ke
 
 
 def slug(name):
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    """The id of a name, its accents dropped."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")
 
 
 def write(file, value):
@@ -31,7 +34,7 @@ def write(file, value):
 def new(name, folder=None):
     folder = Path(folder).expanduser().resolve() if folder else HERE / "workspaces" / slug(name)
     folder.mkdir(parents=True, exist_ok=True)
-    write(folder / "workspace.json", {"name": name, "icon": "star", "color": "#e0734f", "projects": [{"id": "general", "name": "General", "icon": "checklist", "color": "#3f8f6b"}]})
+    write(folder / "workspace.json", {"id": slug(name), "name": name, "icon": "star", "color": "#e0734f", "projects": [{"id": "general", "name": "General", "icon": "checklist", "color": "#3f8f6b"}]})
     write(folder / "tasks.json", {"tasks": []})
     write(folder / "notes.json", {"you": []})
     write(folder / "AGENTS.md", AGENTS.format(name=name))
@@ -55,4 +58,6 @@ if __name__ == "__main__":
     verb, rest = sys.argv[1], sys.argv[2:]
     if not rest or len(rest) > (2 if verb == "new" else 1):
         sys.exit("margot new <name> [folder], or margot add <folder>")
+    if verb == "new" and not slug(rest[0]):
+        sys.exit("A workspace's name needs a letter or a digit.")
     add(new(*rest) if verb == "new" else rest[0])

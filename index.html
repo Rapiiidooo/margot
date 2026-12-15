@@ -133,9 +133,15 @@
   .option.here .check { opacity: 1 }
   .option.here { background: rgb(255 255 255 / .09) }
   .option small.asks { color: var(--wait); font-weight: 560 }
-  .menu .foot { padding: 11px 10px 5px; border-top: 1px solid var(--hair); margin-top: 4px }
+  .option.add { width: 100%; border: 0; background: none; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer }
+  .option.add:hover { color: var(--ink) }
+  .option.add .tile { background: rgb(255 255 255 / .07); color: inherit }
+  .option.add:has(input) { background: rgb(255 255 255 / .09); color: var(--ink); cursor: text }
+  .menu .option.add input { position: static; flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; opacity: 1; pointer-events: auto }
+  .menu .option.add input::placeholder { color: var(--ink-3); font-weight: 450 }
+  .menu .hint { padding: 2px 10px 6px; color: var(--ink-3); font-size: 12.5px; line-height: 1.4 }
+  .menu .hint.wrong { color: var(--wait) }
   .menu [role=radiogroup] + p { margin-top: 6px }
-  .menu code { font: 12px Menlo, monospace; color: var(--ink-2) }
   .option:hover { background: rgb(255 255 255 / .05) }
   .option:has(:checked) { background: rgb(255 255 255 / .09) }
   .option .mark { width: 18px; height: 18px }
@@ -430,23 +436,61 @@ const logo = face(WS.all.find((one) => one.id === WS.id));
 // The workspaces, and how many agents of each wait for the owner.
 let placed = '';
 function workspaces(s) {
-  const now = JSON.stringify(s.waiting);
-  if (now === placed) return;
+  const all = s.all || WS.all;
+  const now = JSON.stringify([s.waiting, all]);
+  // A name being typed keeps its menu.
+  if (now === placed || $('workspace-menu').querySelector('.add input')) return;
   placed = now;
   const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
   down.classList.add('down');
   const elsewhere = Object.entries(s.waiting).some(([id, k]) => k && id !== WS.id);
   $('workspace').replaceChildren(logo, WS.name, elsewhere ? el('i', 'elsewhere') : '', down);
   tip($('workspace'), elsewhere ? 'An agent waits for you in another workspace' : 'Change workspace');
-  $('workspace-menu').replaceChildren(el('p', '', 'Workspaces'), ...WS.all.map((one) => {
+  $('workspace-menu').replaceChildren(el('p', '', 'Workspaces'), ...all.map((one) => {
     const check = svg('<path d="m4 9.5 3.4 3.4L14 6"/>', 'currentColor');
     check.classList.add('check');
     const k = s.waiting[one.id];
     const a = el('a', `option ${one.id === WS.id ? 'here' : ''}`, face(one), one.name, el('small', k ? 'asks' : '', k ? (k > 1 ? `${k} need you` : 'Needs you') : ''), check);
     a.href = `/${one.id}`;
     return a;
-  }), el('p', 'foot', el('code', '', 'margot new <name>'), ' adds one'));
+  }), adder());
 }
+// The last line of the menu makes a workspace: a click asks its name, Enter makes and opens it.
+function adder() {
+  const plus = tile({ icon: '' });
+  plus.firstChild.innerHTML = '<path d="M12 5v14M5 12h14"/>';
+  const b = el('button', 'option add', plus, 'New workspace');
+  b.onclick = () => {
+    const input = el('input', '');
+    Object.assign(input, { placeholder: 'Its name, Enter to create', maxLength: 40, ariaLabel: 'Name of the new workspace' });
+    const row = el('label', 'option add', tile({ icon: 'star', color: '#e0734f' }), input);
+    const hint = el('p', 'hint', 'Margot makes it and opens it, and its own agent can then set its logo and projects.');
+    const back = () => { placed = ''; row.replaceWith(adder()); hint.remove(); };
+    input.onkeydown = async (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return back(); }
+      if (e.key !== 'Enter' || !input.value.trim()) return;
+      input.disabled = true;
+      const r = await post('/workspace/new', { name: input.value }).catch(() => null);
+      if (r?.ok) return (location.href = `/${(await r.json()).id}/tasks`);
+      input.disabled = false;
+      input.focus();
+      hint.className = 'hint wrong';
+      hint.textContent = r ? await r.text() : 'Margot did not answer.';
+    };
+    b.replaceWith(row);
+    row.after(hint);
+    input.focus();
+  };
+  return b;
+}
+$('workspace-menu').addEventListener('toggle', (e) => {
+  const row = e.newState === 'closed' && $('workspace-menu').querySelector('label.add');
+  if (!row) return;
+  $('workspace-menu').querySelector('.hint')?.remove();
+  row.replaceWith(adder());
+  placed = '';
+});
 workspaces({ waiting: {} });
 // A menu opens under its button, its choice under the keyboard.
 for (const [button, menu, chosen] of [['workspace', 'workspace-menu', '.here'], ['pace', 'pace-menu', '[name=model]:checked']]) {

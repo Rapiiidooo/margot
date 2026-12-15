@@ -16,7 +16,7 @@ margot stop                  # stops it, the agents going on
 
 ## A workspace
 
-A folder with a `workspace.json`. Only `name` is required.
+A folder with a `workspace.json`. Only `name` is required. The last line of the workspaces menu makes one in `workspaces/`, as `margot new` does, and opens it: Margot's own agent can then set its logo and projects.
 
 - `root`: the folder its agents start in, from this one, `.` by default. Claude Code refuses one whose trust prompt was never accepted: run `claude` there once.
 - `projects`: each has an `id`, a `name`, an `icon` (the names are in `ICONS`, in `index.html`), a `color` or a `theme`, and a `folder` from the root.

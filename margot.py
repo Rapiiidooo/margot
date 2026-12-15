@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import hosted
+import register
 import terminal
 from workspace import Workspace
 
@@ -22,6 +23,7 @@ PAGE = (HERE / "index.html").read_text()
 FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kind in {"xterm.css": "text/css", "xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "addon-unicode11.js": "text/javascript"}.items()}
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("releases", "tasks")
+NAME_MAX = 40
 # A view that no page reads is kept for a page that comes back to it, each costing a process of about 100 MB.
 KEPT_VIEWS, KEPT_S = 6, 600
 
@@ -61,11 +63,29 @@ def state(workspace):
     """A workspace's state, and for each of them how many agents wait for the owner."""
     prune()
     waiting = {one.id: sum(a["status"] == "waiting" for a in one.agents()) for one in WORKSPACES.values()}
-    return json.dumps({**workspace.state(), "waiting": waiting, "page": PAGE_VERSION}).encode()
+    return json.dumps({**workspace.state(), "waiting": waiting, "all": every(), "page": PAGE_VERSION}).encode()
+
+
+def every():
+    """The workspaces, as their menu shows them."""
+    return [{"id": one.id, "name": one.name, "mark": one.mark, "icon": one.icon, "color": one.color} for one in WORKSPACES.values()]
+
+
+def create(name):
+    """Makes a workspace in Margot's folder, as `margot new` does, and returns its id. None when the name gives no id, or one taken."""
+    global WORKSPACES
+    name = " ".join(str(name).split())[:NAME_MAX]
+    if not register.slug(name) or register.slug(name) in WORKSPACES:
+        return None
+    folder = register.new(name)
+    register.add(folder)
+    one = Workspace(folder)
+    WORKSPACES = {**WORKSPACES, one.id: one}  # A new dict, as other threads may be going through the old one.
+    return one.id
 
 
 def page(workspace):
-    known = {**workspace.page(), "all": [{"id": one.id, "name": one.name, "mark": one.mark, "icon": one.icon, "color": one.color} for one in WORKSPACES.values()]}
+    known = {**workspace.page(), "all": every()}
     return PAGE.replace("/*WORKSPACE*/ null", json.dumps(known).replace("</", "<\\/"), 1).encode()
 
 
@@ -114,6 +134,9 @@ class Handler(BaseHTTPRequestHandler):
         }
         try:
             asked = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1_000_000)))
+            if path == "workspace/new":
+                made = create(asked["name"])
+                return self.answer(json.dumps({"id": made}).encode(), "application/json") if made else self.answer(b"A workspace already has that name, or it has no letter or digit.", "text/plain; charset=utf-8", 409)
             if path == "screen":
                 return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0))
             if path in screens:
