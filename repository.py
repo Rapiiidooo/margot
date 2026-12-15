@@ -1,13 +1,17 @@
 """What a repository says of itself: its Git, its releases on GitHub and its trackers."""
 import json
 import re
+import statistics
 import subprocess
 import threading
 import time
 from datetime import datetime
+from fnmatch import fnmatch
 
 PAUSED_DAYS = 14
 REMOTE_EVERY_S = 150
+RUNS_EVERY_S, RUNS_READ, TIMED_BY = 15, 30, 5
+UNDER_WAY = ("queued", "in_progress", "waiting", "pending", "requested")
 NOTES = [".", ":(exclude)tasks", ":(exclude)docs", ":(exclude)*.md"]
 LISTS = ("todo", "todo-backlog", "milestones")  # Trackers that hold many subjects: any other is one.
 LATER = re.compile(r"parked|blocked|waiting|later|optional|proposal|deferral|\bheld\b|after the 20", re.I)
@@ -101,6 +105,66 @@ def last_release(repo, workflow, ref):
         return {"number": one["number"], "sha": one["headSha"], "at": int(datetime.fromisoformat(one["updatedAt"]).timestamp())}
 
     return from_github(("release", repo.name, ref), ask) or {}
+
+
+def stamp(text):
+    return int(datetime.fromisoformat(text).timestamp())
+
+
+_runs = {}
+
+
+def workflow_runs(repo):
+    """The last runs of the repository's workflows, asked with the tag of the last answer: GitHub does not count an answer that says nothing changed."""
+
+    def ask():
+        known, found = _runs.get(repo, ("", None))
+        command = ["gh", "api", "-i", f"repos/{{owner}}/{{repo}}/actions/runs?per_page={RUNS_READ}", *(["-H", f"If-None-Match: {known}"] if known else [])]
+        try:
+            done = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        head, _, body = done.stdout.replace("\r\n", "\n").partition("\n\n")
+        status = head.split(" ", 2)[1:2]
+        if status == ["304"]:
+            return found
+        try:
+            found = json.loads(body)["workflow_runs"] if status == ["200"] else None
+        except (ValueError, KeyError):
+            found = None
+        if found is not None:
+            tag = re.search(r"(?im)^etag: *(.+)$", head)
+            _runs[repo] = (tag[1].strip() if tag else "", found)
+        return found
+
+    return from_github(("runs", repo.name), ask, every=RUNS_EVERY_S) or []
+
+
+def under_way(found, stop_of):
+    """The runs not over yet, each with the median time of the last successes of its workflow, on its own branch when it has some."""
+    took = {}
+    for one in found:
+        if one.get("conclusion") == "success" and one.get("run_started_at"):
+            for key in ((one["workflow_id"], one["head_branch"]), one["workflow_id"]):
+                took.setdefault(key, []).append(stamp(one["updated_at"]) - stamp(one["run_started_at"]))
+    going = []
+    for one in found:
+        if one.get("status") not in UNDER_WAY:
+            continue
+        spans = took.get((one["workflow_id"], one["head_branch"])) or took.get(one["workflow_id"])
+        started = one.get("run_started_at") if one["status"] == "in_progress" else None
+        branch = one.get("head_branch") or ""
+        going.append({
+            "name": one.get("name") or "Workflow",
+            "branch": branch,
+            "title": one.get("display_title") or "",
+            "status": one["status"],
+            "stop": stop_of(branch),
+            "since": stamp(started or one["created_at"]),
+            "usual": int(statistics.median(spans[:TIMED_BY])) if spans else None,
+            "url": one["html_url"],
+        })
+    return going
 
 
 def version_at(repo, ref, file):
@@ -201,6 +265,12 @@ def project(spec, repo, store):
             elif "run_version" in spec:  # An image tagged with the number of the run that built it.
                 online["version"] = spec["run_version"].format(number=release["number"]) if release else "version unknown"
 
+    def stop_of(branch):
+        """The stop a run works for, counted from In progress: Live for what users have, Staging or To release for the shared branch, To merge for any other."""
+        if live and branch == live.removeprefix("origin/") or "live_tag" in spec and fnmatch(branch, spec["live_tag"]):
+            return 5
+        return (3 if "staging" in spec else 4) if branch == base else 2
+
     return {
         "id": spec["id"],
         "writing": {"files": sum(p["files"] for p in places), "places": places},
@@ -211,5 +281,6 @@ def project(spec, repo, store):
         "behind": remote_is_ahead(repo, base),
         "public": is_public(repo),
         "online": online,
+        "runs": under_way(workflow_runs(repo), stop_of),
         "backlog": backlog(repo),
     }

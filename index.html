@@ -93,6 +93,18 @@
   .live { font-weight: 560 }
   .live small { display: block; color: var(--ink-2); font-size: 13px; font-weight: 400 }
   .staging { justify-self: start; padding-right: 8px; background: var(--ring) }
+  /* A workflow run under way hangs under the stop it works for, and its row makes room for it. */
+  .row:has(.ci) { padding-bottom: 28px }
+  .ci { position: absolute; grid-row: 1; top: calc(100% + 5px); left: 0; display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; line-height: 16px; white-space: nowrap }
+  .ci-name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; color: var(--ink) }
+  .ci svg { flex: none; width: 12px; height: 12px; rotate: -90deg; fill: none; stroke: var(--top); stroke-width: 2.2 }
+  .ci .arc { stroke: var(--live); stroke-linecap: round }
+  .ci-late .arc, .ci-waiting .arc { stroke: var(--wait) }
+  .ci-late .ci-time, .ci-waiting .ci-time { color: var(--wait) }
+  .ci-queued svg { stroke-dasharray: 2.2 2 }
+  .ci-queued .arc { display: none }
+  .ci-blind svg { animation: turn 1.2s linear infinite }
+  @keyframes turn { to { rotate: 270deg } }
   .chev { color: var(--ink-3); transition: rotate .25s; justify-self: end }
   [aria-expanded=true] .chev { rotate: 90deg }
 
@@ -102,6 +114,8 @@
   .more li { list-style: none; padding: 2px 0; overflow-wrap: anywhere }
   .more ul { padding: 0 }
   .more em { font-style: normal; color: var(--ink) }
+  .more a { color: var(--ink); text-decoration-color: var(--top); text-underline-offset: 3px }
+  .more a:hover { text-decoration-color: currentColor }
 
   .top ul { padding: 0 }
   .lives:has(#agents:empty) { display: none }
@@ -329,7 +343,7 @@
   .changed { animation: flash 2.4s ease-out }
   @keyframes flash { from { background: rgb(54 113 254 / .22) } }
 
-  @container (max-width: 1040px) { .unit { display: none } }
+  @container (max-width: 1040px) { .unit, .ci-name { display: none } }
   @container (max-width: 700px) { #apps b { position: absolute; clip-path: inset(50%) } #apps .agent-row:not(.asks) i { display: none } }
   @media (width >= 2520px) {
     main { display: grid; grid-template-columns: clamp(1260px, 30%, 1500px) minmax(0, 1fr); column-gap: 16px; align-items: start }
@@ -605,6 +619,36 @@ function online(p) {
   const mark = published ? svg(DONE, '#3ef6a6') : svg('<circle cx="9" cy="9" r="7"/>', 'rgb(255 255 255 / .55)');
   return el('span', 'live', mark, el('span', '', version || 'no version', el('small', '', text || (published && at ? when(at) : 'not published yet'))));
 }
+// A workflow run under way, under the stop it works for: how long it has run, against the last successes of its workflow.
+const lasted = (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`);
+const about = (s) => lasted(s < 60 ? s : Math.round(s / 60) * 60);
+const QUEUE = { queued: 'queued', pending: 'queued', requested: 'queued', waiting: 'waiting' };
+function ci(runs) {
+  const r = runs[0];
+  const queue = QUEUE[r.status] || '';
+  const t = document.createElement('template');
+  t.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/><circle class="arc" cx="6" cy="6" r="4.5"/></svg>';
+  const c = el('span', `ci ${queue ? `ci-${queue}` : r.usual ? '' : 'ci-blind'}`, t.content.firstChild, el('span', 'ci-name', r.name), el('span', 'ci-time'), runs.length > 1 ? `+${runs.length - 1}` : '');
+  Object.assign(c.dataset, { since: r.since, usual: r.usual || '', queue });
+  c.style.gridColumn = r.stop;
+  const at = hour.format(r.since * 1000);
+  const others = runs.length > 1 ? `, with ${many(runs.length - 1, 'other run', 'other runs')}` : '';
+  tip(c, queue === 'waiting' ? `${r.name} on ${r.branch} waits for an approval on GitHub since ${at}${others}` : queue ? `${r.name} on ${r.branch}, queued since ${at}${others}` : `${r.name} on ${r.branch} since ${at}, ${r.usual ? `its last successes took about ${about(r.usual)}` : 'no success yet to time it by'}${others}`);
+  clock(c);
+  return c;
+}
+function clock(c) {
+  const spent = Math.max(0, Math.floor(Date.now() / 1000 - c.dataset.since));
+  const usual = +c.dataset.usual;
+  const { queue } = c.dataset;
+  const text = queue ? `${queue} ${lasted(spent)}` : usual ? `${lasted(spent)} / ~${about(usual)}` : lasted(spent);
+  const out = c.querySelector('.ci-time');
+  if (out.textContent !== text) out.textContent = text;
+  c.classList.toggle('ci-late', !queue && usual > 0 && spent > usual);
+  const done = queue === 'waiting' ? 1 : usual ? Math.min(1, spent / usual) : 0.25;
+  c.querySelector('.arc').setAttribute('stroke-dasharray', `${(done * 28.3).toFixed(1)} 29`);
+}
+function timing() { for (const c of document.querySelectorAll('.ci')) clock(c); }
 function block(title, lines) { return lines.length ? el('div', '', el('p', '', title), el('ul', '', ...lines)) : null; }
 function more(p) {
   const places = p.writing.places.filter((w) => w.files || w.notes).map((w) => el('li', '', el('em', '', w.branch), `: ${[w.files && many(w.files, 'file', 'files'), w.notes && many(w.notes, 'note', 'notes')].filter(Boolean).join(' and ')} to commit`));
@@ -613,7 +657,13 @@ function more(p) {
   const left = p.merged.commits - p.merged.subjects.length;
   if (left > 0) merged.push(el('li', '', `and ${n.format(left)} more`));
   const git = [p.unpushed && `${many(p.unpushed, 'commit', 'commits')} of the shared branch only on this Mac`, p.behind && 'GitHub has commits this Mac has not fetched yet'].filter(Boolean).map((t) => el('li', '', t));
-  const kids = [block('In progress', places), block('To merge', branches), block(app(p.id).waits, merged), block('Good to know', git)].filter(Boolean);
+  const runs = p.runs.map((r) => {
+    const queue = QUEUE[r.status];
+    const a = el('a', '', r.title || 'the run');
+    Object.assign(a, { href: r.url, target: '_blank', rel: 'noreferrer' });
+    return el('li', '', el('em', '', r.name), ` on ${r.branch}, ${queue === 'waiting' ? 'waiting for an approval since' : queue ? 'queued at' : 'started at'} ${hour.format(r.since * 1000)}${r.usual && !queue ? `, usually about ${about(r.usual)}` : ''}: `, a);
+  });
+  const kids = [block('Running on GitHub', runs), block('In progress', places), block('To merge', branches), block(app(p.id).waits, merged), block('Good to know', git)].filter(Boolean);
   return el('div', 'more', ...(kids.length ? kids : ['Nothing is waiting here.']));
 }
 let held = null;
@@ -1671,6 +1721,7 @@ function draw(s) {
     const from = stage(p);
     const track = el('span', 'track', stop(p.writing.files, 'file', 'files'), stop(p.waiting.commits, 'commit', 'commits'), staging(p), stop(p.merged.commits, 'commit', 'commits'), online(p));
     if (from < 5) { const line = document.createElement('b'); line.style.setProperty('--from', from); track.prepend(line); }
+    for (const at of new Set(p.runs.map((r) => r.stop))) track.append(ci(p.runs.filter((r) => r.stop === at)));
     const row = el('button', 'row', el('span', 'who', tile(app(p.id)), el('span', 'name', app(p.id).name, el('span', 'next', next(p)))), repo(p.public), track, (() => { const c = svg('<path d="m7 4.5 4.5 4.5L7 13.5"/>', 'currentColor'); c.setAttribute('class', 'chev'); c.setAttribute('width', 18); return c; })());
     row.dataset.id = p.id;
     row.setAttribute('aria-expanded', open.has(p.id));
@@ -1678,7 +1729,7 @@ function draw(s) {
     details.hidden = !open.has(p.id);
     row.onclick = () => { open.has(p.id) ? open.delete(p.id) : open.add(p.id); row.setAttribute('aria-expanded', open.has(p.id)); details.hidden = !open.has(p.id); };
     const box = el('div', 'project', row, details);
-    const key = JSON.stringify([p.writing.files, p.waiting.commits, p.merged.commits, p.staging, p.online.version, p.online.text]);
+    const key = JSON.stringify([p.writing.files, p.waiting.commits, p.merged.commits, p.staging, p.online.version, p.online.text, p.runs.map((r) => r.url)]);
     if (seen.has(p.id) && seen.get(p.id) !== key) box.classList.add('changed');
     seen.set(p.id, key);
     return box;
@@ -1734,7 +1785,7 @@ view(); addEventListener('popstate', view);
 // The columns of Tasks end where the agent's panel does, under however many lines the strip takes.
 const above = new ResizeObserver(() => { fold(); document.documentElement.style.setProperty('--above', `${document.querySelector('.top').getBoundingClientRect().bottom + scrollY}px`); });
 above.observe(document.querySelector('.top'));
-read().then(() => { const was = sessionStorage.getItem(url('/agent')); if (was) show(JSON.parse(was)); }); setInterval(() => { fresh(); aging(); }, 1000);
+read().then(() => { const was = sessionStorage.getItem(url('/agent')); if (was) show(JSON.parse(was)); }); setInterval(() => { fresh(); aging(); timing(); }, 1000);
 document.addEventListener('visibilitychange', read);
 </script>
 </body>
