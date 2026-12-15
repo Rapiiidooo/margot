@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
             "move": lambda a: at.move(a["key"], a["column"], a.get("before")),
             "arrange": lambda a: at.arrange(a["columns"]),
             "rename": lambda a: at.rename(a["column"], a["label"]),
-            "column/add": lambda a: at.add_column(a["label"], a.get("restore")),
+            "column/add": lambda a: at.add_column(a["label"], a.get("restore"), a.get("after")),
             "column/remove": lambda a: at.remove_column(a["column"]),
             "close": lambda a: at.close(a["key"]),
             "agent/open": lambda a: at.open_agent(a["key"]),

@@ -144,17 +144,22 @@ class Workspace:
         saved = self.read("kanban.json")
         self.save("kanban.json", {"labels": labels, "made": saved.get("made", []), "removed": saved.get("removed", []), **columns})
 
-    def add_column(self, label, restore=None):
-        """Makes a column of the owner's, last, or brings back one of the page's own. False when its name is empty."""
+    def add_column(self, label, restore=None, after=None):
+        """Makes a column of the owner's after the column `after`, or last, or brings back one of the page's own there. False when its name is empty."""
         label = " ".join(str(label).split())[:LABEL_MAX]
         with self.arranging:
             if not self.fresh["at"] or not label:
                 return False
-            saved, made = self.read("kanban.json"), f"c-{secrets.token_hex(3)}"
-            if restore in saved.get("removed", []):
-                self.save("kanban.json", {**saved, "removed": [one for one in saved["removed"] if one != restore]})
-                return True
-            self.save("kanban.json", {**saved, "labels": {**saved.get("labels", {}), made: label}, "made": [*saved.get("made", []), made]})
+            saved, placed = self.read("kanban.json"), self.read_moves(self.fresh["cards"])
+            labels, made, removed = saved.get("labels", {}), saved.get("made", []), saved.get("removed", [])
+            if restore in removed:
+                name, removed = restore, [one for one in removed if one != restore]
+            else:
+                name = f"c-{secrets.token_hex(3)}"
+                labels, made = {**labels, name: label}, [*made, name]
+            order = list(placed)
+            order.insert(order.index(after) + 1 if after in order else len(order), name)
+            self.save("kanban.json", {"labels": labels, "made": made, "removed": removed, **{one: placed.get(one, []) for one in order}})
             return True
 
     def remove_column(self, name):
