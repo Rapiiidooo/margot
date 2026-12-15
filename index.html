@@ -214,7 +214,7 @@
   .card { position: relative; list-style: none; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 11px; padding: 11px 12px; border-radius: 13px; background: var(--high); font-size: 14px; line-height: 1.4; cursor: grab }
   .card.closing { opacity: .55 }
   .card.compose { grid-template-columns: minmax(0, 1fr); gap: 9px; box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
-  .compose textarea { width: 100%; min-height: 42px; padding: 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; color: inherit; font: inherit }
+  .compose textarea, .card .wording { width: 100%; min-height: 42px; padding: 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; color: inherit; font: inherit }
   .compose div { display: flex; flex-wrap: wrap; gap: 6px }
   .compose label { cursor: pointer }
   .compose input { position: absolute; opacity: 0; pointer-events: none }
@@ -228,6 +228,9 @@
   .tools button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer }
   :is(.tools, #panel header) button.sure { width: auto; height: 24px; padding: 0 11px; border-radius: 8px; background: var(--live); color: #06281a; font: inherit; font-size: 12.5px; font-weight: 600 }
   .card.held { opacity: .4 }
+  .card.editing { box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
+  .card.editing .tools { display: none }
+  .card .agent + .agent { margin-left: 0 }
   .card.linked { cursor: pointer }
   .card .tile { width: 26px; height: 26px; border-radius: 8px }
   .card .tile svg { width: 15px; height: 15px }
@@ -607,6 +610,7 @@ function more(p) {
 }
 let held = null;
 let composing = null;
+let editing = null;
 function compose(column, list) {
   composing?.remove();
   const text = el('textarea');
@@ -847,8 +851,8 @@ const temper = (a) => (a ? { busy: 'busy', shell: 'shell', waiting: 'asks' }[a.s
 const mood = (s, id) => temper(s.agents.find((a) => a.id === id));
 const time = (text) => tip(el('time', '', text), 'Estimated work left, waits excluded');
 function kanban(s) {
-  const now = JSON.stringify([s.kanban, s.cards, s.labels, s.pace, desk?.key, starting, [...shutting], Object.keys(s.closing).map((key) => [key, closerOf(s, key)]), Object.entries(s.linked).map(([key, id]) => [key, mood(s, id)])]);
-  if (held || heldColumn || composing || now === shown) return;
+  const now = JSON.stringify([s.kanban, s.cards, s.labels, s.pace, desk?.key, starting, [...shutting], Object.keys(s.closing).map((key) => [key, closerOf(s, key)]), Object.keys(s.renaming).map((key) => [key, renamerOf(s, key)]), Object.entries(s.linked).map(([key, id]) => [key, mood(s, id)])]);
+  if (held || heldColumn || composing || editing || now === shown) return;
   shown = now;
   const names = Object.keys(s.kanban);
   // A column made or taken away, here or in another page, is drawn again with the page.
@@ -874,8 +878,13 @@ function kanban(s) {
       up.onclick = () => move(key, 'now', null);
     }
     const closer = closerOf(s, key);
-    const tools = closer === 'busy' ? '' : el('span', 'tools', done, up);
-    const li = el('li', 'card', tile(app(c.project)), el('span', '', c.text.replace(/« | »| :/g, (m) => m.replace(' ', '\u00a0')), el('small', '', app(c.project).name, c.time ? time(c.time) : '', agent(s, key, first))), tools);
+    const words = ['busy', 'asks'].includes(renamerOf(s, key)) ? s.renaming[key].text : c.text;
+    const pen = el('button', 'rename', svg('<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>', 'currentColor'));
+    pen.firstChild.setAttribute('width', 16);
+    tip(pen, c.own || c.file.endsWith('notes.json') ? 'Rename the task' : 'Rename the task, an agent rewords its tracker');
+    const tools = closer === 'busy' || renamerOf(s, key) === 'busy' ? '' : el('span', 'tools', pen, done, up);
+    const li = el('li', 'card', tile(app(c.project)), el('span', 'words', words.replace(/« | »| :/g, (m) => m.replace(' ', '\u00a0')), el('small', '', app(c.project).name, c.time ? time(c.time) : '', renamer(s, key), agent(s, key, first))), tools);
+    pen.onclick = () => reword(li, key, c.text);
     if (closer === 'busy') li.classList.add('closing');
     if (desk?.key === key) li.classList.add('open');
     li.dataset.key = key;
@@ -883,7 +892,7 @@ function kanban(s) {
     const seen = closer ? s.closing[key]?.agent : s.linked[key];
     if (seen) {
       li.classList.add('linked');
-      li.onclick = (e) => { if (!e.target.closest('button')) { go('tasks'); show(closer ? { id: seen } : { key }); } };
+      li.onclick = (e) => { if (!e.target.closest('button, textarea')) { go('tasks'); show(closer ? { id: seen } : { key }); } };
     }
     li.draggable = true;
     li.ondragstart = (e) => { held = li; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.text); requestAnimationFrame(() => li.classList.add('held')); };
@@ -943,6 +952,48 @@ function closerOf(s, key) {
   if (!one) return shutting.has(key) ? 'busy' : '';
   const feel = mood(s, one.agent);
   return feel === 'asks' ? feel : feel === 'busy' || feel === 'shell' ? 'busy' : Date.now() / 1000 - one.at < 20 ? 'busy' : 'left';
+}
+// An agent that rewords a tracker shows on its card, which keeps the new title while it works.
+function renamerOf(s, key) {
+  const one = s.renaming[key];
+  if (!one) return '';
+  const feel = mood(s, one.agent);
+  return feel === 'asks' ? feel : feel === 'busy' || feel === 'shell' || Date.now() / 1000 - one.at < 20 ? 'busy' : 'left';
+}
+function renamer(s, key) {
+  const feel = renamerOf(s, key);
+  if (!feel) return '';
+  const b = el('button', `agent mood ${feel}`, { busy: 'Renaming', asks: 'Needs you', left: 'Not renamed' }[feel]);
+  tip(b, { busy: 'An agent rewords the tracker, click to watch', asks: HINTS.asks, left: 'The agent left the tracker as it was, click to read why' }[feel]);
+  b.onclick = () => { go('tasks'); show({ id: s.renaming[key].agent }); };
+  return b;
+}
+// A card's title turns into a field: Enter or leaving it renames the task, Escape keeps it.
+function reword(li, key, was) {
+  const field = el('textarea', 'wording');
+  Object.assign(field, { value: was, maxLength: 300 });
+  field.setAttribute('aria-label', 'Task');
+  editing = li;
+  li.draggable = false;
+  li.classList.add('editing');
+  li.querySelector(':scope > .words').replaceWith(field);
+  field.focus();
+  field.select();
+  let open = true;
+  const close = async (save) => {
+    if (!open) return;
+    open = false;
+    editing = null;
+    const text = field.value.trim().split(/\s+/).join(' ');
+    shown = '';
+    if (!save || !text || text === was) return redraw();
+    const r = await post('/task/rename', { key, text }).catch(() => null);
+    if (r?.ok) return draw(await r.json());
+    say(r?.status === 409 ? 'another task has that title, or this one has left the board' : await refused(r, 'the task could not be renamed'));
+    read();
+  };
+  field.onkeydown = (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); close(true); } if (e.key === 'Escape') close(false); };
+  field.onblur = () => close(true);
 }
 // Starting one takes seconds, and the column is drawn again meanwhile.
 let starting = null;
@@ -1545,6 +1596,11 @@ function fold() {
 }
 $('agents-more').onclick = () => { unfolded = !unfolded; fold(); };
 function draw(s) {
+  // A renamed card keeps the panel that shows its agent.
+  if (desk?.key && s.renamed?.[desk.key]) {
+    desk.key = s.renamed[desk.key];
+    sessionStorage.setItem(url('/agent'), JSON.stringify({ key: desk.key, id: desk.id }));
+  }
   if (!now) {
     $('board').removeAttribute('aria-busy');
     $('board').classList.add('arrived');
@@ -1591,7 +1647,7 @@ function fresh() {
   const text = late ? 'Margot is stopped: run margot' : notice;
   if ($('fresh').textContent !== text) $('fresh').textContent = text;
 }
-const busy = () => held || heldColumn || composing || document.querySelector('.column input');
+const busy = () => held || heldColumn || composing || editing || document.querySelector('.column input');
 function gleam() {
   for (const a of logo.getAnimations({ subtree: true })) { a.currentTime = 0; a.play(); }
   if (!$('workspace').querySelector('.elsewhere')) tip($('workspace'), `Change workspace, last read at ${new Date(last).toLocaleTimeString('en-GB')}`);

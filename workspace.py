@@ -202,11 +202,14 @@ class Workspace:
                 with ThreadPoolExecutor(8) as pool:
                     projects = list(pool.map(lambda spec: repository.project(spec, self.path_of(spec), stores.get(spec["id"])), self.repositories))
                 self.fresh.update(at=time.time(), projects=projects, cards=self.read_cards(projects))
-            cards, live, closing = self.fresh["cards"], self.agents(), self.read("closing.json")
-            if any(key not in cards for key in closing):
+                self.follow(self.fresh["cards"])
+            cards, live, closing, renaming = self.fresh["cards"], self.agents(), self.read("closing.json"), self.read("renaming.json")
+            if any(key not in cards for key in closing) or any(one.get("done") for one in renaming.values()):
                 threading.Thread(target=self.settle, args=(cards, live), daemon=True).start()
             pace = self.read_pace()
-            return {**self.fresh, "agents": live, "closing": closing, "linked": self.read("agents.json"), "pace": pace, "choices": {"model": MODELS, "effort": efforts_of(pace["model"])}, "kanban": self.kanban(cards), "labels": self.read_labels()}
+            pending = {key: {"text": one["text"], "agent": one["agent"], "at": one["at"]} for key, one in renaming.items() if not one.get("done") and key in cards}
+            renamed = {key: one["to"] for key, one in renaming.items() if one.get("done")}
+            return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "choices": {"model": MODELS, "effort": efforts_of(pace["model"])}, "kanban": self.kanban(cards), "labels": self.read_labels()}
 
     # What the owner does to the tasks
 
@@ -280,6 +283,70 @@ class Workspace:
                     self.save(name, kept)
             self.fresh["at"] = 0
             return True
+
+    def rename_task(self, key, text):
+        """Rewords a task, which keeps its column, its estimate and its agent: a line of `notes.json` or `tasks.json` at once, a tracker's entry by an agent that commits it. False when the card has gone or is closing, or the title is empty or another card's."""
+        text = " ".join(str(text).split())[:TEXT_MAX]
+        with self.staffing:
+            cards = self.fresh["cards"]
+            card, renaming = cards.get(key), self.read("renaming.json")
+            to = card and f"{card['project'] or 'all'}: {text}"
+            if not card or not text or key in self.read("closing.json") or to != key and to in cards:
+                return False
+            if to == key:
+                return True
+            mine = next(((name, lines) for name, lines in (("notes.json", "you"), ("tasks.json", "tasks")) if card["file"] == self.named(name)), None)
+            if mine:
+                kept = json.loads((self.folder / mine[0]).read_text())
+                line = next((one for one in kept[mine[1]] if (one.get("project", ""), one.get("text", "")) == (card["project"], card["text"])), None)
+                if not line:
+                    return False
+                line["text"] = text
+                self.save(mine[0], kept)
+                self.rekey(key, to)
+                renaming[key] = {"to": to, "text": text, "agent": None, "at": int(time.time()), "done": True}
+            else:
+                old = renaming.get(key)
+                others = [one for one, other in cards.items() if other["file"] == card["file"] and one != key]
+                renaming[key] = {"to": to, "text": text, "file": card["file"], "others": others, "agent": self.start_renamer(card, text), "at": int(time.time())}
+                if old and old["agent"] and self.is_live(old["agent"]):
+                    self.halt(old["agent"])
+            self.save("renaming.json", renaming)
+            self.fresh["at"] = 0
+            return True
+
+    def rekey(self, old, new):
+        """Hands a renamed card's column, estimate and agent over to its new key."""
+        with self.arranging:
+            saved = self.read("kanban.json")
+            if any(old in value for value in saved.values() if isinstance(value, list)):
+                self.save("kanban.json", {name: [new if one == old else one for one in value] if isinstance(value, list) else value for name, value in saved.items()})
+        for name in ("agents.json", "estimates.json"):
+            kept = self.read(name)
+            if old in kept:
+                self.save(name, {new if one == old else one: value for one, value in kept.items()})
+
+    def follow(self, cards):
+        """Once the trackers drop a title an agent was asked to change, hands its card over to the new one: the title asked, or else the one entry of its file that came meanwhile."""
+        if not self.staffing.acquire(blocking=False):
+            return
+        try:
+            renaming = self.read("renaming.json")
+            changed = False
+            for key, one in renaming.items():
+                if one.get("done") or key in cards:
+                    continue
+                came = [other for other, card in cards.items() if card["file"] == one["file"] and other not in one["others"]]
+                found = one["to"] if one["to"] in cards else came[0] if len(came) == 1 else None
+                if found:
+                    self.rekey(key, found)
+                    cards[found]["time"] = self.read("estimates.json").get(found, "")
+                one.update(done=True, to=found or one["to"])
+                changed = True
+            if changed:
+                self.save("renaming.json", renaming)
+        finally:
+            self.staffing.release()
 
     # Its agents
 
@@ -357,6 +424,13 @@ Take this task of the {self.name} board: "{card["text"]}"{source or "."} {"say" 
 The owner closes this task of the {self.name} board as done: "{card["text"]}", from {card["file"]}.{own} Remove its entry from the trackers of {self.specs[card["project"]]["folder"]}, following the repository's rules, and commit those files alone, by path, without pushing. Do no other work. If the entry still holds open work, leave it as it is and say in two lines, in {self.language}, what is left."""
         return starter(pace)(self.root, f"{card['project']}: Close {card['text'][:NAME_MAX]}", pace, prompt=prompt)
 
+    def start_renamer(self, card, text):
+        pace = {**self.read_pace(), "effort": CLOSE_EFFORT}
+        prompt = f"""{self.role(card["project"])}
+
+The owner renames this task of the {self.name} board: "{card["text"]}", from {card["file"]}, which should now read "{text}". The board takes a task's title from the start of its entry, so make that entry, in the trackers of {self.specs[card["project"]]["folder"]}, start with the new title, following the repository's rules, and commit those files alone, by path, without pushing. Do no other work. If the entry cannot take that title, leave it as it is and say in two lines, in {self.language}, why."""
+        return starter(pace)(self.root, f"{card['project']}: Rename {card['text'][:NAME_MAX]}", pace, prompt=prompt)
+
     def settle(self, cards, live):
         """Stops the agents of a task that has left the board, the one that closed it and its own, once their turn is over."""
         if not self.staffing.acquire(blocking=False):
@@ -372,6 +446,14 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
                         self.halt(agent)
                 del closing[key]
                 self.save("closing.json", closing)
+            renaming = self.read("renaming.json")
+            for key, one in list(renaming.items()):
+                if not one.get("done") or status.get(one["agent"]) in ("busy", "shell", "waiting") or time.time() - one["at"] < CLOSE_STARTS_S:
+                    continue
+                if status.get(one["agent"]) == "idle":
+                    self.halt(one["agent"])
+                del renaming[key]
+                self.save("renaming.json", renaming)
         except terminal.Refused as refusal:
             print(refusal, file=sys.stderr)
         finally:
@@ -420,7 +502,7 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
         hosted.stop(agent) if hosted.owns(agent) else terminal.stop(self.root, agent)
 
     def knows(self, agent):
-        return agent in self.read("agents.json").values() or any(agent == one["agent"] for one in self.read("closing.json").values()) or self.is_live(agent)
+        return agent in self.read("agents.json").values() or any(agent == one["agent"] for name in ("closing.json", "renaming.json") for one in self.read(name).values()) or self.is_live(agent)
 
     def stop_agent(self, agent):
         if not self.knows(agent):
@@ -444,4 +526,7 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
                 self.halt(agent)
             terminal.remove(self.root, agent)
         self.save("agents.json", {key: one for key, one in self.read("agents.json").items() if one != agent})
+        renaming = self.read("renaming.json")
+        if any(one["agent"] == agent for one in renaming.values()):
+            self.save("renaming.json", {key: one for key, one in renaming.items() if one["agent"] != agent})
         return True

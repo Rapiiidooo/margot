@@ -16,7 +16,7 @@ A workspace of Margot, the board the owner works from. Its files are yours to ke
 - `workspace.json`: the projects, each with an `id`, a `name`, an `icon` and the `folder` it works in. `margot restart` takes an edit.
 - `tasks.json`: the open tasks, as `{{"project": "<id>", "text": "<one short action>"}}`. Add one when the owner asks, remove it once done.
 - `notes.json`: `you` holds what waits for the owner, in the same form. Add a line before ending a turn that leaves them something to do or to decide.
-- `kanban.json`, `agents.json`, `closing.json` and `pace.json` are Margot's own: never edit them.
+- `kanban.json`, `agents.json`, `closing.json`, `renaming.json` and `pace.json` are Margot's own: never edit them.
 """
 
 
