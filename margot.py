@@ -7,6 +7,7 @@ import secrets
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -150,6 +151,12 @@ class Handler(BaseHTTPRequestHandler):
             "dictate/stop": lambda a: dictation.stop(a["dictation"]),
         }
         try:
+            if path == "screen/file":
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= terminal.HANDED_MAX:
+                    return self.send_error(413)
+                kept = terminal.keep(urllib.parse.unquote(self.headers.get("X-Name", "")), self.rfile.read(size))
+                return self.answer(json.dumps({"path": kept}).encode(), "application/json")
             if path == "dictate/audio":
                 audio = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), dictation.AUDIO_MAX))
                 return self.answer(b"", "text/plain") if dictation.hear(self.headers.get("X-Dictation", ""), audio) else self.send_error(409)

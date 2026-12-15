@@ -10,6 +10,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import termios
 import threading
 import time
@@ -27,6 +28,24 @@ IN_PLACE = json.dumps({"worktree": {"bgIsolation": "none"}})
 KEPT_BYTES = 4 << 20
 # `preexec_fn` may deadlock in a threaded server, so the child takes its terminal itself.
 TAKE_TERMINAL = "import os, sys; os.login_tty(0); os.execv(sys.argv[1], sys.argv[1:])"
+
+
+# Files the owner hands an agent, kept a day in a folder of theirs alone.
+HANDED = Path(tempfile.gettempdir()) / "margot"
+HANDED_S = 86400
+HANDED_MAX = 50 << 20
+
+
+def keep(name, data):
+    """Keeps a file pasted or dropped on an agent's view and returns its path, which a terminal would type for it."""
+    HANDED.mkdir(mode=0o700, exist_ok=True)
+    for old in HANDED.iterdir():
+        if time.time() - old.stat().st_mtime > HANDED_S:
+            old.unlink(missing_ok=True)
+    stem = re.sub(r"[^\w-]+", "-", Path(name).stem).strip("-")[:60] or "pasted"
+    file = HANDED / f"{secrets.token_hex(4)}-{stem}{re.sub(r'[^\w.]', '', Path(name).suffix)[:10]}"
+    file.write_bytes(data)
+    return str(file)
 
 
 class Refused(Exception):

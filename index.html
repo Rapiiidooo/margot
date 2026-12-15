@@ -1145,6 +1145,27 @@ function makeView(ask) {
     resume: () => { if (!live) watch(); },
     drop: () => { pause(); size.disconnect(); term.dispose(); holder.remove(); if (screen) fetch(url('/screen/close'), { method: 'POST', body: JSON.stringify({ screen }), keepalive: true }).catch(() => {}); },
   };
+  // A terminal hands a pasted or dropped file over by its path: Margot keeps a copy, whose path goes to the prompt.
+  const hand = async (files) => {
+    const paths = [];
+    for (const file of files) {
+      const r = await fetch(url('/screen/file'), { method: 'POST', headers: { 'X-Name': encodeURIComponent(file.name) }, body: file }).catch(() => null);
+      if (r?.ok) paths.push((await r.json()).path);
+    }
+    if (paths.length) term.paste(`${paths.join(' ')} `);
+    if (paths.length < files.length) say(files.length > 1 ? 'some files could not reach the agent' : 'the file could not reach the agent');
+    term.focus();
+  };
+  holder.addEventListener('paste', (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    // Office apps add a picture of what they copy beside its text, which stays text.
+    if (!files.length || e.clipboardData.getData('text/plain') && files.every((f) => /^image\.\w+$/.test(f.name))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    hand(files);
+  }, true);
+  holder.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  holder.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); hand([...e.dataTransfer.files]); } });
   if (WS.dictation && ask.agent && navigator.mediaDevices) {
     view.mic = el('button', 'mic', svg('<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>', 'currentColor'));
     view.mic.firstChild.setAttribute('width', 16);
