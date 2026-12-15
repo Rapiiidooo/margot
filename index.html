@@ -133,17 +133,17 @@
   .option.here .check { opacity: 1 }
   .option.here { background: rgb(255 255 255 / .09) }
   .option small.asks { color: var(--wait); font-weight: 560 }
-  #drop-ask { inset: 0; width: 380px; height: fit-content; margin: auto; padding: 20px 20px 16px }
-  #drop-ask:popover-open { gap: 10px }
-  #drop-ask::backdrop { background: rgb(0 0 0 / .45) }
-  #drop-ask p { padding: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45 }
-  #drop-ask p.head { color: var(--ink); font-size: 16px; font-weight: 620 }
-  #drop-ask .quiet { display: flex; align-items: center; gap: 9px; margin-top: 2px; color: var(--ink-2); font-size: 13.5px }
-  #drop-ask .quiet input { position: static; width: 15px; height: 15px; margin: 0; opacity: 1; pointer-events: auto; accent-color: var(--you) }
-  #drop-ask .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
-  #drop-ask button { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
-  #drop-ask button.go { background: var(--you); color: #fff }
-  #drop-ask button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
+  #ask { inset: 0; width: 380px; height: fit-content; margin: auto; padding: 20px 20px 16px }
+  #ask:popover-open { gap: 10px }
+  #ask::backdrop { background: rgb(0 0 0 / .45) }
+  #ask p { padding: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45 }
+  #ask p.head { color: var(--ink); font-size: 16px; font-weight: 620 }
+  #ask .quiet { display: flex; align-items: center; gap: 9px; margin-top: 2px; color: var(--ink-2); font-size: 13.5px }
+  #ask .quiet input { position: static; width: 15px; height: 15px; margin: 0; opacity: 1; pointer-events: auto; accent-color: var(--you) }
+  #ask .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
+  #ask button { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
+  #ask button.go { background: var(--you); color: #fff }
+  #ask button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
   .option.add { width: 100%; border: 0; background: none; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer }
   .option.add:hover { color: var(--ink) }
   .option.add .tile { background: rgb(255 255 255 / .07); color: inherit }
@@ -194,8 +194,9 @@
   #column-menu { width: 280px }
   .menu button.option { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
   .menu button.option:focus-visible { outline: 2px solid var(--you); outline-offset: -2px }
+  .menu button.option:hover { background: rgb(255 255 255 / .06) }
   .menu .option.remove { color: var(--wait) }
-  .menu .option.remove.sure { height: auto; min-height: 42px; padding: 8px 12px 8px 10px; background: rgb(245 158 11 / .12); line-height: 1.35 }
+  .menu .option.remove:hover { background: rgb(245 158 11 / .1) }
   .column.folded ul, .column.folded .dots, .column.folded .plus { display: none }
   .column.folded h2 { flex: 1; flex-direction: column; justify-content: flex-start; gap: 12px; padding: 17px 0; cursor: pointer }
   .column.folded .count { order: 1; margin: 0 }
@@ -364,7 +365,7 @@
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
 <div id="pace-menu" class="menu" popover role="dialog" aria-label="Model and effort of the agents to open"></div>
-<div id="drop-ask" class="menu" popover role="alertdialog" aria-label="Leaving In progress"></div>
+<div id="ask" class="menu" popover role="alertdialog" aria-label="Confirm"></div>
 <div id="column-menu" class="menu" popover role="menu" aria-label="Column"></div>
 <div id="tip" role="tooltip" hidden></div>
 <script src="/xterm.js"></script>
@@ -728,12 +729,10 @@ function columnMenu(id, button, title, label, box) {
   const items = [item('Rename', () => { m.hidePopover(); edit(id, title, label); }), item('Add a column after', () => { m.hidePopover(); newColumn(box, id); })];
   // To do and In progress stay: the trackers' cards start in one, and a card with an agent sits in the other.
   if (!['todo', 'wip'].includes(id)) {
-    const remove = item('Remove the column', () => {
-      if (!remove.classList.contains('sure')) { remove.classList.add('sure'); remove.textContent = 'Click again: its cards go back to the column their source gives them'; return; }
+    items.push(item('Remove the column', async () => {
       m.hidePopover();
-      send('/column/remove', { column: id });
-    }, 'remove');
-    items.push(remove);
+      if (await ask({ head: `Remove ${label.textContent}?`, text: 'Its cards go back to the column their source gives them.', yes: 'Remove it' })) send('/column/remove', { column: id });
+    }, 'remove'));
   }
   m.replaceChildren(...items);
   const { left, bottom } = button.getBoundingClientRect();
@@ -798,27 +797,28 @@ const move = async (key, column, before) => {
   }
   return send('/move', { key, column, before });
 };
-// Out of In progress, a card's conversation ends: the owner is told so until they ask not to be.
-const QUIET = 'margot:leaving-progress';
-function drops() {
-  if (localStorage.getItem(QUIET)) return Promise.resolve(true);
+// A question before what the page cannot undo, with a box that stops it when `quiet` names one.
+function ask({ head, text, yes, quiet }) {
+  if (quiet && localStorage.getItem(quiet)) return Promise.resolve(true);
   return new Promise((done) => {
-    const box = $('drop-ask');
-    const quiet = el('input', '');
-    quiet.type = 'checkbox';
-    const yes = el('button', 'go', 'Move it');
+    const box = $('ask');
+    const stop = quiet ? el('input', '') : null;
+    if (stop) stop.type = 'checkbox';
+    const go = el('button', 'go', yes);
     const no = el('button', '', 'Cancel');
-    box.replaceChildren(el('p', 'head', 'Its agent stops'), el('p', '', 'Out of In progress, the card loses its conversation: the next agent on this task starts blank.'), el('label', 'quiet', quiet, 'Don\'t remind me'), el('div', 'acts', no, yes));
+    box.replaceChildren(el('p', 'head', head), el('p', '', text), stop ? el('label', 'quiet', stop, 'Don\'t remind me') : '', el('div', 'acts', no, go));
     let answered = false;
     const closed = (e) => { if (e.newState === 'closed') end(false); };
-    const end = (ok) => { if (answered) return; answered = true; box.removeEventListener('toggle', closed); if (ok && quiet.checked) localStorage.setItem(QUIET, '1'); if (box.matches(':popover-open')) box.hidePopover(); done(ok); };
-    yes.onclick = () => end(true);
+    const end = (ok) => { if (answered) return; answered = true; box.removeEventListener('toggle', closed); if (ok && stop?.checked) localStorage.setItem(quiet, '1'); if (box.matches(':popover-open')) box.hidePopover(); done(ok); };
+    go.onclick = () => end(true);
     no.onclick = () => end(false);
     box.addEventListener('toggle', closed);
     box.showPopover();
-    yes.focus();
+    go.focus();
   });
 }
+// Out of In progress, a card's conversation ends: the owner is told so until they ask not to be.
+const drops = () => ask({ head: 'Its agent stops', text: 'Out of In progress, the card loses its conversation: the next agent on this task starts blank.', yes: 'Move it', quiet: 'margot:leaving-progress' });
 async function send(path, asked) {
   try {
     const r = await post(path, asked);
