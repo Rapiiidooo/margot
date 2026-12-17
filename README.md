@@ -6,13 +6,24 @@ The colleague who knows where everything stands: one local page per workspace, w
 
 ```bash
 margot                       # opens http://localhost:4790, and starts it when it isn't running: the first time, with a workspace, Home
-margot new "Perso"           # makes a workspace in workspaces/, or in the folder given after the name
+margot new "Work"            # makes a workspace in workspaces/, or in the folder given after the name
 margot add <folder>          # takes a folder that has a workspace.json
 margot restart               # after an edit of Margot or of a workspace.json: the open pages reload by themselves
 margot stop                  # stops it, the agents going on
 ```
 
 `margot.py` serves the pages on this Mac alone, `workspace.py` holds the tasks and the agents of one, `setup.py` knows what the agents need on this computer and `catalog.py` the local models worth one, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
+
+## Install
+
+Margot runs on macOS and Linux, with Python 3.11 or later and Git. Clone this repository, then link its `margot` into a folder of your `PATH`:
+
+```bash
+ln -s "$PWD/margot" ~/.local/bin/margot   # from the clone
+margot
+```
+
+Its agents run in Claude Code, Codex or Antigravity, which the setup installs and signs in to; Codex and Antigravity also need tmux. The CI and Releases tabs read GitHub through `gh`, signed in. Ollama, for local models, is optional.
 
 ## A workspace
 
@@ -67,3 +78,7 @@ Each project has a lasting agent, in the first line of agents. Margot has its ow
 - The panel is the real terminal, drawn by xterm.js: questions and permission prompts are answered there. An image or a file pasted or dropped on it reaches the agent by its path, as a terminal hands it over: Margot keeps a copy for a day, in a temporary folder of the owner's alone. The bar on its left sets its width, kept for each workspace as a share of the window, and a double click gives back the automatic one, which grows as columns fold. Hiding it, or restarting Margot, leaves the agent running; closing the task or the conversation stops the agent, takes it off `claude agents` and hides the panel, the conversation staying in `claude --resume`. The page keeps its last six views drawn, and the server their `claude attach` with what it drew meanwhile, so coming back to one is instant; a view no page reads closes after ten minutes.
 - The microphone at the end of the line under the prompt, or ⌘⇧D (Ctrl+Shift+D off the Mac), types what the owner says into the prompt, unsent, in the browser's language, and stops after 30 seconds without a word. The page sends its sound to Margot, which transcribes it on this computer, whatever the browser: with Apple's speech model on macOS 26 or later, through `dictate.swift`, compiled at its first use with Apple's command line tools, and elsewhere with Vosk's, through `dictate.py`, on Linux and Windows. A missing model is offered for download, once: macOS fetches Apple's, and Margot fetches Vosk's library from PyPI and its model, each checked against its digest, into its cache folder. On ARM Linux, Vosk needs `libatomic1`.
 - Permissions are the owner's own settings. The page answers only to `localhost`, and takes orders only from itself.
+
+## License
+
+MIT, in `LICENSE`. `vendor/` holds xterm.js and its addons, under their own MIT license.
