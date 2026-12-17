@@ -2144,8 +2144,8 @@ function drawSetup(known) {
   $('setup-pull').querySelector('button').disabled = Boolean(setupOf.running);
   $('setup-providers').replaceChildren(...known.providers.map((one) => setupRow(tile({ icon: 'globe' }), one.name, `${siteOf(one.url)}, ${one.models.length > 1 ? `${one.models.length} models` : one.models[0]}`, '', setupAct('Edit', false, `edit:${one.id}`, () => editProvider(one)), setupAct('Remove', false, `remove:${one.id}`, () => removeProvider(one)))));
   if (focused) $('setup').querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
-  // The lists drawn above an open provider's card push it down, out of the dialog's view.
-  if ($('setup-provider').contains(document.activeElement)) $('setup-provider').scrollIntoView({ block: 'nearest' });
+  // The lists drawn above the providers push them down, out of the dialog's view.
+  document.activeElement?.closest('#setup-add, #setup-provider')?.scrollIntoView({ block: 'nearest' });
 }
 async function install(tool, name, command) {
   if (await ask({ head: `Install ${name}?`, text: `Margot runs its official installer in a terminal below: ${command}`, yes: 'Install' })) runSetup({ tool, act: 'install' });
@@ -2203,11 +2203,12 @@ async function removeProvider(one) {
   drawSetup(await r.json());
   read();
 }
-function openSetup(adding) {
+// `providers` opens it at its providers, a new one's card folded until its button is pressed.
+function openSetup(providers) {
   localStorage.setItem('margot:setup', '1');
   if (!setupOf.known) $('setup-tools').replaceChildren(el('p', 'setup-note', 'Margot looks at what this computer has.'));
   if (!$('setup').matches(':popover-open')) { $('setup-shade').showPopover(); $('setup').showPopover(); }
-  if (adding) editProvider(); else $('setup').focus({ preventScroll: true });
+  if (providers) { $('setup-add').focus(); $('setup-add').scrollIntoView({ block: 'nearest' }); } else $('setup').focus({ preventScroll: true });
   readSetup();
   pollSetup();
 }
