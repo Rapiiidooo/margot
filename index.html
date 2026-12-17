@@ -1680,12 +1680,12 @@ for (const [id, path, text, act] of [
   b.onclick = act;
 }
 // The owner's width, as a share of the window, or the page's own when there is none.
-let share = Number(localStorage.getItem('panel')) || 0;
+let share = memo.get('panel', 0);
 function widen(to) {
   share = to && Math.min(Math.max(to, .1), 1);
   if (share) document.body.style.setProperty('--panel', `clamp(420px, ${(share * 100).toFixed(2)}vw, var(--widest))`);
   else document.body.style.removeProperty('--panel');
-  share ? localStorage.setItem('panel', share) : localStorage.removeItem('panel');
+  memo.set('panel', share);
   $('grip').setAttribute('aria-valuenow', Math.round(($('panel').offsetWidth / innerWidth) * 100));
 }
 widen(share);
@@ -1707,13 +1707,13 @@ $('grip').onkeydown = (e) => {
   if (e.key === 'Home') widen(0);
 };
 // The width of Releases beside Tasks, as a share of the board, or the page's own when there is none.
-let split = Number(localStorage.getItem('releases')) || 0;
+let split = memo.get('releases', 0);
 const releases = () => $('gutter').getBoundingClientRect().left - $('board').getBoundingClientRect().left;
 function divide(to) {
   split = to && Math.min(Math.max(to, .1), .9);
   if (split) document.body.style.setProperty('--releases', `clamp(1000px, ${(split * 100).toFixed(2)}%, 100% - 356px)`);
   else document.body.style.removeProperty('--releases');
-  split ? localStorage.setItem('releases', split) : localStorage.removeItem('releases');
+  memo.set('releases', split);
   if ($('gutter').offsetWidth) $('gutter').setAttribute('aria-valuenow', Math.round((releases() / $('board').clientWidth) * 100));
 }
 divide(split);
