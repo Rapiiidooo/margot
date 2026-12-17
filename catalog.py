@@ -47,6 +47,14 @@ UNCENSORED = (
     ("huihui_ai/qwen3.5-abliterated:9b", "Qwen/Qwen3.5-9B"),
     ("huihui_ai/qwen3.5-abliterated:4b", "Qwen/Qwen3.5-4B"),
 )
+# Ollama's image models, which make images on macOS alone for now, with what each does best.
+IMAGES = (
+    ("x/z-image-turbo:latest", "6B, photographs and text, Apache 2.0"),
+    ("x/flux2-klein:9b", "9B, text and designs, non-commercial"),
+    ("x/flux2-klein:4b", "4B, the fastest, Apache 2.0"),
+)
+# About what an image of 1024 pixels takes beside the weights while it is made.
+DRAWING = 2 * 10**9
 HUB = "https://huggingface.co/api/models"
 REGISTRY = "https://registry.ollama.ai/v2"
 MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
@@ -263,16 +271,30 @@ def read():
     return kept if isinstance(kept, dict) else {}
 
 
+def drawer(tag, about):
+    """An image model as Ollama's registry holds it, with its download and the memory it takes while it draws, or None, and whether its lookup failed."""
+    try:
+        found = manifest(tag)
+        if not found:
+            return None, False
+        weights = sum(layer["size"] for layer in found["layers"])
+        return {"name": tag, "about": about, "download": round(weights / 10**9, 1), "memory": math.ceil((weights + DRAWING) / 10**9)}, False
+    except FAILURES as error:
+        print(f"{tag}: {error!r}", file=sys.stderr)
+        return None, True
+
+
 def sources():
-    return [*FAMILIES, *(tag for tag, _ in UNCENSORED)]
+    return [*FAMILIES, *(tag for tag, _ in UNCENSORED), *(tag for tag, _ in IMAGES)]
 
 
 def look():
-    """Looks the families and the uncensored models up again and keeps what it found beside Margot's other caches: one that failed keeps what was found before, and is looked up again within minutes, not the next day."""
+    """Looks the families, the uncensored models and the image models up again and keeps what it found beside Margot's other caches: one that failed keeps what was found before, and is looked up again within minutes, not the next day."""
     kept = read()
     measured = kept["measured"] if isinstance(kept.get("measured"), dict) else {}
     before = {one.get("family"): one for one in kept.get("models", []) if isinstance(one, dict)}
     loose = {one.get("name"): one for one in kept.get("uncensored", []) if isinstance(one, dict)}
+    drew = {one.get("name"): one for one in kept.get("images", []) if isinstance(one, dict)}
 
     def one(family):
         try:
@@ -284,7 +306,8 @@ def look():
     with ThreadPoolExecutor(len(FAMILIES)) as pool:
         found = list(pool.map(one, FAMILIES))
         freed = list(pool.map(lambda pair: loosened(*pair, measured), UNCENSORED))
-    models, uncensored = [], []
+        drawn = list(pool.map(lambda pair: drawer(*pair), IMAGES))
+    models, uncensored, images = [], [], []
     for family, (model, failed) in zip(FAMILIES, found):
         if failed and family in before:
             models.append(before[family])
@@ -295,16 +318,21 @@ def look():
             uncensored.append(loose[tag])
         elif model:
             uncensored.append(model)
+    for (tag, _), (model, failed) in zip(IMAGES, drawn):
+        if failed and tag in drew:
+            images.append(drew[tag])
+        elif model:
+            images.append(model)
     if models:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         draft = CACHE.with_suffix(".tmp")
-        complete = not any(failed for _, failed in [*found, *freed])
-        draft.write_text(json.dumps({"at": time.time() if complete else 0, "families": sources(), "models": models, "uncensored": uncensored, "measured": measured}, indent=1) + "\n")
+        complete = not any(failed for _, failed in [*found, *freed, *drawn])
+        draft.write_text(json.dumps({"at": time.time() if complete else 0, "families": sources(), "models": models, "uncensored": uncensored, "images": images, "measured": measured}, indent=1) + "\n")
         draft.replace(CACHE)
 
 
 def models(refresh=True):
-    """The models found last, the uncensored ones apart, and whether Margot looks them up again, which `refresh` does in the background once they are a day old or the lists changed."""
+    """The models found last, the uncensored and the image ones apart, and whether Margot looks them up again, which `refresh` does in the background once they are a day old or the lists changed."""
     kept = read()
     stale = (time.time() - kept.get("at", 0) > FRESH_S or kept.get("families") != sources()) and time.time() - _tried[0] > RETRY_S
     if refresh and stale and _looking.acquire(blocking=False):
@@ -317,7 +345,7 @@ def models(refresh=True):
                 _looking.release()
 
         threading.Thread(target=again, daemon=True).start()
-    def listed(key):
-        return [one for one in kept.get(key, []) if isinstance(one, dict) and {"name", "repo", "about", "download", "memory", "score"} <= one.keys()]
+    def listed(key, needs=("name", "repo", "about", "download", "memory", "score")):
+        return [one for one in kept.get(key, []) if isinstance(one, dict) and set(needs) <= one.keys()]
 
-    return listed("models"), listed("uncensored"), _looking.locked()
+    return {"models": listed("models"), "uncensored": listed("uncensored"), "images": listed("images", ("name", "about", "download", "memory")), "looking": _looking.locked()}

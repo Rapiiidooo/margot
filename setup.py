@@ -129,7 +129,7 @@ def ollama(path, asked=None):
 
 
 def local(fresh=False):
-    """Ollama's state, and the models it holds that call tools, as an agent must, with the memory each takes: what Ollama gives it when it runs, or else what the catalog says."""
+    """Ollama's state, the models it holds that call tools, as an agent must, with the memory each takes, what Ollama gives it when it runs or else what the catalog says, and those that make images."""
     global _local
     if not fresh and time.time() - _local[0] < LOCAL_S:
         return _local[1]
@@ -139,9 +139,9 @@ def local(fresh=False):
             running = {one["name"]: one.get("size", 0) for one in ollama("/api/ps").get("models", [])}
         except (OSError, ValueError, LookupError, TypeError, AttributeError):
             running = {}
-        found, loose, _ = catalog.models(refresh=False)
-        known = {one["name"]: one["memory"] * 10**9 for one in [*found, *loose]}
-        models = []
+        catalogued = catalog.models(refresh=False)
+        known = {one["name"]: one["memory"] * 10**9 for one in [*catalogued["models"], *catalogued["uncensored"]]}
+        models, images = [], []
         for one in held:
             if one.get("digest") not in _capabilities:
                 try:
@@ -150,9 +150,11 @@ def local(fresh=False):
                     continue
             if "tools" in _capabilities[one.get("digest")]:
                 models.append({"name": one["name"], "size": one.get("size", 0), "running": one["name"] in running, "memory": running.get(one["name"]) or known.get(one["name"], 0)})
-        found = {"state": "ready", "models": models}
+            elif "image" in _capabilities[one.get("digest")]:
+                images.append({"name": one["name"], "size": one.get("size", 0)})
+        found = {"state": "ready", "models": models, "images": images}
     except (OSError, ValueError, LookupError, TypeError, AttributeError):
-        found = {"state": "stopped" if installed("ollama") or Path("/Applications/Ollama.app").exists() else "missing", "models": []}
+        found = {"state": "stopped" if installed("ollama") or Path("/Applications/Ollama.app").exists() else "missing", "models": [], "images": []}
     _local = (time.time(), found)
     return found
 
@@ -306,18 +308,23 @@ def command(tool, act, model=""):
 def status(fresh=True):
     """What the setup shows, the tools read afresh unless only a provider changed. A provider's key never leaves this module."""
     states, held, room = tools(fresh), local(fresh=True), device()
-    (found, loose, looking), names = catalog.models(), {one["name"] for one in held["models"]}
+    catalogued, names = catalog.models(), {one["name"] for one in [*held["models"], *held["images"]]}
+
+    def unheld(one):
+        return not {one["name"], f"{one['name']}:latest"} & names
 
     def fitting(models):
         """Those that fit this computer, the best scored first, and of those not held the first few."""
         fit = sorted((one for one in models if one["memory"] * 10**9 <= room["room"]), key=lambda one: (one["score"] is None, -(one["score"] or 0), -one["memory"]))
-        return fit, [one for one in fit if not {one["name"], f"{one['name']}:latest"} & names][:PROPOSED]
+        return fit, [one for one in fit if unheld(one)][:PROPOSED]
 
-    (fit, proposed), (_, uncensored) = fitting(found), fitting(loose)
+    (fit, proposed), (_, uncensored) = fitting(catalogued["models"]), fitting(catalogued["uncensored"])
+    # Ollama makes images on macOS alone, for now.
+    drawing = [one for one in catalogued["images"] if platform.system() == "Darwin" and one["memory"] * 10**9 <= room["room"] and unheld(one)]
 
     return {
         "tools": [{"id": id, "name": one["name"], "state": states[id], "install": one["install"]} for id, one in TOOLS.items()],
         "brew": installed("brew"),
-        "ollama": {**held, "install": OLLAMA_INSTALL, "device": room, "known": bool(found), "looking": looking, "fits": bool(fit), "proposed": proposed, "uncensored": uncensored},
+        "ollama": {**held, "install": OLLAMA_INSTALL, "device": room, "known": bool(catalogued["models"]), "looking": catalogued["looking"], "fits": bool(fit), "proposed": proposed, "uncensored": uncensored, "drawing": drawing},
         "providers": [{"id": one["id"], "name": one["name"], "url": one["url"], "models": one["models"], "key": bool(one.get("key"))} for one in providers()],
     }

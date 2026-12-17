@@ -550,6 +550,11 @@
   <div id="setup-local" class="setup-list"></div>
   <form id="setup-pull" class="setup-pull"><input id="setup-model" class="setup-field" placeholder="Another model, as Ollama's library names it" autocomplete="off" spellcheck="false" aria-label="Model to install"><button class="setup-act">Install</button></form>
   <p id="setup-context" class="setup-note" hidden>Agents need a 64k context, counted above: set it in Ollama's settings.</p>
+  <div id="setup-images" hidden>
+    <p class="setup-head">Images</p>
+    <p class="setup-note">ollama run x/z-image-turbo "a prompt" saves the image in the current folder.</p>
+    <div id="setup-drawers" class="setup-list"></div>
+  </div>
   <p class="setup-head">Providers</p>
   <div id="setup-providers" class="setup-list"></div>
   <button id="setup-add" class="option add" type="button">Add custom provider</button>
@@ -2129,7 +2134,9 @@ function drawSetup(known) {
   const ram = video ? 'video memory' : 'RAM';
   const state = { missing: 'Not installed', stopped: 'Not running: open the Ollama app', ready: o.models.length ? 'Running, its models are in the model menu' : 'Running, without a model that calls tools' }[o.state];
   const rows = [setupRow(tile({ icon: 'cpu' }), 'Ollama', state, o.state === 'ready' ? 'ok' : '', o.state === 'missing' ? setupAct('Install', true, 'ollama:install', () => install('ollama', 'Ollama', o.install)) : '')];
-  const modelRow = (model, detail, takes, ...acts) => el('div', 'setup-row', mark('ollama/'), el('span', 'setup-what', el('b', '', model), el('small', '', detail)), el('small', '', takes), ...acts);
+  const rowOf = (face, model, detail, takes, ...acts) => el('div', 'setup-row', face, el('span', 'setup-what', el('b', '', model), el('small', '', detail)), el('small', '', takes), ...acts);
+  const modelRow = (...row) => rowOf(mark('ollama/'), ...row);
+  const imageRow = (...row) => rowOf(tile({ icon: 'camera' }), ...row);
   if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '')));
   const here = `${name}, ${memory} GB of ${video ? 'video memory' : 'memory'}`;
   if (!o.known) rows.push(el('p', 'setup-note', o.looking ? 'Margot looks up the models worth an agent today.' : 'Margot could not reach Hugging Face or Ollama\'s library to suggest models.'));
@@ -2156,6 +2163,12 @@ function drawSetup(known) {
     }));
   }
   $('setup-local').replaceChildren(...rows);
+  const drawers = [
+    ...(o.images || []).map((one) => imageRow(one.name, `${gigabytes(one.size)} on disk`, '')),
+    ...(o.drawing || []).map((one) => imageRow(one.name, one.about, `${one.download} GB to download`, setupAct('Install', true, `pull:${one.name}`, () => pull(one.name, `${one.download} GB on disk, and about ${one.memory} GB of ${ram} while it draws`)))),
+  ];
+  $('setup-drawers').replaceChildren(...drawers);
+  $('setup-images').hidden = !drawers.length;
   $('setup-context').hidden = o.state !== 'ready';
   $('setup-pull').querySelector('button').disabled = Boolean(setupOf.running);
   $('setup-providers').replaceChildren(...known.providers.map((one) => setupRow(tile({ icon: 'globe' }), one.name, `${siteOf(one.url)}, ${one.models.length > 1 ? `${one.models.length} models` : one.models[0]}`, '', setupAct('Edit', false, `edit:${one.id}`, () => editProvider(one)), setupAct('Remove', false, `remove:${one.id}`, () => removeProvider(one)))));
