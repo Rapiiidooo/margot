@@ -44,6 +44,6 @@ case "${1:-}" in
     ;;
   *)
     running || start
-    open "$url/${1:-}"
+    case "$(uname)" in Darwin) open "$url/${1:-}" ;; *) xdg-open "$url/${1:-}" ;; esac
     ;;
 esac
