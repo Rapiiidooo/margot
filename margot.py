@@ -24,7 +24,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4790
 PAGE = (HERE / "index.html").read_text()
 FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kind in {"xterm.css": "text/css", "xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "addon-unicode11.js": "text/javascript"}.items()}
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
-VIEWS = ("releases", "tasks")
+VIEWS = ("ci", "releases", "tasks")
 NAME_MAX = 40
 # A view that no page reads is kept for a page that comes back to it, each costing a process of about 100 MB.
 KEPT_VIEWS, KEPT_S = 6, 600
@@ -242,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
         at, path = self.route()
         if at and path == "state.json":
             return self.answer(state(at), "application/json")
+        if at and path == "ci.json":
+            return self.answer(json.dumps(at.ci()).encode(), "application/json")
         if path in ("", *VIEWS):
             # Without a workspace in the address, the one opened last, which the page names in a cookie.
             last = re.search(r"workspace=([a-z0-9-]+)", self.headers.get("Cookie", ""))

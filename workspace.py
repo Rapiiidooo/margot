@@ -212,6 +212,14 @@ class Workspace:
             renamed = {key: one["to"] for key, one in renaming.items() if one.get("done")}
             return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "choices": {"model": MODELS, "effort": efforts_of(pace["model"])}, "kanban": self.kanban(cards), "labels": self.read_labels()}
 
+    def ci(self):
+        """The CI of the repositories on GitHub: every run under way with its jobs, the last ones over, and the self-hosted runners."""
+        with ThreadPoolExecutor(8) as pool:
+            found = list(pool.map(lambda spec: repository.ci(spec, self.path_of(spec)), self.repositories))
+        runs = [run for one in found for run in one["runs"]]
+        over = sorted((run for run in runs if run["ended"]), key=lambda run: -run["ended"])[: repository.FINISHED]
+        return {"going": [run for run in runs if not run["ended"]], "over": over, "runners": [host for one in found for host in one["runners"]]}
+
     # What the owner does to the tasks
 
     def add(self, project, text, column):

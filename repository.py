@@ -1,17 +1,22 @@
-"""What a repository says of itself: its Git, its releases on GitHub and its trackers."""
+"""What a repository says of itself: its Git, its releases and its CI on GitHub, and its trackers."""
 import json
 import re
 import statistics
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from fnmatch import fnmatch
 
 PAUSED_DAYS = 14
 REMOTE_EVERY_S = 150
-RUNS_EVERY_S, RUNS_READ, TIMED_BY = 15, 30, 5
+RUNS_EVERY_S, RUNS_READ, TIMED_BY = 10, 30, 5
+JOBS_EVERY_S, RUNNERS_EVERY_S, WORKFLOWS_EVERY_S, REFUSED_S = 10, 30, 3600, 3600
+JOBS_TIMED_BY, FINISHED = 3, 15
+NEVER = 10**9  # The jobs of a run that is over no longer change.
 UNDER_WAY = ("queued", "in_progress", "waiting", "pending", "requested")
+FAILED = ("failure", "timed_out", "startup_failure")
 NOTES = [".", ":(exclude)tasks", ":(exclude)docs", ":(exclude)*.md"]
 LISTS = ("todo", "todo-backlog", "milestones")  # Trackers that hold many subjects: any other is one.
 LATER = re.compile(r"parked|blocked|waiting|later|optional|proposal|deferral|\bheld\b|after the 20", re.I)
@@ -46,8 +51,8 @@ def worktrees(repo):
 _known, _known_lock = {}, threading.Lock()
 
 
-def from_github(key, ask, every=REMOTE_EVERY_S):
-    """The last answer to a question GitHub is slow to answer, asked again in the background. Only the first is waited for."""
+def from_github(key, ask, every=REMOTE_EVERY_S, wait=4):
+    """The last answer to a question GitHub is slow to answer, asked again in the background. Only the first is waited for, `wait` seconds at most."""
     with _known_lock:
         at, value = _known.get(key, (0, None))
         if time.time() - at < every:
@@ -62,8 +67,8 @@ def from_github(key, ask, every=REMOTE_EVERY_S):
 
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
-    if not at:
-        thread.join(4)
+    if not at and wait:
+        thread.join(wait)
         with _known_lock:
             value = _known[key][1]
     return value
@@ -111,60 +116,190 @@ def stamp(text):
     return int(datetime.fromisoformat(text).timestamp())
 
 
-_runs = {}
+_tags, _refused = {}, {}
 
 
-def workflow_runs(repo):
-    """The last runs of the repository's workflows, asked with the tag of the last answer: GitHub does not count an answer that says nothing changed."""
+def tagged(repo, path, pick, every, final=False, wait=4):
+    """What `pick` keeps of a GitHub API answer, asked again in the background with the tag of the last one, which GitHub does not count when nothing changed. {} when GitHub refuses, for an hour."""
+    key = (repo.name, path)
+    if time.time() - _refused.get(key, 0) < REFUSED_S:
+        return {}
 
     def ask():
-        known, found = _runs.get(repo, ("", None))
-        command = ["gh", "api", "-i", f"repos/{{owner}}/{{repo}}/actions/runs?per_page={RUNS_READ}", *(["-H", f"If-None-Match: {known}"] if known else [])]
+        known, found = _tags.get(key, ("", None))
+        command = ["gh", "api", "-i", path, *(["-H", f"If-None-Match: {known}"] if known else [])]
         try:
             done = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=20)
         except (OSError, subprocess.TimeoutExpired):
             return None
         head, _, body = done.stdout.replace("\r\n", "\n").partition("\n\n")
-        status = head.split(" ", 2)[1:2]
-        if status == ["304"]:
+        status = "".join(head.split(" ", 2)[1:2])
+        if status == "304":
             return found
+        if status in ("403", "404") and "rate limit" not in body.lower():
+            _refused[key] = time.time()
+            return {}
         try:
-            found = json.loads(body)["workflow_runs"] if status == ["200"] else None
-        except (ValueError, KeyError):
-            found = None
-        if found is not None:
-            tag = re.search(r"(?im)^etag: *(.+)$", head)
-            _runs[repo] = (tag[1].strip() if tag else "", found)
+            found = json.loads(body) if status == "200" else None
+        except ValueError:
+            return None
+        if not isinstance(found, dict):
+            return None
+        found = pick(found)
+        tag = re.search(r"(?im)^etag: *(.+)$", head)
+        _tags[key] = (tag[1].strip() if tag else "", found)
         return found
 
-    return from_github(("runs", repo.name), ask, every=RUNS_EVERY_S) or []
+    return from_github(("tagged", *key, final), ask, every, wait)
 
 
-def under_way(found, stop_of):
-    """The runs not over yet, each with the median time of the last successes of its workflow, on its own branch when it has some."""
-    took = {}
+def workflow_runs(repo):
+    """The last runs of the repository's workflows, without those GitHub starts for features of its own."""
+    path = f"repos/{{owner}}/{{repo}}/actions/runs?per_page={RUNS_READ}"
+    return tagged(repo, path, lambda body: [one for one in body.get("workflow_runs", []) if one.get("event") != "dynamic"], RUNS_EVERY_S) or []
+
+
+def workflow_names(repo, wait=4):
+    """Each workflow's name by its id: a run's own `name` is its run-name when the workflow sets one."""
+    return tagged(repo, "repos/{owner}/{repo}/actions/workflows?per_page=100", lambda body: {one["id"]: one["name"] for one in body.get("workflows", [])}, WORKFLOWS_EVERY_S, wait=wait) or {}
+
+
+def since(run):
+    """When a run's latest attempt began, queued or not."""
+    return stamp(run.get("run_started_at") or run["created_at"])
+
+
+def title(run):
+    """What a run is about: its commit's or its pull request's title, unless its run-name took that place."""
+    text = run.get("display_title") or ""
+    if text == run.get("name") and run.get("event") == "push":
+        text = ((run.get("head_commit") or {}).get("message") or "").split("\n")[0]
+    return text
+
+
+def took(found):
+    """How long the last successes of each workflow took, by workflow and branch, and by workflow alone."""
+    spans = {}
     for one in found:
         if one.get("conclusion") == "success" and one.get("run_started_at"):
             for key in ((one["workflow_id"], one["head_branch"]), one["workflow_id"]):
-                took.setdefault(key, []).append(stamp(one["updated_at"]) - stamp(one["run_started_at"]))
-    going = []
-    for one in found:
-        if one.get("status") not in UNDER_WAY:
-            continue
-        spans = took.get((one["workflow_id"], one["head_branch"])) or took.get(one["workflow_id"])
-        started = one.get("run_started_at") if one["status"] == "in_progress" else None
-        branch = one.get("head_branch") or ""
-        going.append({
-            "name": one.get("name") or "Workflow",
-            "branch": branch,
-            "title": one.get("display_title") or "",
+                spans.setdefault(key, []).append(stamp(one["updated_at"]) - stamp(one["run_started_at"]))
+    return spans
+
+
+def usual(spans, run):
+    """The median time of the last successes of a run's workflow, on its own branch when it has some."""
+    found = spans.get((run["workflow_id"], run["head_branch"])) or spans.get(run["workflow_id"])
+    return int(statistics.median(found[:TIMED_BY])) if found else None
+
+
+def under_way(found, stop_of, names):
+    """The runs not over yet, as Releases shows them under the stop each works for."""
+    spans = took(found)
+    return [{
+        "name": names.get(one["workflow_id"]) or one.get("name") or "Workflow",
+        "branch": one.get("head_branch") or "",
+        "title": title(one),
+        "status": one["status"],
+        "stop": stop_of(one.get("head_branch") or ""),
+        "since": since(one),
+        "usual": usual(spans, one),
+        "url": one["html_url"],
+    } for one in found if one.get("status") in UNDER_WAY]
+
+
+def job(one):
+    """A job as the CI view draws it, with the step it runs, or the step that failed."""
+    steps = one.get("steps") or []
+    step = next((s for s in steps if s.get("status") == "in_progress"), None) or next((s for s in steps if s.get("conclusion") == "failure"), None)
+    started = one["status"] in ("in_progress", "completed") and one.get("started_at")
+    labels = one.get("labels") or []
+    return {
+        "name": one.get("name") or "Job",
+        "status": one["status"],
+        "conclusion": one.get("conclusion"),
+        "queued": stamp(one["created_at"]),
+        "started": stamp(started) if started else None,
+        "ended": stamp(one["completed_at"]) if one.get("completed_at") else None,
+        "runner": one.get("runner_name") or "",
+        "labels": labels,
+        "hosted": "self-hosted" not in [label.lower() for label in labels],
+        "step": re.sub(r"^Run ", "", step["name"]) if step else "",
+        "url": one.get("html_url") or "",
+    }
+
+
+def run_jobs(repo, run):
+    """The jobs of a run's latest attempt, asked again while the run goes on and once when it is over. GitHub lists a job once it is queued."""
+    final = run["status"] == "completed"
+    path = f"repos/{{owner}}/{{repo}}/actions/runs/{run['id']}/attempts/{run.get('run_attempt') or 1}/jobs?per_page=100"
+    return tagged(repo, path, lambda body: [job(one) for one in body.get("jobs", [])], NEVER if final else JOBS_EVERY_S, final) or []
+
+
+def wins_of(found, run):
+    """The last successes of a run's workflow, on its own branch when it has some."""
+    wins = [one for one in found if one["workflow_id"] == run["workflow_id"] and one.get("conclusion") == "success"]
+    return ([one for one in wins if one["head_branch"] == run["head_branch"]] or wins)[:JOBS_TIMED_BY]
+
+
+def job_times(wins, jobs_of):
+    """The median time of each job of these successes, by its name, in the order the last one ran them."""
+    spans = {}
+    for one in wins:
+        for each in sorted(jobs_of.get(one["id"], []), key=lambda j: j["started"] or 0):
+            if each["conclusion"] == "success" and each["started"] and each["ended"]:
+                spans.setdefault(each["name"], []).append(each["ended"] - each["started"])
+    return {name: int(statistics.median(times)) for name, times in spans.items()}
+
+
+def runner(one):
+    return {"name": one["name"], "os": one.get("os") or "", "online": one.get("status") == "online", "busy": bool(one.get("busy")), "labels": [label["name"] for label in one.get("labels") or []]}
+
+
+def runners(repo):
+    """The repository's self-hosted runners, none when GitHub does not show them, as it does only to an admin."""
+    return tagged(repo, "repos/{owner}/{repo}/actions/runners?per_page=100", lambda body: [runner(one) for one in body.get("runners", [])], RUNNERS_EVERY_S) or []
+
+
+def ci(spec, repo):
+    """The CI of a repository on GitHub: its runs under way with their jobs, its last runs over, the jobs of those that failed, and its self-hosted runners."""
+    found = workflow_runs(repo)
+    if not found:
+        return {"runs": [], "runners": []}
+    going = [one for one in found if one.get("status") in UNDER_WAY]
+    over = [one for one in found if one.get("status") == "completed"][:FINISHED]
+    wins = {one["id"]: wins_of(found, one) for one in going}
+    shown = [*going, *(one for one in over if one.get("conclusion") in FAILED)]
+    asked = {one["id"]: one for one in [*shown, *(win for some in wins.values() for win in some)]}
+    with ThreadPoolExecutor(8) as pool:
+        hosts, names = pool.submit(runners, repo), pool.submit(workflow_names, repo)
+        jobs_of = dict(zip(asked, pool.map(lambda one: run_jobs(repo, one), asked.values())))
+    spans, names, shown = took(found), names.result(), {one["id"] for one in shown}
+    runs = []
+    for one in going + over:
+        run = {
+            "project": spec["id"],
+            "id": one["id"],
+            "workflow": names.get(one["workflow_id"]) or one.get("name") or "Workflow",
+            "branch": one.get("head_branch") or "",
+            "event": one.get("event") or "",
+            "title": title(one),
             "status": one["status"],
-            "stop": stop_of(branch),
-            "since": stamp(started or one["created_at"]),
-            "usual": int(statistics.median(spans[:TIMED_BY])) if spans else None,
+            "conclusion": one.get("conclusion"),
+            "number": one.get("run_number"),
+            "attempt": one.get("run_attempt") or 1,
+            "since": since(one),
+            "ended": stamp(one["updated_at"]) if one["status"] == "completed" else None,
+            "usual": usual(spans, one),
             "url": one["html_url"],
-        })
-    return going
+        }
+        if one["id"] in shown:
+            times = job_times(wins.get(one["id"], []), jobs_of)
+            run["jobs"] = [{**each, "usual": times.get(each["name"])} for each in jobs_of[one["id"]]]
+            have = {each["name"] for each in run["jobs"]}
+            run["next"] = [{"name": name, "usual": spent} for name, spent in times.items() if name not in have] if not run["ended"] else []
+        runs.append(run)
+    return {"runs": runs, "runners": [{**host, "project": spec["id"]} for host in hosts.result()]}
 
 
 def version_at(repo, ref, file):
@@ -281,6 +416,6 @@ def project(spec, repo, store):
         "behind": remote_is_ahead(repo, base),
         "public": is_public(repo),
         "online": online,
-        "runs": under_way(workflow_runs(repo), stop_of),
+        "runs": under_way(workflow_runs(repo), stop_of, workflow_names(repo, wait=0)),
         "backlog": backlog(repo),
     }

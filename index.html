@@ -12,7 +12,7 @@
     --page: #090909; --card: #19191b; --high: #29292c; --top: #4a4a50;
     --ink: rgb(250 250 250 / .95); --ink-2: rgb(255 255 255 / .7); --ink-3: rgb(255 255 255 / .55);
     --hair: rgb(255 255 255 / .07);
-    --wait: #f59e0b; --you: #e5487f; --live: #3ef6a6;
+    --wait: #f59e0b; --you: #e5487f; --live: #3ef6a6; --fail: #f2555a;
     --name: 168px; --badge: 72px;
     --cols: 1fr 1fr 1.25fr 1fr 1.45fr;
     --panel: clamp(680px, 44vw, 1080px);
@@ -42,7 +42,10 @@
   nav a:focus-visible { outline: 2px solid var(--you) }
   nav span:empty { display: none }
   nav span { margin-left: -1px; color: var(--ink-3); font-weight: 500 }
-  @media (width < 2520px) { main[data-view=tasks] #themes, main[data-view=releases] .kanban { display: none } }
+  /* A run under way lights the CI tab, in amber when it waits for an approval. */
+  #ci-n:is(.going, .needs)::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 1px; border-radius: 50%; background: var(--live); animation: breathe 1.8s ease-in-out infinite }
+  #ci-n.needs::before { background: var(--wait) }
+  @media (width < 2520px) { main:not([data-view=ci]) #ci, main:not([data-view=releases]) #themes, main:not([data-view=tasks]) .kanban { display: none } }
   .fresh { grid-area: note; justify-self: end; min-width: 0; color: var(--ink-2); font-size: 13px; text-align: right }
   #logo { position: relative }
   /* Its edge closes in the ten seconds between two readings, and each reading lights it. */
@@ -116,6 +119,80 @@
   .more em { font-style: normal; color: var(--ink) }
   .more a { color: var(--ink); text-decoration-color: var(--top); text-underline-offset: 3px }
   .more a:hover { text-decoration-color: currentColor }
+
+  /* CI: the runs under way with their jobs, the runners with the jobs that wait for them, then the last runs over. */
+  #ci { display: grid; gap: 16px; margin-top: 16px; container-type: inline-size }
+  #ci header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 18px 24px 12px }
+  #ci h2 { white-space: nowrap }
+  #ci header p { color: var(--ink-3); font-size: 13px }
+  #ci .nothing { padding: 2px 24px 22px; color: var(--ink-3); font-size: 13.5px }
+  #ci a { color: inherit; text-decoration: none }
+  #ci ul { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 0 }
+  #ci li { list-style: none; min-width: 0; max-width: 100% }
+  #ci .run, #ci .pool { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) 200px; gap: 10px 20px; align-items: center; padding: 14px 24px; border-top: 1px solid var(--hair) }
+  #ci .about { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-size: 13.5px; white-space: nowrap }
+  #ci .about :is(a, .title) { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink) }
+  #ci .about a:hover { text-decoration: underline; text-decoration-color: var(--top); text-underline-offset: 3px }
+  #ci .branch { flex: none; max-width: 40%; height: 20px; padding: 0 8px; overflow: hidden; border-radius: 10px; background: var(--high); color: var(--ink-2); font-size: 12px; font-weight: 560; line-height: 20px; text-overflow: ellipsis }
+  #ci .event { flex: none; color: var(--ink-3); font-size: 12.5px }
+  #ci .jobs { margin-top: 9px }
+  #ci .job, #ci .host { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 6px; border-radius: 13px; background: var(--high); color: var(--ink-2); font-size: 12.5px; white-space: nowrap }
+  #ci :is(.job, .host) b { flex: none; color: var(--ink); font-weight: 560 }
+  #ci a.job:hover { background: var(--top) }
+  #ci .job .step, #ci .host .doing { min-width: 0; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis }
+  #ci .job.going { box-shadow: inset 0 0 0 1px rgb(62 246 166 / .3) }
+  #ci .job.failed { box-shadow: inset 0 0 0 1px rgb(242 85 90 / .45) }
+  #ci .job:is(.needs, .stuck) { box-shadow: inset 0 0 0 1px rgb(245 158 11 / .45) }
+  #ci .job.later { background: none; box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink-3) }
+  #ci .job.later b { color: var(--ink-2); font-weight: 500 }
+  #ci .sign { flex: none; width: 15px; height: 15px; color: var(--ink-3) }
+  #ci .sign.ok { color: var(--live) }
+  #ci .sign.failed { color: var(--fail) }
+  #ci .sign:is(.needs, .pending) { color: var(--wait) }
+  #ci .sign.later { opacity: .6 }
+  #ci .sign.going { rotate: -90deg; color: var(--live) }
+  #ci .sign.going .arc { stroke-width: 2.4 }
+  #ci .sign.going.blind { animation: turn 1.2s linear infinite }
+  #ci .lapse { display: grid; justify-items: end; gap: 6px; min-width: 0; color: var(--ink-2); font-size: 12.5px; text-align: right }
+  #ci .lapse p b { color: var(--ink); font-size: 16px; font-weight: 620; letter-spacing: -.01em }
+  #ci .lapse p span { margin-left: 5px; color: var(--ink-3); font-size: 13px }
+  #ci .meter { width: 100%; height: 4px; border-radius: 2px; background: var(--high); overflow: hidden }
+  #ci .meter i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--live); transition: width 1s linear }
+  #ci .lapse:not(.going) .meter { visibility: hidden }
+  #ci .lapse.late .meter i { background: var(--wait) }
+  #ci .lapse.blind .meter i { width: 30%; transition: none; animation: scan 1.4s ease-in-out infinite alternate }
+  @keyframes scan { to { translate: 233% } }
+  #ci .lapse:is(.late, .needs, .stuck) small { color: var(--wait) }
+  #ci .host { height: 30px; padding: 0 12px 0 10px; border-radius: 15px; font-size: 13px }
+  #ci .lamp { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--top) }
+  #ci .host.working .lamp { background: var(--live); animation: breathe 1.8s ease-in-out infinite }
+  #ci .host.offline { color: var(--fail) }
+  #ci .host.offline .lamp { background: var(--fail) }
+  #ci .queue { justify-self: end; color: var(--ink-2); font-size: 13px; text-align: right }
+  #ci .queue.empty { color: var(--ink-3) }
+  #ci .queue.stuck { color: var(--wait) }
+  #ci .ended { display: grid; grid-template-columns: 16px calc(var(--name) - 36px) minmax(0, 1fr) 64px 136px; gap: 20px; align-items: center; min-height: 54px; padding: 8px 24px 8px 26px; border-top: 1px solid var(--hair); font-size: 13.5px }
+  #ci .ended:hover { background: #202022 }
+  #ci .ended:focus-visible, #ci .run a:focus-visible { outline: 2px solid var(--you); outline-offset: -3px; border-radius: 12px }
+  #ci section > :last-child { border-radius: 0 0 20px 20px }
+  #ci .ended .who { gap: 11px }
+  #ci .ended .tile { width: 28px; height: 28px; border-radius: 9px }
+  #ci .ended .tile svg { width: 16px; height: 16px }
+  #ci .ended .name { font-size: 14px }
+  #ci .ended .next { font-size: 12.5px }
+  #ci .ended .what { display: grid; gap: 2px; min-width: 0 }
+  #ci .ended .why { overflow: hidden; color: var(--fail); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap }
+  #ci .ended.needs .why { color: var(--wait) }
+  #ci .took, #ci .ago { color: var(--ink-2); text-align: right; white-space: nowrap }
+  #ci .ago { color: var(--ink-3) }
+  @container (max-width: 980px) {
+    #ci .run, #ci .pool { grid-template-columns: minmax(0, 1fr) auto }
+    #ci .run .what, #ci .pool .hosts { grid-column: 1 / -1; grid-row: 2 }
+    #ci .lapse { min-width: 150px }
+    #ci .ended { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 4px 14px }
+    #ci .ended .what { grid-column: 2 / -1; grid-row: 2 }
+    #ci .ended .took { display: none }
+  }
 
   .top ul { padding: 0 }
   .lives:has(#agents:empty) { display: none }
@@ -323,7 +400,11 @@
   :is(#grip, #gutter):is(:hover, .held)::before { height: 72px; background: var(--ink-2) }
   :is(#grip, #gutter):focus-visible::before { height: 72px; background: var(--you) }
   @media (width < 700px) { #grip { display: none } }
-  @media (2520px <= width < 3640px) { [data-agent] main { grid-template-columns: minmax(0, 1fr) } [data-agent] nav { display: flex } [data-agent] main[data-view=tasks] #themes, [data-agent] main[data-view=releases] .kanban, [data-agent] #gutter { display: none } }
+  @media (2520px <= width < 3640px) {
+    [data-agent] main { grid-template-columns: minmax(0, 1fr) }
+    [data-agent] nav a[data-view=tasks] { display: flex }
+    [data-agent] main:not([data-view=ci]) #ci, [data-agent] main:not([data-view=releases]) #themes, [data-agent] main:not([data-view=tasks]) .kanban, [data-agent] #gutter { display: none }
+  }
 
   #tip { position: fixed; z-index: 2; width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
   #tip[hidden] { display: none }
@@ -339,28 +420,41 @@
   .arrived :is(.card, .project, .agent-row, #pace) { animation: arrive .3s ease-out }
   @keyframes arrive { from { opacity: 0 } }
 
-  /* A workspace without a repository has no releases. */
-  .solo :is(nav, #themes, #gutter) { display: none !important }
+  /* A workspace without a repository has no CI and no releases. */
+  .solo :is(nav, #ci, #themes, #gutter) { display: none !important }
 
   .changed { animation: flash 2.4s ease-out }
   @keyframes flash { from { background: rgb(54 113 254 / .22) } }
 
   @container (max-width: 1040px) { .unit, .ci-name { display: none } }
   @container (max-width: 700px) { #apps b { position: absolute; clip-path: inset(50%) } #apps .agent-row:not(.asks) i { display: none } }
+  /* Side by side, Tasks always shows and its tab goes: CI or Releases, whichever was chosen last, fills the left. */
   @media (width >= 2520px) {
     main { display: grid; grid-template-columns: var(--releases, clamp(1260px, 30%, 1500px)) 16px minmax(0, 1fr); align-items: start }
     .top { grid-column: 1 / -1 }
-    nav { display: none }
+    main:not([data-left=ci]) #ci, main[data-left=ci] #themes, nav a[data-view=tasks] { display: none }
+    body:not([data-agent]) main[data-view=tasks][data-left=ci] nav a[data-view=ci], body:not([data-agent]) main[data-view=tasks][data-left=releases] nav a[data-view=releases] { background: var(--high); color: var(--ink) }
     .solo main { grid-template-columns: minmax(0, 1fr) }
-    .top, #themes { zoom: 1.2 }
+    .top, #ci, #themes { zoom: 1.2 }
     [data-agent] .top { zoom: 1 }
-    #themes { gap: calc(16px / 1.2); margin-top: calc(16px / 1.2) }
+    #ci, #themes { gap: calc(16px / 1.2); margin-top: calc(16px / 1.2) }
     .kanban, #gutter { position: sticky; top: 16px }
     #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
   }
-  /* Without tabs the first line has room for the projects, and the rule stands up. */
-  @media (width >= 2520px) { body:not([data-agent]) .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } body:not([data-agent]) .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
-  @media (width >= 3640px) { .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
+  /* Without the third tab the first line has room for the projects, and the rules stand up, after the workspace and after its views. */
+  @media (width >= 2520px) {
+    body:not(.solo, [data-agent]) .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
+    body:not([data-agent]) .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
+    body:not(.solo, [data-agent]) .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
+    body:not([data-agent]) nav::before { display: none }
+  }
+  @media (width >= 3640px) {
+    body:not(.solo) .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
+    .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
+    body:not(.solo) .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
+    nav::before { display: none }
+    main[data-view=tasks][data-left=ci] nav a[data-view=ci], main[data-view=tasks][data-left=releases] nav a[data-view=releases] { background: var(--high); color: var(--ink) }
+  }
   @media (width > 700px) { .solo .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
   @media (max-width: 700px) {
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
@@ -383,14 +477,15 @@
 <main id="board" aria-busy="true">
   <section class="top" aria-label="Workspace and agents">
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
-    <nav aria-label="Views"><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a></nav>
+    <nav aria-label="Views"><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a></nav>
     <p class="fresh" id="fresh" role="status"></p>
     <div class="corner"><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
     <ul id="apps" aria-label="One lasting agent per project"></ul>
     <div class="lives"><ul id="agents" aria-label="Agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
   </section>
+  <div id="ci"></div>
   <div id="themes"></div>
-  <div id="gutter" role="separator" aria-orientation="vertical" aria-controls="themes" tabindex="0"></div>
+  <div id="gutter" role="separator" aria-orientation="vertical" aria-controls="ci themes" tabindex="0"></div>
   <div class="kanban" id="kanban"></div>
 </main>
 <aside id="panel" aria-label="Agent" hidden>
@@ -637,7 +732,8 @@ function ci(runs) {
   c.style.gridColumn = r.stop;
   const at = hour.format(r.since * 1000);
   const others = runs.length > 1 ? `, with ${many(runs.length - 1, 'other run', 'other runs')}` : '';
-  tip(c, queue === 'waiting' ? `${r.name} on ${r.branch} waits for an approval on GitHub since ${at}${others}` : queue ? `${r.name} on ${r.branch}, queued since ${at}${others}` : `${r.name} on ${r.branch} since ${at}, ${r.usual ? `its last successes took about ${about(r.usual)}` : 'no success yet to time it by'}${others}`);
+  tip(c, `${queue === 'waiting' ? `${r.name} on ${r.branch} waits for an approval on GitHub since ${at}${others}` : queue ? `${r.name} on ${r.branch}, queued since ${at}${others}` : `${r.name} on ${r.branch} since ${at}, ${r.usual ? `its last successes took about ${about(r.usual)}` : 'no success yet to time it by'}${others}`}; click to follow it in CI`);
+  c.onclick = (e) => { e.stopPropagation(); go('ci'); };
   clock(c);
   return c;
 }
@@ -652,7 +748,219 @@ function clock(c) {
   const done = queue === 'waiting' ? 1 : usual ? Math.min(1, spent / usual) : 0.25;
   c.querySelector('.arc').setAttribute('stroke-dasharray', `${(done * 28.3).toFixed(1)} 29`);
 }
-function timing() { for (const c of document.querySelectorAll('.ci')) clock(c); }
+function timing() {
+  for (const c of document.querySelectorAll('.ci')) clock(c);
+  if (!$('ci').checkVisibility()) return;
+  for (const t of $('ci').querySelectorAll('.tick')) tick(t);
+  for (const box of $('ci').querySelectorAll('.lapse')) tickLapse(box);
+  for (const t of $('ci').querySelectorAll('.ago')) ageText(t);
+}
+// The CI view. A run or a job is over, running, queued for a runner, pending behind its concurrency group, or waiting for an approval.
+const OVER = { success: 'ok', neutral: 'ok', failure: 'failed', timed_out: 'failed', startup_failure: 'failed', cancelled: 'cancelled', skipped: 'skipped', stale: 'skipped', action_required: 'needs' };
+const phase = (x) => (x.status === 'completed' ? OVER[x.conclusion] || 'cancelled' : { in_progress: 'going', waiting: 'needs', pending: 'pending' }[x.status] || 'queued');
+const RANK = { needs: 0, going: 1, pending: 2, queued: 3 };
+const EVENTS = { pull_request: 'pull request', pull_request_target: 'pull request', schedule: 'scheduled', workflow_dispatch: 'started by hand', release: 'release', workflow_run: 'after another run', merge_group: 'merge queue', repository_dispatch: 'dispatched' };
+const RING = '<circle cx="9" cy="9" r="7"/>';
+const SIGNS = {
+  ok: `${RING}<path d="m6 9.2 2.1 2.1L12.2 7"/>`,
+  failed: `${RING}<path d="m6.7 6.7 4.6 4.6M11.3 6.7l-4.6 4.6"/>`,
+  cancelled: `${RING}<path d="m6.3 11.7 5.4-5.4"/>`,
+  skipped: `${RING}<path d="M6.4 9h5.2"/>`,
+  needs: `${RING}<path d="M9 5.6v4.1M9 12.3v.1"/>`,
+  pending: `${RING}<path d="M7.5 6.5v5M10.5 6.5v5"/>`,
+  queued: '<circle cx="9" cy="9" r="7" stroke-dasharray="2.5 2.95"/>',
+  later: RING,
+  going: '<circle cx="9" cy="9" r="7" opacity=".28"/><circle class="arc" cx="9" cy="9" r="7" pathLength="100" stroke-dasharray="25 100"/>',
+};
+// A running job's ring fills as it nears its usual time, and turns without end when it has none.
+const arc = (s, part) => { s.classList.toggle('blind', part == null); s.querySelector('.arc').setAttribute('stroke-dasharray', `${part == null ? 25 : Math.round(Math.min(1, part) * 100)} 100`); };
+function sign(kind, part) { const s = svg(SIGNS[kind], 'currentColor'); s.classList.add('sign', kind); if (kind === 'going') arc(s, part); return s; }
+// A time that follows the clock: since `since`, out of `usual` when there is one, after `words`.
+function ticking(since, usual, words = '') {
+  const t = el('span', 'tick');
+  Object.assign(t.dataset, { since, usual: usual || '', words });
+  tick(t);
+  return t;
+}
+function tick(t) {
+  const spent = Math.max(0, Math.floor(Date.now() / 1000 - t.dataset.since));
+  const usual = +t.dataset.usual;
+  const text = `${t.dataset.words}${lasted(spent)}${usual ? ` / ~${about(usual)}` : ''}`;
+  if (t.textContent !== text) t.textContent = text;
+  const ring = t.parentNode?.querySelector(':scope > .sign.going');
+  if (ring) arc(ring, usual ? spent / usual : null);
+}
+const agoEl = (at) => { const t = el('span', 'ago'); t.dataset.at = at; ageText(t); return t; };
+function ageText(t) { const at = +t.dataset.at; const text = Date.now() / 1000 - at < 3600 ? `${ago(at)} ago` : when(at); if (t.textContent !== text) t.textContent = text; }
+const link = (node, href, words) => { Object.assign(node, { href, target: '_blank', rel: 'noreferrer' }); if (words) tip(node, words); return node; };
+// Why a job waits: for GitHub's runners, or for the project's own, offline, busy, or none with its labels.
+function why(c, run, j, busy) {
+  if (j.hosted) return { text: 'Queued for a GitHub runner' };
+  const pool = c.runners.filter((r) => r.project === run.project);
+  if (!pool.length) return { text: 'Queued for a self-hosted runner' };
+  const want = j.labels.map((l) => l.toLowerCase());
+  const fit = pool.filter((r) => want.every((l) => r.labels.some((x) => x.toLowerCase() === l)));
+  const its = fit.length > 1 ? 'its runners are' : 'its runner is';
+  if (!fit.length) return { text: 'Queued, no runner has its labels', stuck: true };
+  if (!fit.some((r) => r.online)) return { text: `Queued, ${its} offline`, stuck: true };
+  if (fit.every((r) => !r.online || r.busy || busy.has(`${r.project}:${r.name}`))) return { text: `Queued, ${its} busy` };
+  return { text: 'Queued, a runner is free' };
+}
+// The time of a run: how long it has gone, against its workflow's usual one, and what holds it when it waits.
+function lapse(run, reason) {
+  const kind = phase(run);
+  const box = el('div', `lapse ${kind} ${reason?.stuck ? 'stuck' : ''}`, el('p', '', el('b'), el('span')), el('span', 'meter', el('i')), el('small'));
+  Object.assign(box.dataset, { kind, since: run.since, usual: run.usual || '', why: reason?.text || '' });
+  tickLapse(box);
+  return box;
+}
+function tickLapse(box) {
+  const { kind, why: reason } = box.dataset;
+  const usual = +box.dataset.usual;
+  const spent = Math.max(0, Math.floor(Date.now() / 1000 - box.dataset.since));
+  const going = kind === 'going';
+  const late = going && usual > 0 && spent > usual;
+  const text = going ? (usual ? (late ? `${about(spent - usual)} past its usual time` : `~${about(usual - spent)} left`) : 'No success yet to time it by')
+    : kind === 'needs' ? 'Waits for your approval on GitHub' : kind === 'pending' ? 'Behind another run of its group' : reason || 'Queued on GitHub';
+  const [b, of] = box.firstChild.children;
+  for (const [node, value] of [[b, lasted(spent)], [of, going && usual ? `/ ~${about(usual)}` : ''], [box.lastChild, text]]) if (node.textContent !== value) node.textContent = value;
+  box.classList.toggle('late', late);
+  box.classList.toggle('blind', going && !usual);
+  box.querySelector('.meter i').style.width = going && usual ? `${Math.min(100, (spent / usual) * 100).toFixed(1)}%` : '';
+}
+// A job of a run under way, a link to its log: the step it runs, or how long it waits and why.
+function chip(c, run, j, busy) {
+  const kind = phase(j);
+  const on = j.hosted ? 'a GitHub runner' : j.runner || 'a runner';
+  const a = link(el('a', `job ${kind}`, sign(kind), el('b', '', j.name)), j.url);
+  if (kind === 'going') {
+    if (j.step) a.append(el('span', 'step', j.step));
+    a.append(ticking(j.started ?? j.queued, j.usual));
+    tip(a, `${j.name} runs on ${on}${j.step ? `, now ${j.step}` : ''}${j.usual ? `, usually about ${about(j.usual)}` : ''}`);
+  } else if (kind === 'queued') {
+    const reason = why(c, run, j, busy);
+    a.classList.toggle('stuck', !!reason.stuck);
+    a.append(ticking(j.queued, 0, 'queued '));
+    tip(a, `${j.name}: ${reason.text.toLowerCase()}`);
+  } else if (kind === 'needs' || kind === 'pending') {
+    a.append(ticking(j.queued, 0, `${kind === 'needs' ? 'waiting' : 'pending'} `));
+    tip(a, kind === 'needs' ? `${j.name} waits for your approval on GitHub` : `${j.name} waits for another run of its group`);
+  } else {
+    const took = j.ended ? Math.max(0, j.ended - (j.started ?? j.queued)) : 0;
+    if (kind !== 'skipped' && j.ended) a.append(lasted(took));
+    tip(a, { ok: `${j.name} took ${lasted(took)} on ${on}`, failed: `${j.name} failed${j.step ? ` at ${j.step}` : ''}, on ${on}`, cancelled: `${j.name} was cancelled`, skipped: `${j.name} was skipped` }[kind] || j.name);
+  }
+  return a;
+}
+// A job its workflow's last successes ran that this run has not reached yet.
+function later(j) { return tip(el('span', 'job later', sign('later'), el('b', '', j.name), j.usual ? `~${about(j.usual)}` : ''), `${j.name} comes next${j.usual ? `, usually about ${about(j.usual)}` : ''}`); }
+function runRow(c, run, busy) {
+  const kind = phase(run);
+  const first = (run.jobs || []).find((j) => phase(j) === 'queued');
+  const reason = kind === 'queued' ? (first ? why(c, run, first, busy) : { text: 'Queued on GitHub' }) : null;
+  const words = run.title && run.title !== run.workflow ? run.title : `Run ${run.number ? `#${run.number}` : 'on GitHub'}`;
+  const line = el('p', 'about', run.branch ? el('span', 'branch', run.branch) : '', EVENTS[run.event] ? el('span', 'event', EVENTS[run.event]) : '', link(el('a', '', words), run.url, `Open the run on GitHub${run.attempt > 1 ? `, attempt ${run.attempt}` : ''}`));
+  const jobs = [...(run.jobs || []).map((j) => el('li', '', chip(c, run, j, busy))), ...(run.next || []).map((j) => el('li', '', later(j)))];
+  const row = el('div', 'run', el('span', 'who', tile(app(run.project)), el('span', 'name', app(run.project).name, el('span', 'next', run.workflow))), el('div', 'what', line, jobs.length ? el('ul', 'jobs', ...jobs) : ''), lapse(run, reason));
+  row.dataset.run = `${run.id}:${kind}`;
+  return row;
+}
+function goingPart(c, busy) {
+  const runs = [...c.going].sort((a, b) => RANK[phase(a)] - RANK[phase(b)] || a.since - b.since);
+  const count = (kind) => runs.filter((r) => phase(r) === kind).length;
+  const sum = [['going', 'running'], ['queued', 'queued'], ['pending', 'pending'], ['needs', 'waiting for you']].filter(([kind]) => count(kind)).map(([kind, words]) => `${count(kind)} ${words}`).join(', ');
+  return el('section', '', el('header', '', el('h2', '', 'Under way'), el('p', '', sum)), ...(runs.length ? runs.map((run) => runRow(c, run, busy)) : [el('p', 'nothing', 'Nothing runs on GitHub right now.')]));
+}
+// A runner, and the job it runs.
+function host(r, on) {
+  const kind = !r.online ? 'offline' : on || r.busy ? 'working' : 'free';
+  const h = el('span', `host ${kind}`, el('i', 'lamp'), el('b', '', r.name));
+  if (on) {
+    h.append(el('span', 'doing', `${on.run.workflow} · ${on.j.name}`), ticking(on.j.started ?? on.j.queued, on.j.usual));
+    return tip(h, `${r.name} runs ${on.j.name} of ${on.run.workflow} on ${on.run.branch}${on.j.step ? `, now ${on.j.step}` : ''}`);
+  }
+  h.append(el('span', 'doing', { offline: 'Offline', working: 'Busy', free: 'Idle' }[kind]));
+  return tip(h, kind === 'offline' ? `${r.name} is offline: the jobs that need it wait` : `${r.name}, ${r.os}, with the labels ${r.labels.join(', ')}`);
+}
+// The jobs that wait for a project's runners, or for GitHub's.
+function waitLine(c, waits, busy) {
+  if (!waits.length) return el('p', 'queue empty', 'No queue');
+  const first = waits.reduce((a, b) => (a.j.queued <= b.j.queued ? a : b));
+  const stuck = waits.some(({ run, j }) => why(c, run, j, busy).stuck);
+  return tip(el('p', `queue ${stuck ? 'stuck' : ''}`, waits.length > 1 ? `${n.format(waits.length)} jobs wait, the first for ` : '1 job has waited ', ticking(first.j.queued)), waits.map(({ run, j }) => `${j.name} of ${run.workflow}`).join(', '));
+}
+function runnersPart(c, busy) {
+  const jobs = c.going.flatMap((run) => (run.jobs || []).map((j) => ({ run, j })));
+  const hosted = jobs.filter(({ j }) => j.hosted && ['going', 'queued'].includes(phase(j)));
+  const ids = WS.projects.filter((id) => c.runners.some((r) => r.project === id));
+  if (!ids.length && !hosted.length) return '';
+  const online = c.runners.filter((r) => r.online).length;
+  const working = c.runners.filter((r) => r.online && (r.busy || busy.has(`${r.project}:${r.name}`))).length;
+  const pools = ids.map((id) => {
+    const runners = c.runners.filter((r) => r.project === id);
+    const waits = jobs.filter(({ run, j }) => run.project === id && !j.hosted && phase(j) === 'queued');
+    return el('div', 'pool', el('span', 'who', tile(app(id)), el('span', 'name', app(id).name, el('span', 'next', many(runners.length, 'runner', 'runners')))), el('ul', 'hosts', ...runners.map((r) => el('li', '', host(r, busy.get(`${id}:${r.name}`))))), waitLine(c, runners.length ? waits : [], busy));
+  });
+  if (hosted.length) {
+    const going = hosted.filter(({ j }) => phase(j) === 'going').map(({ run, j }) => el('li', '', tip(el('span', 'host working', el('i', 'lamp'), el('b', '', app(run.project).name), el('span', 'doing', `${run.workflow} · ${j.name}`), ticking(j.started ?? j.queued, j.usual)), `${j.name} of ${run.workflow} on ${run.branch}${j.step ? `, now ${j.step}` : ''}`)));
+    pools.push(el('div', 'pool', el('span', 'who', tile({ icon: 'server' }), el('span', 'name', 'GitHub', el('span', 'next', 'its own runners'))), el('ul', 'hosts', ...going), waitLine(c, hosted.filter(({ j }) => phase(j) === 'queued'), busy)));
+  }
+  return el('section', '', el('header', '', el('h2', '', 'Runners'), el('p', '', c.runners.length ? `${online} of ${c.runners.length} online, ${working} busy` : '')), ...pools);
+}
+// A run over, a link to it: how it ended, and for a failure the job and the step that failed.
+function endedRow(run) {
+  const kind = phase(run);
+  const failed = kind === 'failed' && (run.jobs || []).find((j) => phase(j) === 'failed');
+  const note = kind === 'needs' ? 'Needs your approval to run' : failed ? `Failed in ${failed.name}${failed.step ? `: ${failed.step}` : ''}` : '';
+  const words = run.title && run.title !== run.workflow ? run.title : `Run ${run.number ? `#${run.number}` : 'on GitHub'}`;
+  const what = el('span', 'what', el('span', 'about', run.branch ? el('span', 'branch', run.branch) : '', EVENTS[run.event] ? el('span', 'event', EVENTS[run.event]) : '', el('span', 'title', words)), note ? el('span', 'why', note) : '');
+  const verdict = { ok: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', skipped: 'Skipped', needs: 'Waits for an approval' }[kind];
+  const a = link(el('a', `ended ${kind}`, sign(kind), el('span', 'who', tile(app(run.project)), el('span', 'name', app(run.project).name, el('span', 'next', run.workflow))), what, el('span', 'took', kind === 'needs' ? '' : lasted(Math.max(0, run.ended - run.since))), agoEl(run.ended)), run.url, `${verdict}, ${when(run.ended)}: open the run on GitHub`);
+  a.dataset.run = `${run.id}:${kind}`;
+  return a;
+}
+function overPart(c) {
+  return c.over.length ? el('section', '', el('header', '', el('h2', '', 'Finished'), el('p', '', `The last ${many(c.over.length, 'run', 'runs')}`)), ...c.over.map(endedRow)) : '';
+}
+// The CI tab counts the runs under way, with a light when one runs, amber when one waits for an approval.
+function ciCount(runs) {
+  const kinds = runs.map(phase);
+  const needs = kinds.filter((k) => k === 'needs').length;
+  $('ci-n').textContent = runs.length || '';
+  $('ci-n').className = needs ? 'needs' : kinds.includes('going') ? 'going' : '';
+  if (runs.length) tip($('ci-n'), `${many(runs.length, 'run', 'runs')} under way on GitHub${needs ? `, ${n.format(needs)} waiting for your approval` : ''}`);
+}
+let ciShown = '';
+let ciKnown = null;
+function drawCi(c) {
+  ciCount(c.going);
+  const key = JSON.stringify(c);
+  if (key === ciShown) return;
+  ciShown = key;
+  // The runner each job in progress holds, by its project and its name.
+  const busy = new Map(c.going.flatMap((run) => (run.jobs || []).filter((j) => phase(j) === 'going' && j.runner).map((j) => [`${run.project}:${j.runner}`, { run, j }])));
+  const focused = $('ci').contains(document.activeElement) && document.activeElement.getAttribute('href');
+  $('ci').replaceChildren(goingPart(c, busy), runnersPart(c, busy), overPart(c));
+  // A run that started, changed or ended since the last reading lights up.
+  const rows = [...$('ci').querySelectorAll('[data-run]')];
+  if (ciKnown) for (const row of rows) if (!ciKnown.has(row.dataset.run)) row.classList.add('changed');
+  ciKnown = new Set(rows.map((row) => row.dataset.run));
+  if (focused) $('ci').querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
+}
+// CI reads its own answer every five seconds while it is on screen, which spares the board's Git work.
+let ciTimer = 0;
+let ciReading = false;
+async function readCi() {
+  clearTimeout(ciTimer);
+  if (ciReading) return;
+  ciReading = true;
+  if (!document.hidden && $('ci').checkVisibility()) {
+    try { const r = await fetch(url('/ci.json')); if (r.ok) drawCi(await r.json()); } catch { /* the next reading tries again */ }
+  }
+  ciReading = false;
+  clearTimeout(ciTimer);
+  ciTimer = setTimeout(readCi, 5000);
+}
 function block(title, lines) { return lines.length ? el('div', '', el('p', '', title), el('ul', '', ...lines)) : null; }
 function more(p) {
   const places = p.writing.places.filter((w) => w.files || w.notes).map((w) => el('li', '', el('em', '', w.branch), `: ${[w.files && many(w.files, 'file', 'files'), w.notes && many(w.notes, 'note', 'notes')].filter(Boolean).join(' and ')} to commit`));
@@ -789,6 +1097,8 @@ columns.forEach(({ list }, c) => list.append(...Array.from({ length: Math.ceil(i
 })));
 $('themes').append(...WS.themes.map(({ name, projects }) => ghost('section', '', el('div', 'heads', el('h2', '', name)),
   ...projects.map((_, i) => el('div', 'project', el('div', 'row', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))), bone('72px', 22, 11), bone(`${88 - i * 9}%`, 10)))))));
+$('ci').append(ghost('section', '', el('header', '', el('h2', '', 'Under way')), ...[0, 1].map((i) => el('div', 'run', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))),
+  el('span', '', bone(`${62 - i * 14}%`, 11), bone(`${78 - i * 20}%`, 26)), el('span', '', bone('100%', 14), bone('100%', 4))))));
 $('margot').append(face(app(WS.own)));
 $('apps').append(...WS.lasting.filter((id) => id !== WS.own).map((id) => app(id).name.length * 7.2).map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
 $('agents').append(...[150, 120, 170].map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
@@ -1771,6 +2081,7 @@ function draw(s) {
     const heads = el('div', '', ...['In progress', 'To merge', 'Staging', 'To release', 'Live'].map((t) => el('span', '', t)));
     return el('section', '', el('div', 'heads', el('h2', '', name), heads), ...s.projects.filter((p) => projects.includes(p.id)).map(project));
   }));
+  ciCount(s.projects.flatMap((p) => p.runs));
   kanban(s);
   strip(s);
   fold();
@@ -1803,14 +2114,16 @@ async function read() {
   clearTimeout(timer);
   timer = setTimeout(read, 10000);
 }
-// A workspace's root opens the view seen last, under its own address.
+// A workspace's root opens the view seen last, under its own address. Side by side, Tasks shows beside CI or Releases, whichever was chosen last.
 function view() {
   const asked = location.pathname.split('/').pop();
-  const id = !WS.themes.length ? 'tasks' : ['releases', 'tasks'].includes(asked) ? asked : memo.get('view', 'releases');
+  const id = !WS.themes.length ? 'tasks' : ['ci', 'releases', 'tasks'].includes(asked) ? asked : memo.get('view', 'releases');
   if (location.pathname !== url(`/${id}`) || location.hash) history.replaceState(null, '', url(`/${id}`));
   memo.set('view', id);
-  $('board').dataset.view = id;
+  if (id !== 'tasks') memo.set('left', id);
+  Object.assign($('board').dataset, { view: id, left: memo.get('left', 'releases') });
   for (const a of document.querySelectorAll('nav a')) a.dataset.view === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  readCi();
 }
 function go(id) { if (location.pathname !== url(`/${id}`)) history.pushState(null, '', url(`/${id}`)); view(); }
 for (const a of document.querySelectorAll('nav a')) a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a.dataset.view); };
@@ -1819,7 +2132,7 @@ view(); addEventListener('popstate', view);
 const above = new ResizeObserver(() => { fold(); document.documentElement.style.setProperty('--above', `${document.querySelector('.top').getBoundingClientRect().bottom + scrollY}px`); });
 above.observe(document.querySelector('.top'));
 read().then(() => { const was = sessionStorage.getItem(url('/agent')); if (was) show(JSON.parse(was)); }); setInterval(() => { fresh(); aging(); timing(); }, 1000);
-document.addEventListener('visibilitychange', read);
+document.addEventListener('visibilitychange', () => { read(); readCi(); });
 </script>
 </body>
 </html>
