@@ -12,7 +12,9 @@
     --page: #090909; --card: #19191b; --high: #29292c; --top: #4a4a50;
     --ink: rgb(250 250 250 / .95); --ink-2: rgb(255 255 255 / .7); --ink-3: rgb(255 255 255 / .55);
     --hair: rgb(255 255 255 / .07);
-    --wait: #f59e0b; --you: #e5487f; --live: #3ef6a6; --fail: #f2555a;
+    /* The logo's gradient fills the buttons that act, and its middle draws the lines. */
+    --margot: linear-gradient(135deg, #ff9a5a, #e5487f);
+    --wait: #f59e0b; --you: #f2716c; --live: #3ef6a6; --fail: #f2555a;
     --name: 168px; --badge: 72px;
     --cols: 1fr 1fr 1.25fr 1fr 1.45fr;
     --panel: clamp(680px, 44vw, 1080px);
@@ -233,7 +235,7 @@
   #ask .quiet input { position: static; width: 15px; height: 15px; margin: 0; opacity: 1; pointer-events: auto; accent-color: var(--you) }
   #ask .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
   #ask button { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
-  #ask button.go { background: var(--you); color: #fff }
+  #ask button.go { background: var(--margot); color: #fff }
   #ask button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
   #setup { inset: 0; width: min(600px, 100vw - 32px); height: fit-content; max-height: calc(100dvh - 48px); margin: auto; padding: 20px 18px 16px; overflow-y: auto }
   #setup-shade { inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: rgb(0 0 0 / .45) }
@@ -256,7 +258,7 @@
   .setup-row .tile { width: 28px; height: 28px; border-radius: 9px }
   .setup-row .tile svg { width: 16px; height: 16px }
   .setup-act { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
-  .setup-act.go { background: var(--you); color: #fff }
+  .setup-act.go { background: var(--margot); color: #fff }
   .setup-act:disabled { opacity: .45; cursor: default }
   .setup-act:focus-visible { outline: 2px solid rgb(255 255 255 / .75); outline-offset: 2px }
   #setup .setup-field { position: static; height: 34px; min-width: 0; padding: 0 10px; border: 0; border-radius: 9px; background: rgb(0 0 0 / .3); color: var(--ink); font: inherit; font-size: 13.5px; opacity: 1; pointer-events: auto; outline: 0 }
@@ -413,7 +415,7 @@
   .view .mic svg { width: 15px }
   .view .mic:hover { background: var(--top); color: var(--ink) }
   .view .mic:disabled { cursor: progress; opacity: .6 }
-  .view .mic.listening { background: var(--you); color: #fff; animation: breathe 1.8s ease-in-out infinite }
+  .view .mic.listening { background: var(--margot); color: #fff; animation: breathe 1.8s ease-in-out infinite }
   .view .heard { position: absolute; z-index: 2; max-width: min(520px, 80%); padding: 0 10px; border-radius: 7px; background: var(--top); color: var(--ink); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .view .heard[hidden], .view .mic[hidden] { display: none }
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
@@ -421,8 +423,8 @@
   #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
   #panel header.naming-on > :is(.mood, button:not(.act)) { display: none }
   #panel header button.act { width: auto; height: 34px; padding: 0 14px; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600 }
-  #panel header button.act.go { background: var(--you); color: #fff }
-  #panel header button.act.go:hover { background: var(--you); color: #fff; filter: brightness(1.1) }
+  #panel header button.act.go { background: var(--margot); color: #fff }
+  #panel header button.act.go:hover { background: var(--margot); color: #fff; filter: brightness(1.1) }
   /* Claude takes the mouse, for which xterm.js shows an arrow: the text is still there to select. */
   #screen, #screen .xterm:not(.xterm-cursor-pointer) { cursor: text }
   #screen { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; margin: 10px 4px 0 16px; padding-bottom: 12px; overflow: hidden }
@@ -430,7 +432,7 @@
   #screen > :is(p, .trust) { grid-row: 1 }
   #screen > .trust { display: grid; gap: 8px; justify-items: start; padding: 4px 2px 14px; color: var(--ink-2); font-size: 14px }
   #screen > .trust p:first-child { color: var(--ink); font-weight: 560 }
-  #screen > .trust button { height: 34px; margin-top: 6px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--you); color: #fff; font: inherit; font-weight: 600; cursor: pointer }
+  #screen > .trust button { height: 34px; margin-top: 6px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--margot); color: #fff; font: inherit; font-weight: 600; cursor: pointer }
   #screen > [hidden] { display: none }
   @media (width >= 1200px) { body[data-agent] { padding-right: calc(var(--panel) + 32px) } }
   /* A folded column leaves its room to the terminal: an open one keeps 340 px. */
@@ -1610,7 +1612,7 @@ function makeView(ask, into = $('screen')) {
   const css = getComputedStyle(document.documentElement);
   const term = new Terminal({
     fontFamily: 'Menlo, monospace', fontSize: innerWidth >= 2520 ? 15 : 13, macOptionClickForcesSelection: true, allowProposedApi: true,
-    theme: { background: css.getPropertyValue('--card').trim(), foreground: '#f2f2f2', selectionBackground: '#e5487f66' },
+    theme: { background: css.getPropertyValue('--card').trim(), foreground: '#f2f2f2', selectionBackground: `${css.getPropertyValue('--you').trim()}66` },
     linkHandler: { activate: (_, url) => window.open(url, '_blank', 'noopener') },
   });
   const fit = new FitAddon.FitAddon();
