@@ -12,6 +12,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import catalog
 import register
 import terminal
 
@@ -23,18 +24,13 @@ TOOLS = {
 }
 SIGNED_IN = {"claude": ["auth", "status", "--json"], "codex": ["login", "status"], "agy": ["login", "--status"]}
 OLLAMA_INSTALL = "curl -fsSL https://ollama.com/install.sh | sh"
-# Models worth an agent, the largest first: their size, their download and the GB of memory they take with an agent's context of 64k
-# tokens, from their GGUF header (weights, vision, the context's keys and values at two bytes, 1 GB of buffers). Edit it as better ones come out.
-LOCAL_MODELS = (
-    ("qwen3.5:122b", "122B, 10B active", 81, 84),
-    ("gpt-oss:120b", "117B, 5.1B active", 65, 69),
-    ("qwen3.5:35b-a3b-q8_0", "35B, 3B active, 8-bit", 39, 42),
-    ("qwen3.5:35b", "35B, 3B active", 22, 25),
-    ("qwen3.5:27b", "27B", 17, 23),
-    ("gpt-oss:20b", "21B, 3.6B active", 14, 17),
-    ("qwen3.5:9b", "9B", 7, 10),
-    ("qwen3.5:4b", "4B", 3, 7),
-)
+# A model's download, its name as $1: Ollama installed first when it is missing, and started when it does not answer.
+PULL = f"""export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin"
+command -v ollama >/dev/null || {{ {OLLAMA_INSTALL} || exit 1; }}
+ollama list >/dev/null 2>&1 || {{ [ "$(uname)" = Darwin ] && open -a Ollama 2>/dev/null; }} || (nohup ollama serve >/dev/null 2>&1 &)
+for _ in $(seq 30); do ollama list >/dev/null 2>&1 && break; sleep 1; done
+ollama pull "$1"
+"""
 PROPOSED = 3
 # What the system and the apps beside a model keep of the memory.
 RESERVE = 8 * 2**30
@@ -97,7 +93,7 @@ def ollama(path, asked=None):
 
 
 def local(fresh=False):
-    """Ollama's state, and the models it holds that call tools, as an agent must, with the memory each takes: what Ollama gives it when it runs, or else what LOCAL_MODELS says."""
+    """Ollama's state, and the models it holds that call tools, as an agent must, with the memory each takes: what Ollama gives it when it runs, or else what the catalog says."""
     global _local
     if not fresh and time.time() - _local[0] < LOCAL_S:
         return _local[1]
@@ -110,7 +106,7 @@ def local(fresh=False):
             running = {one["name"]: one.get("size", 0) for one in ollama("/api/ps").get("models", [])}
         except (OSError, ValueError, AttributeError):
             running = {}
-        known = {name: memory * 10**9 for name, _, _, memory in LOCAL_MODELS}
+        known = {one["name"]: one["memory"] * 10**9 for one in catalog.models(refresh=False)[0]}
         models = []
         for one in held:
             if one.get("digest") not in _capabilities:
@@ -244,19 +240,19 @@ def command(tool, act, model=""):
         return [terminal.find("brew"), "install", "tmux"]
     if act == "signin" and tool in TOOLS and installed(tool):
         return [terminal.find(tool), *TOOLS[tool]["signin"]]
-    if act == "pull" and tool == "ollama" and installed("ollama") and MODEL_NAME.fullmatch(str(model)):
-        return [terminal.find("ollama"), "pull", model]
+    if act == "pull" and tool == "ollama" and MODEL_NAME.fullmatch(str(model)):
+        return ["/bin/bash", "-c", PULL, "pull", model]
     return None
 
 
 def status(fresh=True):
     """What the setup shows, the tools read afresh unless only a provider changed. A provider's key never leaves this module."""
     states, held, room = tools(fresh), local(fresh=True), device()
-    names = {one["name"] for one in held["models"]}
-    fitting = [{"name": name, "about": about, "download": download, "memory": memory} for name, about, download, memory in LOCAL_MODELS if memory * 10**9 <= room["room"]]
+    (found, looking), names = catalog.models(), {one["name"] for one in held["models"]}
+    fitting = sorted((one for one in found if one["memory"] * 10**9 <= room["room"]), key=lambda one: (one["score"] is None, -(one["score"] or 0), -one["memory"]))
     return {
         "tools": [{"id": id, "name": one["name"], "state": states[id], "install": one["install"]} for id, one in TOOLS.items()],
         "brew": installed("brew"),
-        "ollama": {**held, "install": OLLAMA_INSTALL, "device": room, "fits": bool(fitting), "proposed": [one for one in fitting if not {one["name"], f"{one['name']}:latest"} & names][:PROPOSED]},
+        "ollama": {**held, "install": OLLAMA_INSTALL, "device": room, "known": bool(found), "looking": looking, "fits": bool(fitting), "proposed": [one for one in fitting if not {one["name"], f"{one['name']}:latest"} & names][:PROPOSED]},
         "providers": [{"id": one["id"], "name": one["name"], "url": one["url"], "models": one["models"], "key": bool(one.get("key"))} for one in providers()],
     }

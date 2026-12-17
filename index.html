@@ -237,6 +237,7 @@
   #ask button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
   #setup { inset: 0; width: min(600px, 100vw - 32px); height: fit-content; max-height: calc(100dvh - 48px); margin: auto; padding: 20px 18px 16px; overflow-y: auto }
   #setup::backdrop { background: rgb(0 0 0 / .45) }
+  #setup:focus { outline: 0 }
   #setup [hidden] { display: none !important }
   #setup h2 { padding: 0 6px; font-size: 17px; font-weight: 620 }
   #setup .setup-lead { padding: 2px 6px 6px; color: var(--ink-2); font-size: 14px; line-height: 1.45 }
@@ -257,15 +258,19 @@
   .setup-act { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
   .setup-act.go { background: var(--you); color: #fff }
   .setup-act:disabled { opacity: .45; cursor: default }
-  .setup-act:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
+  .setup-act:focus-visible { outline: 2px solid rgb(255 255 255 / .75); outline-offset: 2px }
   #setup .setup-field { position: static; height: 34px; min-width: 0; padding: 0 10px; border: 0; border-radius: 9px; background: rgb(0 0 0 / .3); color: var(--ink); font: inherit; font-size: 13.5px; opacity: 1; pointer-events: auto; outline: 0 }
   #setup .setup-field::placeholder { color: var(--ink-3) }
   #setup .setup-field:focus-visible { box-shadow: 0 0 0 2px var(--you) }
   #setup .setup-pull { display: flex; gap: 8px; padding: 2px 6px 6px 10px }
   #setup .setup-pull .setup-field { flex: 1 }
-  #setup .setup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 6px 4px 10px }
+  #setup .setup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 4px; padding: 14px; border-radius: 14px; background: rgb(255 255 255 / .04); box-shadow: inset 0 0 0 1px var(--hair) }
   #setup .setup-form > :is(p, div) { grid-column: 1 / -1 }
-  #setup .setup-form .setup-note { padding: 0; color: var(--wait) }
+  #setup .setup-form .setup-form-head { padding: 0; color: var(--ink); font-size: 14.5px; font-weight: 600 }
+  #setup .setup-form .setup-note { padding: 0 0 4px }
+  #setup #setup-said { color: var(--wait) }
+  #setup #setup-said:empty { display: none }
+  #setup .setup-form .setup-acts { margin-top: 2px }
   #setup .setup-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px }
   #setup .setup-console { height: 260px; margin-top: 10px; padding: 8px 4px 8px 10px; border-radius: 12px; background: var(--card) }
   #setup .setup-console > .view { position: relative; height: 100% }
@@ -533,29 +538,31 @@
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
 <div id="pace-menu" class="menu" popover role="dialog" aria-label="Model and effort of the agents to open"></div>
 <div id="ask" class="menu" popover role="alertdialog" aria-label="Confirm"></div>
-<div id="setup" class="menu" popover="manual" role="dialog" aria-labelledby="setup-title">
+<div id="setup" class="menu" popover="manual" role="dialog" aria-labelledby="setup-title" tabindex="-1">
   <h2 id="setup-title">Agents and models</h2>
   <p class="setup-lead">Margot runs each agent in one of these tools: install and sign in to those you want, or run a model of your own.</p>
   <p class="setup-head">Tools</p>
   <div id="setup-tools" class="setup-list"></div>
   <p class="setup-head">Local models</p>
+  <p class="setup-note">Free and private: they run on this computer, through Ollama.</p>
   <div id="setup-local" class="setup-list"></div>
-  <form id="setup-pull" class="setup-pull" hidden><input id="setup-model" class="setup-field" placeholder="Another model, as Ollama's library names it" autocomplete="off" spellcheck="false" aria-label="Model to download"><button class="setup-act">Download</button></form>
+  <form id="setup-pull" class="setup-pull"><input id="setup-model" class="setup-field" placeholder="Another model, as Ollama's library names it" autocomplete="off" spellcheck="false" aria-label="Model to install"><button class="setup-act">Install</button></form>
   <p id="setup-context" class="setup-note" hidden>An agent needs a context of 64k tokens or more, counted in the memory above: set it in Ollama's settings.</p>
   <p class="setup-head">Providers</p>
-  <p class="setup-note">A service that speaks Anthropic's API runs agents in Claude Code, with its address and key.</p>
   <div id="setup-providers" class="setup-list"></div>
-  <button id="setup-add" class="option add" type="button">Add a provider</button>
+  <button id="setup-add" class="option add" type="button">Add custom provider</button>
   <form id="setup-provider" class="setup-form" hidden>
+    <p class="setup-form-head">Custom provider</p>
+    <p class="setup-note">A service that speaks Anthropic's API, such as OpenRouter, runs agents in Claude Code with its own key.</p>
     <input name="name" class="setup-field" placeholder="Name" maxlength="40" autocomplete="off" aria-label="Name">
     <input name="url" class="setup-field" placeholder="Address, as https://openrouter.ai/api" autocomplete="off" spellcheck="false" aria-label="Address">
     <input name="key" class="setup-field" type="password" placeholder="API key" autocomplete="off" aria-label="API key">
     <input name="models" class="setup-field" placeholder="Models, separated by commas" autocomplete="off" spellcheck="false" aria-label="Models">
     <p id="setup-said" class="setup-note" role="status"></p>
-    <div class="setup-acts"><button id="setup-cancel" class="setup-act" type="button">Cancel</button><button class="setup-act go">Save</button></div>
+    <div class="setup-acts"><button id="setup-cancel" class="setup-act" type="button">Cancel</button><button id="setup-save" class="setup-act go">Add</button></div>
   </form>
   <div id="setup-console" class="setup-console" hidden></div>
-  <div class="setup-acts"><button id="setup-done" class="setup-act go" type="button">Done</button></div>
+  <div class="setup-acts"><button id="setup-done" class="setup-act" type="button">Done</button></div>
 </div>
 <div id="column-menu" class="menu" popover role="menu" aria-label="Column"></div>
 <div id="tip" role="tooltip" hidden></div>
@@ -2070,7 +2077,7 @@ function choose(s) {
     if (off) { row.firstChild.disabled = true; row.onclick = () => { $('pace-menu').hidePopover(); openSetup(); }; }
     return row;
   });
-  const add = el('button', 'option add', plusTile(), 'Add a provider');
+  const add = el('button', 'option add', plusTile(), 'Add custom provider');
   add.onclick = () => { $('pace-menu').hidePopover(); openSetup(true); };
   $('pace-menu').replaceChildren(
     ...group('Model', '', ...models),
@@ -2116,15 +2123,17 @@ function drawSetup(known) {
   const modelRow = (model, detail, takes, ...acts) => el('div', 'setup-row', mark('ollama/'), el('span', 'setup-what', el('b', '', model), el('small', '', detail)), el('small', '', takes), ...acts);
   if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '')));
   const here = `${name}, ${memory} GB of ${video ? 'video memory' : 'memory'}`;
-  if (!o.fits) rows.push(el('p', 'setup-note', `${here}: too little for a local model that runs an agent.`));
-  else if (o.proposed.length) rows.push(el('p', 'setup-note', `${here}: these models fit it, the largest first.`));
+  if (!o.known) rows.push(el('p', 'setup-note', o.looking ? 'Margot looks up the models worth an agent today.' : 'Margot could not reach Hugging Face or Ollama\'s library to suggest models.'));
+  else if (!o.fits) rows.push(el('p', 'setup-note', `${here}: too little for a local model that runs an agent.`));
+  else if (o.proposed.length) rows.push(el('p', 'setup-note', `${here}: these fit it, the best score first.`));
   rows.push(...o.proposed.map((one) => {
-    const b = setupAct('Download', true, `pull:${one.name}`, () => pull(one.name, `${one.download} GB on disk, and about ${one.memory} GB of ${ram} while an agent uses it`));
-    b.disabled ||= o.state !== 'ready';
-    return modelRow(one.name, `${one.about}, ${one.download} GB to download`, `about ${one.memory} GB of ${ram}`, b);
+    const detail = one.score == null ? `${one.about}, no score yet` : `${one.about}, SWE-bench ${one.score}%`;
+    const row = modelRow(one.name, detail, `about ${one.memory} GB of ${ram}`, setupAct('Install', true, `pull:${one.name}`, () => pull(one.name, `${one.download} GB on disk, and about ${one.memory} GB of ${ram} while an agent uses it`)));
+    tip(row.querySelector('.setup-what small'), 'SWE-bench Verified: the share of real GitHub issues it fixes alone, as its makers report it on Hugging Face');
+    return row;
   }));
   $('setup-local').replaceChildren(...rows);
-  $('setup-pull').hidden = $('setup-context').hidden = o.state !== 'ready';
+  $('setup-context').hidden = o.state !== 'ready';
   $('setup-pull').querySelector('button').disabled = Boolean(setupOf.running);
   $('setup-providers').replaceChildren(...known.providers.map((one) => setupRow(tile({ icon: 'globe' }), one.name, `${siteOf(one.url)}, ${one.models.length > 1 ? `${one.models.length} models` : one.models[0]}`, '', setupAct('Edit', false, `edit:${one.id}`, () => editProvider(one)), setupAct('Remove', false, `remove:${one.id}`, () => removeProvider(one)))));
   if (focused) $('setup').querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
@@ -2132,9 +2141,12 @@ function drawSetup(known) {
 async function install(tool, name, command) {
   if (await ask({ head: `Install ${name}?`, text: `Margot runs its official installer in a terminal below: ${command}`, yes: 'Install' })) runSetup({ tool, act: 'install' });
 }
+// A model installs Ollama first when it is missing, and opens it when it is not running.
 async function pull(model, takes) {
-  const text = takes ? `Ollama fetches it from its library: ${takes}.` : 'Ollama fetches it from its library, often several gigabytes.';
-  if (await ask({ head: `Download ${model}?`, text, yes: 'Download' })) runSetup({ tool: 'ollama', act: 'pull', model });
+  const state = setupOf.known?.ollama.state;
+  const size = takes ? `: ${takes}` : ', often several gigabytes';
+  const text = { missing: `Ollama runs local models on this computer: Margot runs its official installer, then downloads ${model}${size}.`, stopped: `Margot opens Ollama, then downloads ${model}${size}.` }[state] || `Ollama downloads it from its library${size}.`;
+  if (await ask({ head: state === 'missing' ? `Install Ollama and ${model}?` : `Install ${model}?`, text, yes: 'Install' })) runSetup({ tool: 'ollama', act: 'pull', model });
 }
 // Its terminal keeps reading while the setup is closed: Margot closes a view no page reads after ten minutes, and a download with it.
 function runSetup(asked) {
@@ -2162,9 +2174,11 @@ function editProvider(one) {
   f.key.placeholder = one?.key ? 'API key, kept unless you type another' : 'API key, if it asks for one';
   f.models.value = one?.models.join(', ') || '';
   $('setup-said').textContent = '';
+  $('setup-save').textContent = one ? 'Save' : 'Add';
   $('setup-provider').hidden = false;
   $('setup-add').hidden = true;
   f.name.focus();
+  $('setup-provider').scrollIntoView({ block: 'nearest' });
 }
 function closeProvider() {
   $('setup-provider').hidden = true;
@@ -2183,7 +2197,7 @@ function openSetup(adding) {
   localStorage.setItem('margot:setup', '1');
   if (!setupOf.known) $('setup-tools').replaceChildren(el('p', 'setup-note', 'Margot looks at what this computer has.'));
   if (!$('setup').matches(':popover-open')) $('setup').showPopover();
-  if (adding) editProvider(); else $('setup-done').focus();
+  if (adding) editProvider(); else $('setup').focus({ preventScroll: true });
   readSetup();
   clearInterval(setupOf.polling);
   setupOf.polling = setInterval(() => { if (!setupOf.running && !document.hidden) readSetup(); }, 5000);
@@ -2198,6 +2212,12 @@ $('setup-add').prepend(plusTile());
 $('setup-add').onclick = () => editProvider();
 $('setup-cancel').onclick = closeProvider;
 $('setup-done').onclick = closeSetup;
+// A press outside the setup closes it as Cancel would, but not while a question stands above it.
+addEventListener('pointerdown', (e) => {
+  if (!$('setup').matches(':popover-open') || $('ask').matches(':popover-open')) return;
+  const box = $('setup').getBoundingClientRect();
+  if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closeSetup();
+});
 // Escape closes the setup wherever the keyboard is, but in its terminal or in a question above it.
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !$('setup').matches(':popover-open') || $('ask').matches(':popover-open') || e.target.closest?.('.xterm')) return;
