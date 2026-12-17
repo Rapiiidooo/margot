@@ -4,6 +4,8 @@
 
 The colleague who knows where everything stands: one local page per workspace, with its releases, its tasks and the agents that work on them.
 
+![The tasks of a workspace, with the agent that works on one of them](docs/screenshots/agent.png)
+
 ```bash
 margot                       # opens http://localhost:4790, and starts it when it isn't running: the first time, with a workspace, Home
 margot new "Work"            # makes a workspace in workspaces/, or in the folder given after the name
@@ -37,6 +39,10 @@ A folder with a `workspace.json`. Only `name` is required. The last line of the 
 
 A project with a `base` branch is a repository: it takes a line in Releases, under its `theme`, and its trackers feed the board. `live` is the branch or `live_tag` the tag that its users have, `deploy` the workflow that releases it, `version` the file that names its version or `run_version` a form with `{number}`, `staging` the site that `base` deploys, `prose` a repository whose Markdown is the product, and `to_release` the words for what waits after `base`. A workflow run under way on GitHub hangs under the stop it works for: Live for `live`, Staging or To release for `base`, To merge for any other branch. It shows its time so far against the median of the last five successes of its workflow, the line unfolded links to it, and a click on it opens CI. A workspace without a repository shows its tasks alone. A window wide enough shows Tasks beside CI or Releases, whichever tab was chosen last: the bar between them sets the width of the left one, kept for each workspace as a share of the board, and a double click gives back the automatic one.
 
+![Releases: each repository from the work in progress to what its users have](docs/screenshots/releases.png)
+
+![Releases and Tasks side by side in a wide window](docs/screenshots/wide.png)
+
 ## CI
 
 The CI tab, before Releases, follows the GitHub Actions of every repository of the workspace while they run, and counts on its tab the runs under way, its light green while one runs and amber when one waits for an approval.
@@ -47,6 +53,8 @@ The CI tab, before Releases, follows the GitHub Actions of every repository of t
 
 The tab asks Margot every five seconds while it shows. Margot asks GitHub every ten seconds for the runs and the jobs under way, every 30 for the runners and every hour for the workflows' names, each time with the tag of the last answer, which GitHub does not count when nothing changed. The jobs of a run over are asked once.
 
+![CI: the runs under way with their jobs, the runners, and the last runs over](docs/screenshots/ci.png)
+
 ## Tasks
 
 A task comes from four places, and starts in the column its source gives it until the owner moves it. Its key is its project and its title, so a title reworded in its file loses its place, unlike one the page renames.
@@ -56,6 +64,8 @@ A task comes from four places, and starts in the column its source gives it unti
 - `tasks/todo*.md` and `docs/milestones.md` of each repository, never copied: `repository.backlog` reads them.
 
 `kanban.json` keeps the columns. The dots of a column rename it, make one after it, or remove it, its cards going back to the column their source gives them, except To do and In progress; a column of the page's own comes back when one is made under its name. A card with an agent sits in In progress: moved out, it loses its conversation, so that the next agent on it starts blank, which the page says once. `estimates.json` keeps the work left on a card, by its key. The check of a card closes its task. A line of `tasks.json` or `notes.json` goes at once. For a repository, a new agent, at medium effort, then removes the entry from the trackers and commits them by path. It leaves an entry that still holds open work, and the card says Not closed. Once the card is gone, Margot stops that agent and the task's own, if idle. The pencil of a card, or the one beside the panel's title once it is hovered, renames its task, which keeps its column, its estimate and its agent: a line of `tasks.json` or `notes.json` at once, and for a repository an agent, at medium effort, that rewords the entry and commits the trackers by path. The card shows the new title meanwhile, and says Not renamed if the agent leaves the entry as it was; `renaming.json` keeps each rename until Margot has followed it.
+
+![The board of tasks, with their estimates and their agents](docs/screenshots/tasks.png)
 
 ## Setup
 
@@ -68,6 +78,8 @@ The setup shows what the agents need on this computer. It opens by itself on a b
 
 A model of Ollama or of a provider runs in Claude Code, without an effort. The settings of its session, a file of `~/.config/margot/claude/` that only the owner reads, point it at the provider with `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, and name that model for each of Claude Code's roles.
 
+![The setup: tools, local models, image models and providers](docs/screenshots/setup.png)
+
 ## Agents
 
 Each project has a lasting agent, in the first line of agents. Margot has its own in every workspace, its mark beside the model menu: it starts in Margot's folder, changes the page or the workspace's `workspace.json` as it is asked, then restarts Margot. It costs nothing before its first message, and its role is a system prompt, so `/clear` gives a blank conversation that still knows its project. A card of the Priority column opens an agent on its task, and goes to In progress: on a task of `tasks.json`, the agent starts with its role and the task's title alone, as a system prompt, and waits for the owner's first words; on one of the trackers or of `notes.json`, it first says where the task stands, and waits for the owner's go before any change. A click on a card shows the agent it has. The square with a plus in the panel makes a task of the conversation shown: its title is asked in place of the panel's, the card goes to In progress with this agent, and a lasting agent's project opens a blank conversation next time. The check in the panel closes the task of a card, and for any other agent the conversation: it stops, and its project opens a blank one next time. The second line lists the other sessions of the workspace: those started in a terminal window stay there. The icon is the project, its dot the state: green works, and no longer pulses once the turn is over and a shell or a Monitor still runs, amber waits for the owner, grey is idle, none is off. Its row, its card and the panel say how long the agent has been in that state.
@@ -78,6 +90,10 @@ Each project has a lasting agent, in the first line of agents. Margot has its ow
 - The panel is the real terminal, drawn by xterm.js: questions and permission prompts are answered there. An image or a file pasted or dropped on it reaches the agent by its path, as a terminal hands it over: Margot keeps a copy for a day, in a temporary folder of the owner's alone. The bar on its left sets its width, kept for each workspace as a share of the window, and a double click gives back the automatic one, which grows as columns fold. Hiding it, or restarting Margot, leaves the agent running; closing the task or the conversation stops the agent, takes it off `claude agents` and hides the panel, the conversation staying in `claude --resume`. The page keeps its last six views drawn, and the server their `claude attach` with what it drew meanwhile, so coming back to one is instant; a view no page reads closes after ten minutes.
 - The microphone at the end of the line under the prompt, or ⌘⇧D (Ctrl+Shift+D off the Mac), types what the owner says into the prompt, unsent, in the browser's language, and stops after 30 seconds without a word. The page sends its sound to Margot, which transcribes it on this computer, whatever the browser: with Apple's speech model on macOS 26 or later, through `dictate.swift`, compiled at its first use with Apple's command line tools, and elsewhere with Vosk's, through `dictate.py`, on Linux and Windows. A missing model is offered for download, once: macOS fetches Apple's, and Margot fetches Vosk's library from PyPI and its model, each checked against its digest, into its cache folder. On ARM Linux, Vosk needs `libatomic1`.
 - Permissions are the owner's own settings. The page answers only to `localhost`, and takes orders only from itself.
+
+<img src="docs/screenshots/models.png" width="420" alt="The menu of models and efforts"> <img src="docs/screenshots/workspaces.png" width="420" alt="The menu of workspaces">
+
+<img src="docs/screenshots/dictation.png" width="600" alt="A prompt dictated to the agent">
 
 ## License
 
