@@ -25,7 +25,6 @@ KEPT = ("todo", "wip")
 # The largest model of each family, by the name its CLI takes: the first is the default.
 MODELS = {"claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
 EFFORTS = {"max": "Max", "xhigh": "X-high", "high": "High", "medium": "Medium", "low": "Low"}
-# The tool each family of MODELS runs in.
 TOOL = {"claude": "claude", "gpt": "codex", "gemini": "agy"}
 NAME_MAX, LABEL_MAX, TEXT_MAX = 60, 40, 300
 CLOSE_EFFORT = "medium"
@@ -389,10 +388,14 @@ class Workspace:
         """The models agents may open, those of Ollama and of the providers with what serves them, and the tools not set up yet for the others."""
         states, extra = setup.tools(), setup.choices()
         tool = {id: TOOL[id.split("-")[0]] for id in MODELS}
+        off = {id: setup.TOOLS[tool[id]]["name"] for id in MODELS if states[tool[id]] != "ready"}
+        # Those of Ollama and of the providers run in Claude Code, which needs no sign-in for them.
+        if states["claude"] == "missing":
+            off |= dict.fromkeys(extra, setup.TOOLS["claude"]["name"])
         return {
             "model": {**MODELS, **{id: name for id, (name, _) in extra.items()}},
             "via": {id: via for id, (_, via) in extra.items()},
-            "off": {id: setup.TOOLS[tool[id]]["name"] for id in MODELS if states[tool[id]] != "ready"},
+            "off": off,
         }
 
     def read_pace(self, choices=None):

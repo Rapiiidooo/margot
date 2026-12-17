@@ -7,7 +7,8 @@ import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REGISTER = Path(os.environ.get("MARGOT_REGISTER") or Path.home() / ".config" / "margot" / "workspaces.json")
+# Absolute, as the files kept beside it are named to Claude Code, which starts elsewhere; a link stays one, its folder kept.
+REGISTER = Path(os.environ.get("MARGOT_REGISTER") or Path.home() / ".config" / "margot" / "workspaces.json").expanduser().absolute()
 
 AGENTS = """# {name}
 

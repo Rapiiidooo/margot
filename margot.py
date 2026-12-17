@@ -19,7 +19,7 @@ import terminal
 from workspace import Workspace
 
 HERE = Path(__file__).resolve().parent
-REGISTER = Path(os.environ.get("MARGOT_REGISTER") or Path.home() / ".config" / "margot" / "workspaces.json")
+REGISTER = register.REGISTER
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4790
 # Read once, so that an open page reloads on a restart and never on a half-written edit.
 PAGE = (HERE / "index.html").read_text()
@@ -52,8 +52,8 @@ _screening = threading.Lock()
 def prune(name=None):
     """Closes the view named, and the views no page has read for a while or beyond the few kept."""
     with _screening:
-        # A page that lets a view go may still be read by it for a second.
-        idle = sorted((one for one in _screens.values() if not one.readers and one.id != name), key=lambda one: one.left)
+        # A page that lets a view go may still be read by it for a second. A setup's installer or download runs to its end, read or not.
+        idle = sorted((one for one in _screens.values() if not one.readers and one.id != name and (one.ended or not one.agent.startswith(("setup:install:", "setup:pull:")))), key=lambda one: one.left)
         gone = [one for one in _screens.values() if one.id == name] + [one for one in idle if one.ended or time.time() - one.left > KEPT_S]
         kept = [one for one in idle if one not in gone]
         gone += kept[: max(len(kept) - KEPT_VIEWS, 0)]
@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "trust":
                 return self.trust(at, asked["folder"], asked["cols"], asked["rows"])
             if path == "setup/run":
-                return self.run_setup(setup.command(asked["tool"], asked["act"], asked.get("model", "")), asked["tool"], asked["cols"], asked["rows"])
+                return self.run_setup(asked)
             if path == "setup/provider":
                 refused = setup.keep_provider(asked["name"], asked["url"], asked.get("key", ""), asked["models"], asked.get("was"))
                 return self.answer(refused.encode(), "text/plain; charset=utf-8", 409) if refused else self.answer(json.dumps(setup.status(fresh=False)).encode(), "application/json")
@@ -212,19 +212,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_screen(screen, start)
 
     def trust(self, at, folder, cols, rows):
-        """Opens Claude Code in a folder whose trust prompt was never accepted, for the owner to answer it in the page."""
+        """Opens Claude Code in a folder whose trust prompt was never accepted, for the owner to answer it in the page, on the provider of the model chosen, which needs no sign-in to Claude."""
         if not at.may_trust(folder) or not Path(folder).is_dir():
             return self.send_error(409)
-        screen = terminal.Screen(f"trust:{folder}", [terminal.find("claude")], cols, rows, folder=folder)
+        model = at.read_pace()["model"]
+        command = [terminal.find("claude"), *(("--settings", setup.settings(model)["settings"]) if "/" in model else ())]
+        screen = terminal.Screen(f"trust:{folder}", command, cols, rows, folder=folder)
         with _screening:
             _screens[screen.id] = screen
         self.send_screen(screen, 0)
 
-    def run_setup(self, command, tool, cols, rows):
-        """Runs what a button of the setup asks, an installer, a sign-in or a download, in a terminal the page shows."""
+    def run_setup(self, asked):
+        """Runs what a button of the setup asks, an installer, a sign-in or a download, in a terminal the page shows, or says why it does not."""
+        command = setup.command(asked["tool"], asked["act"], asked.get("model", ""))
         if not command:
-            return self.send_error(409)
-        screen = terminal.Screen(f"setup:{tool}", command, cols, rows, folder=str(Path.home()))
+            said = "That is not a model's name as Ollama's library writes one, such as qwen3.5:9b." if asked["act"] == "pull" else "Margot does not run that here."
+            return self.answer(said.encode(), "text/plain; charset=utf-8", 409)
+        screen = terminal.Screen(f"setup:{asked['act']}:{asked['tool']}", command, asked["cols"], asked["rows"], folder=str(Path.home()))
         with _screening:
             _screens[screen.id] = screen
         self.send_screen(screen, 0)
@@ -288,6 +292,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     if not WORKSPACES:
+        if REGISTER.exists() and json.loads(REGISTER.read_text()):
+            sys.exit("Margot opened none of its workspaces: the lines above say why.")
         create(FIRST)
     try:
         os.setsid()  # Started by the command, it outlives the terminal or the session that called it.

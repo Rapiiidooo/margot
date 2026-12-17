@@ -236,7 +236,7 @@
   #ask button.go { background: var(--you); color: #fff }
   #ask button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
   #setup { inset: 0; width: min(600px, 100vw - 32px); height: fit-content; max-height: calc(100dvh - 48px); margin: auto; padding: 20px 18px 16px; overflow-y: auto }
-  #setup::backdrop { background: rgb(0 0 0 / .45) }
+  #setup-shade { inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: rgb(0 0 0 / .45) }
   #setup:focus { outline: 0 }
   #setup [hidden] { display: none !important }
   #setup h2 { padding: 0 6px; font-size: 17px; font-weight: 620 }
@@ -448,8 +448,7 @@
     [data-agent] main:not([data-view=ci]) #ci, [data-agent] main:not([data-view=releases]) #themes, [data-agent] main:not([data-view=tasks]) .kanban, [data-agent] #gutter { display: none }
   }
 
-  #tip { position: fixed; z-index: 2; width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
-  #tip[hidden] { display: none }
+  #tip { position: fixed; inset: auto; margin: 0; border: 0; color: var(--ink); width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
 
   /* One light crosses every shape at once: the gradient belongs to the window, not to the shape. */
   .bone { display: block; border-radius: 7px; background: linear-gradient(100deg, rgb(255 255 255 / .06) 42%, rgb(255 255 255 / .15) 50%, rgb(255 255 255 / .06) 58%) fixed 0 0 / 200vw 100%; animation: sheen 1.7s linear infinite }
@@ -538,22 +537,23 @@
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
 <div id="pace-menu" class="menu" popover role="dialog" aria-label="Model and effort of the agents to open"></div>
 <div id="ask" class="menu" popover role="alertdialog" aria-label="Confirm"></div>
+<div id="setup-shade" popover="manual"></div>
 <div id="setup" class="menu" popover="manual" role="dialog" aria-labelledby="setup-title" tabindex="-1">
   <h2 id="setup-title">Agents and models</h2>
-  <p class="setup-lead">Margot runs each agent in one of these tools: install and sign in to those you want, or run a model of your own.</p>
+  <p class="setup-lead">Install and sign in to the tools your agents run in, or add a model of your own.</p>
   <p class="setup-head">Tools</p>
   <div id="setup-tools" class="setup-list"></div>
   <p class="setup-head">Local models</p>
   <p class="setup-note">Free and private: they run on this computer, through Ollama.</p>
   <div id="setup-local" class="setup-list"></div>
   <form id="setup-pull" class="setup-pull"><input id="setup-model" class="setup-field" placeholder="Another model, as Ollama's library names it" autocomplete="off" spellcheck="false" aria-label="Model to install"><button class="setup-act">Install</button></form>
-  <p id="setup-context" class="setup-note" hidden>An agent needs a context of 64k tokens or more, counted in the memory above: set it in Ollama's settings.</p>
+  <p id="setup-context" class="setup-note" hidden>Agents need a 64k context, counted above: set it in Ollama's settings.</p>
   <p class="setup-head">Providers</p>
   <div id="setup-providers" class="setup-list"></div>
   <button id="setup-add" class="option add" type="button">Add custom provider</button>
   <form id="setup-provider" class="setup-form" hidden>
     <p class="setup-form-head">Custom provider</p>
-    <p class="setup-note">A service that speaks Anthropic's API, such as OpenRouter, runs agents in Claude Code with its own key.</p>
+    <p class="setup-note">A service with Anthropic's API, such as OpenRouter, runs agents in Claude Code.</p>
     <input name="name" class="setup-field" placeholder="Name" maxlength="40" autocomplete="off" aria-label="Name">
     <input name="url" class="setup-field" placeholder="Address, as https://openrouter.ai/api" autocomplete="off" spellcheck="false" aria-label="Address">
     <input name="key" class="setup-field" type="password" placeholder="API key" autocomplete="off" aria-label="API key">
@@ -565,7 +565,7 @@
   <div class="setup-acts"><button id="setup-done" class="setup-act" type="button">Done</button></div>
 </div>
 <div id="column-menu" class="menu" popover role="menu" aria-label="Column"></div>
-<div id="tip" role="tooltip" hidden></div>
+<div id="tip" role="tooltip" popover="manual"></div>
 <script src="/xterm.js"></script>
 <script src="/addon-fit.js"></script>
 <script src="/addon-unicode11.js"></script>
@@ -581,12 +581,13 @@ function point(node) {
   if (node === hinted) return;
   clearTimeout(hint);
   hinted = node;
-  $('tip').hidden = true;
+  if ($('tip').matches(':popover-open')) $('tip').hidePopover();
   if (node) hint = setTimeout(() => {
     if (!node.isConnected) return;
     const box = $('tip');
     box.textContent = node.dataset.tip;
-    box.hidden = false;
+    // Shown last, it stands above the dialogs open.
+    box.showPopover();
     const at = node.getBoundingClientRect();
     box.style.left = `${Math.max(8, Math.min(at.left + (at.width - box.offsetWidth) / 2, innerWidth - box.offsetWidth - 8))}px`;
     const end = at.height > innerHeight / 2 ? at.top + at.height / 2 + 40 : at.bottom;  // A tall bar is held by its middle.
@@ -1295,8 +1296,8 @@ function kanban(s) {
   if (held || heldColumn || composing || editing || now === shown) return;
   shown = now;
   const names = Object.keys(s.kanban);
-  // A column made or taken away, here or in another page, is drawn again with the page.
-  if ([...names].sort().join() !== columns.map((c) => c.id).sort().join()) return location.reload();
+  // A column made or taken away, here or in another page, is drawn again with the page, once the setup's command has ended.
+  if ([...names].sort().join() !== columns.map((c) => c.id).sort().join()) { if (setupOf.running) shown = ''; else location.reload(); return; }
   if (order().join() !== names.join()) for (const id of names) place(columns.find((c) => c.id === id).box, null);
   const called = { ...COLUMNS, ...s.labels };
   memo.set('columns', names.map((id) => [id, called[id]]));
@@ -1637,10 +1638,11 @@ function makeView(ask, into = $('screen')) {
     if (!screen) term.reset();
     fit.fit();
     let ended = false;
+    let refusal = '';
     try {
       const { cols, rows } = term;
       const r = await post(ask.tool ? '/setup/run' : ask.folder ? '/trust' : '/screen', { ...ask, cols, rows, screen, at: got }, mine.signal);
-      if (!r.ok) throw new Error(r.status);
+      if (!r.ok) { if (ask.tool && r.status === 409) refusal = await r.text(); throw new Error(r.status); }
       // A view the server no longer holds starts again, on a blank terminal.
       if (r.headers.get('X-Screen') !== screen || Number(r.headers.get('X-Screen-From')) !== got) { term.reset(); got = 0; }
       screen = r.headers.get('X-Screen');
@@ -1653,7 +1655,7 @@ function makeView(ask, into = $('screen')) {
     if (!ended) return;
     screen = '';
     got = 0;
-    if (ask.tool) return ask.ended?.();
+    if (ask.tool) return ask.ended?.(refusal);
     term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?25h\x1b[0m', () => {
       // Claude leaves the cursor above its last lines, so the end of the text is looked for.
       const { active } = term.buffer;
@@ -1732,8 +1734,9 @@ function makeView(ask, into = $('screen')) {
   }
   return view;
 }
-// A page that goes frees the views it kept.
-addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); setupOf.view?.drop(); });
+// A page that goes frees the views it kept, but the setup's command, which the server runs to its end; one that comes back from the cache reads again.
+addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); setupOf.view?.pause(); });
+addEventListener('pageshow', (e) => { if (e.persisted && setupOf.running) location.reload(); });
 for (const [id, path, text, act] of [
   ['panel-rename', PENCIL, 'Rename the task', () => retitle()],
   ['panel-task', '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M9 6.2v5.6M6.2 9h5.6"/>', 'Make a task of this conversation', () => adopt()],
@@ -2083,11 +2086,11 @@ function choose(s) {
     ...group('Model', '', ...models),
     add,
     ...(Object.keys(s.choices.effort).length ? group('Effort', 'steps', ...Object.entries(s.choices.effort).reverse().map(([id, name]) => radio('effort', id, '', name))) : []));
-  if (at) $('pace-menu').querySelector(`[name=${at}]:checked`).focus();
+  if (at) $('pace-menu').querySelector(`[name=${at}]:checked`)?.focus();
 }
 const TOOL_MARKS = { claude: 'claude', codex: 'gpt', agy: 'gemini' };
 const TOOL_STATES = { ready: ['Ready', 'ok'], missing: ['Not installed', ''], 'signed-out': ['Signed out', 'no'], tmux: ['Needs tmux', 'no'] };
-const setupOf = { known: null, running: '', view: null, polling: 0, was: null };
+const setupOf = { known: null, drawn: '', running: '', view: null, polling: 0, was: null };
 const gigabytes = (bytes) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
 const siteOf = (address) => { try { return new URL(address).host; } catch { return address; } };
 const setupRow = (face, name, state, cls, ...acts) => el('div', 'setup-row', face, el('b', '', name), el('small', cls, state), ...acts);
@@ -2104,7 +2107,11 @@ async function readSetup() {
   const r = await fetch(url('/setup.json')).catch(() => null);
   if (r?.ok) drawSetup(await r.json());
 }
+// Drawn again only when it changed, as a redraw under a press would lose its click.
 function drawSetup(known) {
+  const drawing = JSON.stringify([known, setupOf.running]);
+  if (drawing === setupOf.drawn) return;
+  setupOf.drawn = drawing;
   const focused = document.activeElement?.closest('.setup-list') && document.activeElement.dataset.key;
   setupOf.known = known;
   $('setup-tools').replaceChildren(...known.tools.map((t) => {
@@ -2148,15 +2155,16 @@ async function pull(model, takes) {
   const text = { missing: `Ollama runs local models on this computer: Margot runs its official installer, then downloads ${model}${size}.`, stopped: `Margot opens Ollama, then downloads ${model}${size}.` }[state] || `Ollama downloads it from its library${size}.`;
   if (await ask({ head: state === 'missing' ? `Install Ollama and ${model}?` : `Install ${model}?`, text, yes: 'Install' })) runSetup({ tool: 'ollama', act: 'pull', model });
 }
-// Its terminal keeps reading while the setup is closed: Margot closes a view no page reads after ten minutes, and a download with it.
+// Its terminal keeps reading while the setup is closed, and the server runs an installer or a download to its end once the page has gone.
 function runSetup(asked) {
   setupOf.view?.drop();
   setupOf.running = asked.tool;
-  drawSetup(setupOf.known);
+  if (setupOf.known) drawSetup(setupOf.known);
   $('setup-console').hidden = false;
-  const v = setupOf.view = makeView({ ...asked, ended() {
+  const v = setupOf.view = makeView({ ...asked, ended(refusal) {
     setupOf.running = '';
-    v.term.write('\r\n\x1b[2mFinished: Margot looks again at what is set up.\x1b[0m\x1b[?25l\r\n');
+    v.term.write(refusal ? `${refusal}\x1b[?25l\r\n` : '\r\n\x1b[2mFinished: Margot looks again at what is set up.\x1b[0m\x1b[?25l\r\n');
+    if (setupOf.known) drawSetup(setupOf.known);
     readSetup();
     read();
   } }, $('setup-console'));
@@ -2196,35 +2204,44 @@ async function removeProvider(one) {
 function openSetup(adding) {
   localStorage.setItem('margot:setup', '1');
   if (!setupOf.known) $('setup-tools').replaceChildren(el('p', 'setup-note', 'Margot looks at what this computer has.'));
-  if (!$('setup').matches(':popover-open')) $('setup').showPopover();
+  if (!$('setup').matches(':popover-open')) { $('setup-shade').showPopover(); $('setup').showPopover(); }
   if (adding) editProvider(); else $('setup').focus({ preventScroll: true });
   readSetup();
-  clearInterval(setupOf.polling);
-  setupOf.polling = setInterval(() => { if (!setupOf.running && !document.hidden) readSetup(); }, 5000);
+  pollSetup();
+}
+// Each look waits for the one before, as the tools' checks may take seconds.
+function pollSetup() {
+  clearTimeout(setupOf.polling);
+  setupOf.polling = setTimeout(async () => {
+    if (!setupOf.running && !document.hidden) await readSetup();
+    if ($('setup').matches(':popover-open')) pollSetup();
+  }, 5000);
 }
 function closeSetup() {
-  clearInterval(setupOf.polling);
+  clearTimeout(setupOf.polling);
   closeProvider();
   $('setup').hidePopover();
+  $('setup-shade').hidePopover();
   read();
 }
 $('setup-add').prepend(plusTile());
 $('setup-add').onclick = () => editProvider();
 $('setup-cancel').onclick = closeProvider;
 $('setup-done').onclick = closeSetup;
-// A press outside the setup closes it as Cancel would, but not while a question stands above it.
-addEventListener('pointerdown', (e) => {
-  if (!$('setup').matches(':popover-open') || $('ask').matches(':popover-open')) return;
-  const box = $('setup').getBoundingClientRect();
-  if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closeSetup();
-});
-// Escape closes the setup wherever the keyboard is, but in its terminal or in a question above it.
+// A popover's backdrop lets the pointer through: the shade keeps clicks from the page behind, and one on it closes the setup as Done does,
+// unless it answers a question above.
+let shading = false;
+$('setup-shade').onpointerdown = () => { shading = !$('ask').matches(':popover-open'); };
+$('setup-shade').onclick = () => { if (shading) closeSetup(); };
+// Escape closes the setup wherever the keyboard is, before an agent's terminal behind it gets the key, but in its own terminal or in a question above it.
 addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || !$('setup').matches(':popover-open') || $('ask').matches(':popover-open') || e.target.closest?.('.xterm')) return;
+  if (e.key !== 'Escape' || !$('setup').matches(':popover-open') || $('ask').matches(':popover-open') || e.target.closest?.('#setup-console')) return;
   e.preventDefault();
+  e.stopPropagation();
   closeSetup();
-});
-$('setup-pull').onsubmit = (e) => { e.preventDefault(); const model = $('setup-model').value.trim(); if (model) pull(model); };
+}, true);
+// A command copied from Ollama's library gives its model.
+$('setup-pull').onsubmit = (e) => { e.preventDefault(); const model = $('setup-model').value.trim().replace(/^ollama\s+(?:run|pull)\s+/, ''); if (model) pull(model); };
 $('setup-provider').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target.elements;
@@ -2368,9 +2385,10 @@ view(); addEventListener('popstate', view);
 // The columns of Tasks end where the agent's panel does, under however many lines the strip takes.
 const above = new ResizeObserver(() => { fold(); document.documentElement.style.setProperty('--above', `${document.querySelector('.top').getBoundingClientRect().bottom + scrollY}px`); });
 above.observe(document.querySelector('.top'));
-read().then(() => {
+// The setup opens over an agent's panel once it is drawn, as its terminal takes the keyboard.
+read().then(async () => {
   const was = sessionStorage.getItem(url('/agent'));
-  if (was) show(JSON.parse(was));
+  if (was) await show(JSON.parse(was));
   if (now && (!localStorage.getItem('margot:setup') || Object.keys(now.choices.model).every((id) => now.choices.off[id]))) openSetup();
 }); setInterval(() => { fresh(); aging(); timing(); }, 1000);
 document.addEventListener('visibilitychange', () => { read(); readCi(); });

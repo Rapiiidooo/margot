@@ -1,4 +1,5 @@
 """The local models worth an agent, as Hugging Face and Ollama's library say today: each family's newest version that Ollama holds, the memory it takes and its score."""
+import http.client
 import json
 import math
 import re
@@ -24,13 +25,15 @@ VALUE_BYTES, BUFFERS = 2, 10**9
 HOPS, HEAD, HEAD_MAX = 5, 2 << 20, 32 << 20
 FRESH_S, RETRY_S, WEB_S = 86400, 600, 20
 CACHE = dictation.CACHE / "models.json"
+# What the network, a server or a page cut short may raise during a lookup.
+FAILURES = (OSError, ValueError, LookupError, TypeError, AttributeError, struct.error, http.client.HTTPException)
 _looking, _tried = threading.Lock(), [0.0]
 
 
-def fetch(url, headers=None, limit=-1):
+def fetch(url, headers=None, limit=None):
     """An address's answer, `limit` bytes at most: a server that ignores a range would otherwise send a whole model."""
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "margot", **(headers or {})}), timeout=WEB_S) as answer:
-        return answer.read(limit)
+        return answer.read() if limit is None else answer.read(limit)
 
 
 def hub(repo):
@@ -38,13 +41,19 @@ def hub(repo):
 
 
 def versions(repo):
-    """A model's versions on Hugging Face, from the one named to the newest, with what each page says."""
+    """A model's versions on Hugging Face, from the one named to the newest, with what each page says, and whether a newer one's page could not be read."""
     found = []
     while repo and len(found) <= HOPS and repo not in (one["id"] for one in found):
-        page = hub(repo)
+        try:
+            page = hub(repo)
+        except FAILURES as error:
+            if not found:
+                raise
+            # A version taken down or kept to some ends the line; any other failure may pass.
+            return found, not (isinstance(error, urllib.error.HTTPError) and error.code in (401, 403, 404))
         found.append({"id": repo, "page": page})
         repo = (page.get("cardData") or {}).get("new_version")
-    return found
+    return found, False
 
 
 def tags_of(repo):
@@ -146,51 +155,67 @@ def score(page):
 
 
 def newest(family, measured):
-    """A family's newest version that Ollama's library holds, with its size, its memory and its score."""
-    for version in reversed(versions(family)):
+    """A family's newest version that Ollama's library holds, with its size, its memory and its score, and whether a lookup failed on the way."""
+    chain, failed = versions(family)
+    for version in reversed(chain):
         for tag in tags_of(version["id"]):
-            found = manifest(tag)
-            if not found:
-                continue
-            layers = {layer["mediaType"].rsplit(".", 1)[-1]: layer for layer in found["layers"]}
-            model = layers["model"]
-            if model["digest"] not in measured:
-                measured[model["digest"]] = measure(tag, model)
-            weights = model["size"] + layers.get("projector", {}).get("size", 0)
-            return {"name": tag, "repo": version["id"], "about": about(version["id"]), "download": round(weights / 10**9), "memory": math.ceil((weights + measured[model["digest"]] + BUFFERS) / 10**9), "score": score(version["page"])}
-    return None
+            try:
+                found = manifest(tag)
+                if not found:
+                    continue
+                layers = {layer["mediaType"].rsplit(".", 1)[-1]: layer for layer in found["layers"]}
+                model = layers["model"]
+                # The memory a model takes depends on the context counted.
+                measuring = f"{model['digest']}:{CONTEXT}"
+                if measuring not in measured:
+                    measured[measuring] = measure(tag, model)
+                weights = model["size"] + layers.get("projector", {}).get("size", 0)
+                return {"name": tag, "repo": version["id"], "about": about(version["id"]), "download": round(weights / 10**9), "memory": math.ceil((weights + measured[measuring] + BUFFERS) / 10**9), "score": score(version["page"])}, failed
+            except FAILURES as error:
+                print(f"{tag}: {error!r}", file=sys.stderr)
+                failed = True
+    return None, failed
 
 
-def look():
-    """Looks the families up again and keeps what it found beside Margot's other caches."""
+def read():
     try:
         kept = json.loads(CACHE.read_text())
     except (OSError, ValueError):
-        kept = {}
-    measured = kept.get("measured", {})
+        return {}
+    return kept if isinstance(kept, dict) else {}
+
+
+def look():
+    """Looks the families up again and keeps what it found beside Margot's other caches: a family that failed keeps what was found before, and is looked up again within minutes, not the next day."""
+    kept = read()
+    measured = kept["measured"] if isinstance(kept.get("measured"), dict) else {}
+    before = {one.get("family"): one for one in kept.get("models", []) if isinstance(one, dict)}
 
     def one(family):
         try:
             return newest(family, measured)
-        except (OSError, ValueError, KeyError, TypeError, struct.error) as error:
+        except Exception as error:  # Whatever one family meets, the others are kept.
             print(f"{family}: {error!r}", file=sys.stderr)
-            return None
+            return None, True
 
     with ThreadPoolExecutor(len(FAMILIES)) as pool:
-        models = [found for found in pool.map(one, FAMILIES) if found]
+        found = list(pool.map(one, FAMILIES))
+    models = []
+    for family, (model, failed) in zip(FAMILIES, found):
+        if failed and family in before:
+            models.append(before[family])
+        elif model:
+            models.append({**model, "family": family})
     if models:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         draft = CACHE.with_suffix(".tmp")
-        draft.write_text(json.dumps({"at": time.time(), "models": models, "measured": measured}, indent=1) + "\n")
+        draft.write_text(json.dumps({"at": kept.get("at", 0) if any(failed for _, failed in found) else time.time(), "models": models, "measured": measured}, indent=1) + "\n")
         draft.replace(CACHE)
 
 
 def models(refresh=True):
     """The models found last, and whether Margot looks them up again, which `refresh` does in the background once they are a day old."""
-    try:
-        kept = json.loads(CACHE.read_text())
-    except (OSError, ValueError):
-        kept = {}
+    kept = read()
     stale = time.time() - kept.get("at", 0) > FRESH_S and time.time() - _tried[0] > RETRY_S
     if refresh and stale and _looking.acquire(blocking=False):
         _tried[0] = time.time()
@@ -202,4 +227,4 @@ def models(refresh=True):
                 _looking.release()
 
         threading.Thread(target=again, daemon=True).start()
-    return kept.get("models", []), _looking.locked()
+    return [one for one in kept.get("models", []) if isinstance(one, dict) and {"name", "about", "download", "memory", "score"} <= one.keys()], _looking.locked()

@@ -1,13 +1,15 @@
 """What the agents need on this computer: the tools they run in, signed in, a local model server, and the owner's own providers."""
-import functools
 import hashlib
+import http.client
 import json
 import os
 import platform
 import re
 import subprocess
+import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -16,7 +18,6 @@ import catalog
 import register
 import terminal
 
-# Each tool's official installer, and the arguments that sign it in.
 TOOLS = {
     "claude": {"name": "Claude Code", "install": "curl -fsSL https://claude.ai/install.sh | bash", "signin": ["auth", "login"]},
     "codex": {"name": "Codex", "install": "curl -fsSL https://chatgpt.com/codex/install.sh | sh", "signin": ["login"]},
@@ -25,7 +26,8 @@ TOOLS = {
 SIGNED_IN = {"claude": ["auth", "status", "--json"], "codex": ["login", "status"], "agy": ["login", "--status"]}
 OLLAMA_INSTALL = "curl -fsSL https://ollama.com/install.sh | sh"
 # A model's download, its name as $1: Ollama installed first when it is missing, and started when it does not answer.
-PULL = f"""export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin"
+PULL = f"""set -o pipefail
+export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin"
 command -v ollama >/dev/null || {{ {OLLAMA_INSTALL} || exit 1; }}
 ollama list >/dev/null 2>&1 || {{ [ "$(uname)" = Darwin ] && open -a Ollama 2>/dev/null; }} || (nohup ollama serve >/dev/null 2>&1 &)
 for _ in $(seq 30); do ollama list >/dev/null 2>&1 && break; sleep 1; done
@@ -34,8 +36,6 @@ ollama pull "$1"
 PROPOSED = 3
 # What the system and the apps beside a model keep of the memory.
 RESERVE = 8 * 2**30
-OLLAMA = (os.environ.get("OLLAMA_HOST") or "127.0.0.1:11434").replace("0.0.0.0", "127.0.0.1").rstrip("/")
-OLLAMA_URL = OLLAMA if "://" in OLLAMA else f"http://{OLLAMA}"
 # Ollama on this computer, never through a proxy of the environment.
 LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 PROVIDERS = register.REGISTER.parent / "providers.json"
@@ -44,9 +44,28 @@ SETTINGS = register.REGISTER.parent / "claude"
 ROLES = ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL")
 MODEL_NAME = re.compile(r"\w[\w.:/-]{0,99}")
 NAME_MAX, MODELS_MAX = 40, 20
-TOOLS_S, LOCAL_S, CHECK_S, OLLAMA_S = 60, 20, 15, 2
-_tools, _local, _capabilities = (0, {}), (0, {}), {}
+TOOLS_S, RECHECK_S, LOCAL_S, CHECK_S, OLLAMA_S, DEVICE_S = 60, 4, 20, 15, 2, 60
+_tools, _local, _device, _capabilities = (0, {}), (0, {}), (0, {}), {}
 _checking, _keeping = threading.Lock(), threading.Lock()
+
+
+def ollama_address(value):
+    """Where Ollama listens, from `OLLAMA_HOST` read as Ollama reads it: port 11434 unless a port, or a scheme's own, says otherwise."""
+    scheme, found, rest = value.strip().partition("://")
+    if not found:
+        scheme, rest = "http", value.strip()
+    split = urllib.parse.urlsplit(f"//{rest}")
+    try:
+        port = split.port
+    except ValueError:
+        port = None
+    port = port or ({"http": 80, "https": 443}.get(scheme, 11434) if found else 11434)
+    # An address that means every interface to a server is this computer to a client.
+    host = {"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "::1"}.get(split.hostname or "", split.hostname)
+    return f"{scheme}://{f'[{host}]' if ':' in host else host}:{port}{split.path.rstrip('/')}"
+
+
+OLLAMA_URL = ollama_address(os.environ.get("OLLAMA_HOST", ""))
 
 
 def installed(name):
@@ -76,20 +95,37 @@ def state_of(tool):
     return "signed-out" if signed_in(tool) is False else "ready"
 
 
-def tools(fresh=False):
-    """Each tool's state, `ready`, `missing`, `signed-out` or `tmux`, kept a minute, as every page asks it every few seconds."""
+def check():
     global _tools
-    with _checking:
-        if fresh or time.time() - _tools[0] > TOOLS_S:
-            with ThreadPoolExecutor(len(TOOLS)) as pool:
-                _tools = (time.time(), dict(zip(TOOLS, pool.map(state_of, TOOLS))))
-        return _tools[1]
+    with ThreadPoolExecutor(len(TOOLS)) as pool:
+        _tools = (time.time(), dict(zip(TOOLS, pool.map(state_of, TOOLS))))
+
+
+def tools(fresh=False):
+    """Each tool's state, `ready`, `missing`, `signed-out` or `tmux`, as a check takes seconds: `fresh` waits for states a few seconds old at most, as the setup asks, and a board takes the last ones, read again in the background once a minute old."""
+    if fresh and time.time() - _tools[0] > RECHECK_S or not _tools[1]:
+        with _checking:
+            if time.time() - _tools[0] > RECHECK_S or not _tools[1]:
+                check()
+    elif time.time() - _tools[0] > TOOLS_S and _checking.acquire(blocking=False):
+
+        def again():
+            try:
+                check()
+            finally:
+                _checking.release()
+
+        threading.Thread(target=again, daemon=True).start()
+    return _tools[1]
 
 
 def ollama(path, asked=None):
     body = json.dumps(asked).encode() if asked is not None else None
-    with LOCAL.open(urllib.request.Request(f"{OLLAMA_URL}{path}", data=body, headers={"Content-Type": "application/json"}), timeout=OLLAMA_S) as answer:
-        return json.loads(answer.read())
+    try:
+        with LOCAL.open(urllib.request.Request(f"{OLLAMA_URL}{path}", data=body, headers={"Content-Type": "application/json"}), timeout=OLLAMA_S) as answer:
+            return json.loads(answer.read())
+    except http.client.HTTPException as error:  # what another server on Ollama's port may answer
+        raise OSError(error) from error
 
 
 def local(fresh=False):
@@ -99,24 +135,23 @@ def local(fresh=False):
         return _local[1]
     try:
         held = ollama("/api/tags")["models"]
-    except (OSError, ValueError, KeyError, TypeError):
-        found = {"state": "stopped" if installed("ollama") or Path("/Applications/Ollama.app").exists() else "missing", "models": []}
-    else:
         try:
             running = {one["name"]: one.get("size", 0) for one in ollama("/api/ps").get("models", [])}
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
             running = {}
         known = {one["name"]: one["memory"] * 10**9 for one in catalog.models(refresh=False)[0]}
         models = []
         for one in held:
             if one.get("digest") not in _capabilities:
                 try:
-                    _capabilities[one.get("digest")] = ollama("/api/show", {"model": one["name"]}).get("capabilities", [])
-                except (OSError, ValueError, KeyError, AttributeError):
+                    _capabilities[one.get("digest")] = ollama("/api/show", {"model": one["name"]}).get("capabilities") or []
+                except (OSError, ValueError, LookupError, AttributeError):
                     continue
             if "tools" in _capabilities[one.get("digest")]:
                 models.append({"name": one["name"], "size": one.get("size", 0), "running": one["name"] in running, "memory": running.get(one["name"]) or known.get(one["name"], 0)})
         found = {"state": "ready", "models": models}
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+        found = {"state": "stopped" if installed("ollama") or Path("/Applications/Ollama.app").exists() else "missing", "models": []}
     _local = (time.time(), found)
     return found
 
@@ -140,9 +175,11 @@ def cards():
     return (found[0][0] if len(found) == 1 else f"{len(found)} × {found[0][0]}", sum(size for _, size in found)) if found else None
 
 
-@functools.cache
 def device():
-    """This computer, and the room a model has on it: on a Mac, the memory its GPU may use, three quarters unless `iogpu.wired_limit_mb` says; an NVIDIA card's own; or else the memory the system leaves."""
+    """This computer, and the room a model has on it, read again each minute: on a Mac, the memory its GPU may use, three quarters unless `iogpu.wired_limit_mb` says; an NVIDIA card's own; or else the memory the system leaves."""
+    global _device
+    if time.time() - _device[0] < DEVICE_S:
+        return _device[1]
     memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     name, room, video = "This computer", memory - RESERVE, False
     if platform.system() == "Darwin":
@@ -152,12 +189,13 @@ def device():
     elif found := cards():
         (name, memory), video = found, True
         room = memory - 2**30
-    return {"name": name, "memory": round(memory / 2**30), "video": video, "room": room}
+    _device = (time.time(), {"name": name, "memory": round(memory / 2**30), "video": video, "room": room})
+    return _device[1]
 
 
 def providers():
     try:
-        return [one for one in json.loads(PROVIDERS.read_text()).get("providers", []) if isinstance(one, dict) and one.get("id") and one.get("models")]
+        return [one for one in json.loads(PROVIDERS.read_text()).get("providers", []) if isinstance(one, dict) and re.fullmatch(r"[a-z0-9-]+", str(one.get("id"))) and one.get("models")]
     except (OSError, ValueError, AttributeError):
         return []
 
@@ -165,40 +203,50 @@ def providers():
 def keep_secret(file, value):
     """Writes a file that only the owner reads, whole or not at all."""
     file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    draft = file.with_name(f".{file.name}.tmp")
-    draft.unlink(missing_ok=True)
-    with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
-        out.write(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
-    draft.replace(file)
+    made, draft = tempfile.mkstemp(dir=file.parent, prefix=f".{file.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(made, "w") as out:
+            out.write(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+        os.replace(draft, file)
+    except BaseException:
+        Path(draft).unlink(missing_ok=True)
+        raise
 
 
 def keep_provider(name, address, key, models, was=None):
-    """Keeps a provider, or changes the one whose id is `was`, its key staying when none is given. Returns the reason it was refused, or None."""
+    """Keeps a provider, or changes the one whose id is `was`, its id, which its models' ids hold, and its key staying. Returns the reason it was refused, or None."""
     name = " ".join(str(name).split())[:NAME_MAX]
-    id, address, key = register.slug(name), str(address).strip().rstrip("/"), str(key).strip()
+    slug, address, key = register.slug(name), str(address).strip().rstrip("/"), str(key).strip()
     models = list(dict.fromkeys(re.findall(r"[^\s,]+", str(models))))[:MODELS_MAX]
+    if not slug:
+        return "Its name needs a letter or a digit."
+    if not re.fullmatch(r"https?://[^\s/?#]+(/[^\s?#]*)?", address):
+        return "Its address starts with http:// or https://."
+    if not models:
+        return "Name at least one of its models."
     with _keeping:
         kept = providers()
         old = next((one for one in kept if one["id"] == was), None)
-        if not id:
-            return "Its name needs a letter or a digit."
-        if id == "ollama" or any(one["id"] == id for one in kept if one is not old):
+        if slug == "ollama" or any(slug in (other["id"], register.slug(other["name"])) for other in kept if other is not old):
             return "A provider already has that name."
-        if not re.fullmatch(r"https?://[^\s/?#]+(/[^\s?#]*)?", address):
-            return "Its address starts with http:// or https://."
-        if not models:
-            return "Name at least one of its models."
-        one = {"id": id, "name": name, "url": address, "key": key or (old or {}).get("key", ""), "models": models}
+        one = {"id": old["id"] if old else slug, "name": name, "url": address, "key": key or (old or {}).get("key", ""), "models": models}
         keep_secret(PROVIDERS, {"providers": [one if other is old else other for other in kept] if old else [*kept, one]})
-        if old:
-            forget_settings(old["id"])
+        # The agents started on its models keep their settings, which take its new address and key.
+        for model in old["models"] if old else ():
+            file = settings_file(one["id"], model)
+            if model not in models:
+                file.unlink(missing_ok=True)
+            elif file.exists():
+                write_settings(file, one["url"], one["key"] or "none", model)
     return None
 
 
 def remove_provider(id):
     with _keeping:
-        keep_secret(PROVIDERS, {"providers": [one for one in providers() if one["id"] != id]})
-        forget_settings(id)
+        kept = providers()
+        if any(one["id"] == id for one in kept):
+            keep_secret(PROVIDERS, {"providers": [one for one in kept if one["id"] != id]})
+            forget_settings(id)
 
 
 def forget_settings(id):
@@ -215,18 +263,27 @@ def choices():
     return found
 
 
+def settings_file(id, model):
+    return SETTINGS / f"{id}.{hashlib.sha256(model.encode()).hexdigest()[:12]}.json"
+
+
+def write_settings(file, address, key, model):
+    keep_secret(file, {**json.loads(terminal.IN_PLACE), "env": {"ANTHROPIC_BASE_URL": address, "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": "", **dict.fromkeys(ROLES, model)}})
+
+
 def settings(model):
     """The pace that opens a provider's model in Claude Code: its settings point the session at the provider, in a file only the owner reads, as it holds the key."""
     id, _, name = model.partition("/")
+    file = settings_file(id, name)
     if id == "ollama":
-        address, key = OLLAMA_URL, "ollama"
+        write_settings(file, OLLAMA_URL, "ollama", name)
     else:
-        provider = next((one for one in providers() if one["id"] == id and name in one["models"]), None)
-        if not provider:
-            raise KeyError(model)
-        address, key = provider["url"], provider.get("key") or "none"
-    file = SETTINGS / f"{id}.{hashlib.sha256(name.encode()).hexdigest()[:12]}.json"
-    keep_secret(file, {**json.loads(terminal.IN_PLACE), "env": {"ANTHROPIC_BASE_URL": address, "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": "", **dict.fromkeys(ROLES, name)}})
+        # Under the lock that removes a provider, which leaves no key of it behind.
+        with _keeping:
+            provider = next((one for one in providers() if one["id"] == id and name in one["models"]), None)
+            if not provider:
+                raise KeyError(model)
+            write_settings(file, provider["url"], provider.get("key") or "none", name)
     return {"model": name, "effort": "", "settings": str(file)}
 
 
