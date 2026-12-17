@@ -33,8 +33,22 @@ FAMILIES = (
     "Qwen/Qwen3.5-9B",
     "Qwen/Qwen3.5-4B",
 )
+# Uncensored versions, their refusals taken out by huihui_ai, beside the model each comes from, whose score they show.
+UNCENSORED = (
+    ("huihui_ai/qwen3.6-abliterated:27b", "Qwen/Qwen3.6-27B"),
+    ("huihui_ai/qwen3.6-abliterated:35b", "Qwen/Qwen3.6-35B-A3B"),
+    ("huihui_ai/qwen3.8-abliterated:27b", "Qwen/Qwen3.8-27B"),
+    ("huihui_ai/qwen3.5-abliterated:122B", "Qwen/Qwen3.5-122B-A10B"),
+    ("huihui_ai/devstral-2-abliterated:123b", "mistralai/Devstral-2-123B-Instruct-2512"),
+    ("huihui_ai/qwen3-coder-next-abliterated:latest", "Qwen/Qwen3-Coder-Next"),
+    ("huihui_ai/gpt-oss-abliterated:120b", "openai/gpt-oss-120b"),
+    ("huihui_ai/gpt-oss-abliterated:20b", "openai/gpt-oss-20b"),
+    ("huihui_ai/glm-4.7-flash-abliterated:latest", "zai-org/GLM-4.7-Flash"),
+    ("huihui_ai/qwen3.5-abliterated:9b", "Qwen/Qwen3.5-9B"),
+    ("huihui_ai/qwen3.5-abliterated:4b", "Qwen/Qwen3.5-4B"),
+)
 HUB = "https://huggingface.co/api/models"
-LIBRARY = "https://registry.ollama.ai/v2/library"
+REGISTRY = "https://registry.ollama.ai/v2"
 MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
 SCORE = "SWE-bench/SWE-bench_Verified"
 CONTEXT = 65536
@@ -86,10 +100,15 @@ def tags_of(repo):
     return [f"{family}:{size}", *([f"{family}:{size}-{active}"] if active else [])]
 
 
+def place(tag):
+    """Where Ollama's registry keeps a model: its library's, or a user's under the user's name."""
+    name = tag.partition(":")[0]
+    return f"{REGISTRY}/{name if '/' in name else f'library/{name}'}"
+
+
 def manifest(tag):
-    name, _, version = tag.partition(":")
     try:
-        return json.loads(fetch(f"{LIBRARY}/{name}/manifests/{version}", {"Accept": MANIFEST}))
+        return json.loads(fetch(f"{place(tag)}/manifests/{tag.partition(':')[2]}", {"Accept": MANIFEST}))
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None
@@ -155,10 +174,9 @@ def context_bytes(meta):
 
 
 def measure(tag, model):
-    """The memory a model takes with an agent's context, its head read from the library as far as needed."""
-    name = tag.partition(":")[0]
+    """The memory a model takes with an agent's context, its head read from the registry as far as needed."""
     for size in (HEAD, HEAD_MAX):
-        meta = metadata(fetch(f"{LIBRARY}/{name}/blobs/{model['digest']}", {"Range": f"bytes=0-{size - 1}"}, size))
+        meta = metadata(fetch(f"{place(tag)}/blobs/{model['digest']}", {"Range": f"bytes=0-{size - 1}"}, size))
         if f"{meta.get('general.architecture')}.block_count" in meta:
             return context_bytes(meta)
     raise ValueError(f"{tag}: no architecture in its first {HEAD_MAX} bytes")
@@ -179,27 +197,49 @@ def score(page):
     return max(found, default=None)
 
 
+def entry(tag, repo, page, measured):
+    """A model as Ollama's registry holds it under `tag`, with its size, its memory and the score that the page of `repo` gives, or None."""
+    found = manifest(tag)
+    layers = {layer["mediaType"].rsplit(".", 1)[-1]: layer for layer in found["layers"]} if found else {}
+    # A name the registry does not hold, or holds for its cloud alone, has no weights to download.
+    if "model" not in layers:
+        return None
+    model = layers["model"]
+    # The memory a model takes depends on the context counted.
+    measuring = f"{model['digest']}:{CONTEXT}"
+    if measuring not in measured:
+        measured[measuring] = measure(tag, model)
+    weights = model["size"] + layers.get("projector", {}).get("size", 0)
+    return {"name": tag, "repo": repo, "about": about(repo, page), "download": round(weights / 10**9), "memory": math.ceil((weights + measured[measuring] + BUFFERS) / 10**9), "score": score(page)}
+
+
 def offered(version, measured):
-    """A version as Ollama's library holds it, with its size, its memory and its score, or None, and whether a lookup failed on the way."""
+    """A version as Ollama's library holds it, or None, and whether a lookup failed on the way."""
     failed = False
     for tag in tags_of(version["id"]):
         try:
-            found = manifest(tag)
-            layers = {layer["mediaType"].rsplit(".", 1)[-1]: layer for layer in found["layers"]} if found else {}
-            # A name the library does not hold, or holds for its cloud alone, has no weights to download.
-            if "model" not in layers:
-                continue
-            model = layers["model"]
-            # The memory a model takes depends on the context counted.
-            measuring = f"{model['digest']}:{CONTEXT}"
-            if measuring not in measured:
-                measured[measuring] = measure(tag, model)
-            weights = model["size"] + layers.get("projector", {}).get("size", 0)
-            return {"name": tag, "repo": version["id"], "about": about(version["id"], version["page"]), "download": round(weights / 10**9), "memory": math.ceil((weights + measured[measuring] + BUFFERS) / 10**9), "score": score(version["page"])}, failed
+            found = entry(tag, version["id"], version["page"], measured)
+            if found:
+                return found, failed
         except FAILURES as error:
             print(f"{tag}: {error!r}", file=sys.stderr)
             failed = True
     return None, failed
+
+
+def loosened(tag, base, measured):
+    """An uncensored model, with the score of the one it comes from, or None, and whether its lookup failed."""
+    try:
+        try:
+            page = hub(base)
+        except urllib.error.HTTPError as error:
+            if error.code not in (401, 403, 404):
+                raise
+            page = {}
+        return entry(tag, base, page, measured), False
+    except FAILURES as error:
+        print(f"{tag}: {error!r}", file=sys.stderr)
+        return None, True
 
 
 def newest(family, measured):
@@ -223,11 +263,16 @@ def read():
     return kept if isinstance(kept, dict) else {}
 
 
+def sources():
+    return [*FAMILIES, *(tag for tag, _ in UNCENSORED)]
+
+
 def look():
-    """Looks the families up again and keeps what it found beside Margot's other caches: a family that failed keeps what was found before, and is looked up again within minutes, not the next day."""
+    """Looks the families and the uncensored models up again and keeps what it found beside Margot's other caches: one that failed keeps what was found before, and is looked up again within minutes, not the next day."""
     kept = read()
     measured = kept["measured"] if isinstance(kept.get("measured"), dict) else {}
     before = {one.get("family"): one for one in kept.get("models", []) if isinstance(one, dict)}
+    loose = {one.get("name"): one for one in kept.get("uncensored", []) if isinstance(one, dict)}
 
     def one(family):
         try:
@@ -238,23 +283,30 @@ def look():
 
     with ThreadPoolExecutor(len(FAMILIES)) as pool:
         found = list(pool.map(one, FAMILIES))
-    models = []
+        freed = list(pool.map(lambda pair: loosened(*pair, measured), UNCENSORED))
+    models, uncensored = [], []
     for family, (model, failed) in zip(FAMILIES, found):
         if failed and family in before:
             models.append(before[family])
         elif model:
             models.append({**model, "family": family})
+    for (tag, _), (model, failed) in zip(UNCENSORED, freed):
+        if failed and tag in loose:
+            uncensored.append(loose[tag])
+        elif model:
+            uncensored.append(model)
     if models:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         draft = CACHE.with_suffix(".tmp")
-        draft.write_text(json.dumps({"at": 0 if any(failed for _, failed in found) else time.time(), "families": list(FAMILIES), "models": models, "measured": measured}, indent=1) + "\n")
+        complete = not any(failed for _, failed in [*found, *freed])
+        draft.write_text(json.dumps({"at": time.time() if complete else 0, "families": sources(), "models": models, "uncensored": uncensored, "measured": measured}, indent=1) + "\n")
         draft.replace(CACHE)
 
 
 def models(refresh=True):
-    """The models found last, and whether Margot looks them up again, which `refresh` does in the background once they are a day old or FAMILIES changed."""
+    """The models found last, the uncensored ones apart, and whether Margot looks them up again, which `refresh` does in the background once they are a day old or the lists changed."""
     kept = read()
-    stale = (time.time() - kept.get("at", 0) > FRESH_S or kept.get("families") != list(FAMILIES)) and time.time() - _tried[0] > RETRY_S
+    stale = (time.time() - kept.get("at", 0) > FRESH_S or kept.get("families") != sources()) and time.time() - _tried[0] > RETRY_S
     if refresh and stale and _looking.acquire(blocking=False):
         _tried[0] = time.time()
 
@@ -265,4 +317,7 @@ def models(refresh=True):
                 _looking.release()
 
         threading.Thread(target=again, daemon=True).start()
-    return [one for one in kept.get("models", []) if isinstance(one, dict) and {"name", "about", "download", "memory", "score"} <= one.keys()], _looking.locked()
+    def listed(key):
+        return [one for one in kept.get(key, []) if isinstance(one, dict) and {"name", "repo", "about", "download", "memory", "score"} <= one.keys()]
+
+    return listed("models"), listed("uncensored"), _looking.locked()

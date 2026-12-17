@@ -139,7 +139,8 @@ def local(fresh=False):
             running = {one["name"]: one.get("size", 0) for one in ollama("/api/ps").get("models", [])}
         except (OSError, ValueError, LookupError, TypeError, AttributeError):
             running = {}
-        known = {one["name"]: one["memory"] * 10**9 for one in catalog.models(refresh=False)[0]}
+        found, loose, _ = catalog.models(refresh=False)
+        known = {one["name"]: one["memory"] * 10**9 for one in [*found, *loose]}
         models = []
         for one in held:
             if one.get("digest") not in _capabilities:
@@ -305,11 +306,18 @@ def command(tool, act, model=""):
 def status(fresh=True):
     """What the setup shows, the tools read afresh unless only a provider changed. A provider's key never leaves this module."""
     states, held, room = tools(fresh), local(fresh=True), device()
-    (found, looking), names = catalog.models(), {one["name"] for one in held["models"]}
-    fitting = sorted((one for one in found if one["memory"] * 10**9 <= room["room"]), key=lambda one: (one["score"] is None, -(one["score"] or 0), -one["memory"]))
+    (found, loose, looking), names = catalog.models(), {one["name"] for one in held["models"]}
+
+    def fitting(models):
+        """Those that fit this computer, the best scored first, and of those not held the first few."""
+        fit = sorted((one for one in models if one["memory"] * 10**9 <= room["room"]), key=lambda one: (one["score"] is None, -(one["score"] or 0), -one["memory"]))
+        return fit, [one for one in fit if not {one["name"], f"{one['name']}:latest"} & names][:PROPOSED]
+
+    (fit, proposed), (_, uncensored) = fitting(found), fitting(loose)
+
     return {
         "tools": [{"id": id, "name": one["name"], "state": states[id], "install": one["install"]} for id, one in TOOLS.items()],
         "brew": installed("brew"),
-        "ollama": {**held, "install": OLLAMA_INSTALL, "device": room, "known": bool(found), "looking": looking, "fits": bool(fitting), "proposed": [one for one in fitting if not {one["name"], f"{one['name']}:latest"} & names][:PROPOSED]},
+        "ollama": {**held, "install": OLLAMA_INSTALL, "device": room, "known": bool(found), "looking": looking, "fits": bool(fit), "proposed": proposed, "uncensored": uncensored},
         "providers": [{"id": one["id"], "name": one["name"], "url": one["url"], "models": one["models"], "key": bool(one.get("key"))} for one in providers()],
     }

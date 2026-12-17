@@ -272,6 +272,8 @@
   #setup #setup-said:empty { display: none }
   #setup .setup-form .setup-acts { margin-top: 2px }
   #setup .setup-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px }
+  #setup [data-key=uncensored] .tile svg { transition: rotate .14s }
+  #setup [data-key=uncensored][aria-expanded=true] .tile svg { rotate: 180deg }
   #setup .setup-console { height: 260px; margin-top: 10px; padding: 8px 4px 8px 10px; border-radius: 12px; background: var(--card) }
   #setup .setup-console > .view { position: relative; height: 100% }
   .menu .option.off { color: var(--ink-3) }
@@ -2090,7 +2092,7 @@ function choose(s) {
 }
 const TOOL_MARKS = { claude: 'claude', codex: 'gpt', agy: 'gemini' };
 const TOOL_STATES = { ready: ['Ready', 'ok'], missing: ['Not installed', ''], 'signed-out': ['Signed out', 'no'], tmux: ['Needs tmux', 'no'] };
-const setupOf = { known: null, drawn: '', running: '', view: null, polling: 0, was: null };
+const setupOf = { known: null, drawn: '', running: '', loose: false, view: null, polling: 0, was: null };
 const gigabytes = (bytes) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
 const siteOf = (address) => { try { return new URL(address).host; } catch { return address; } };
 const setupRow = (face, name, state, cls, ...acts) => el('div', 'setup-row', face, el('b', '', name), el('small', cls, state), ...acts);
@@ -2109,7 +2111,7 @@ async function readSetup() {
 }
 // Drawn again only when it changed, as a redraw under a press would lose its click.
 function drawSetup(known) {
-  const drawing = JSON.stringify([known, setupOf.running]);
+  const drawing = JSON.stringify([known, setupOf.running, setupOf.loose]);
   if (drawing === setupOf.drawn) return;
   setupOf.drawn = drawing;
   const focused = document.activeElement?.closest('.setup-list') && document.activeElement.dataset.key;
@@ -2139,6 +2141,20 @@ function drawSetup(known) {
     tip(row.querySelector('.setup-what small'), 'SWE-bench Verified: the share of real GitHub issues it fixes alone, as its makers report it on Hugging Face');
     return row;
   }));
+  // Uncensored versions stay folded until asked for.
+  if (o.uncensored?.length) {
+    const fold = el('button', 'option add', tile({ icon: '' }), 'Uncensored versions');
+    fold.firstChild.firstChild.innerHTML = '<path d="m6 9 6 6 6-6"/>';
+    Object.assign(fold, { type: 'button', onclick: () => { setupOf.loose = !setupOf.loose; drawSetup(setupOf.known); } });
+    fold.dataset.key = 'uncensored';
+    fold.setAttribute('aria-expanded', setupOf.loose);
+    rows.push(fold);
+    if (setupOf.loose) rows.push(...o.uncensored.map((one) => {
+      const row = modelRow(one.name, [one.about, one.score == null ? '' : `SWE-bench ${one.score}% (original)`].filter(Boolean).join(', '), `about ${one.memory} GB of ${ram}`, setupAct('Install', true, `pull:${one.name}`, () => pull(one.name, `${one.download} GB on disk, and about ${one.memory} GB of ${ram} while an agent uses it`)));
+      tip(row.querySelector('.setup-what small'), `huihui_ai took the refusals out of ${one.repo.split('/').pop()}, whose score this is`);
+      return row;
+    }));
+  }
   $('setup-local').replaceChildren(...rows);
   $('setup-context').hidden = o.state !== 'ready';
   $('setup-pull').querySelector('button').disabled = Boolean(setupOf.running);
