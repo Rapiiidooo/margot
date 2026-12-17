@@ -16,7 +16,8 @@ import threading
 import time
 from pathlib import Path
 
-CLAUDE = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude")
+# Where the official installers put a command, which the PATH of a server started elsewhere may lack.
+BINS = (Path.home() / ".local" / "bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin"))
 AGENT = re.compile(r"[0-9a-f]{8}")
 # A server started from a Claude session would hand that session's identity to its agents, and its terminal's habits to the page.
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "TERM", "TMUX", "ITERM", "LC_TERMINAL"))}
@@ -86,9 +87,14 @@ def keep_in_place(folder):
         print(f"{file}: {error!r}", file=sys.stderr)
 
 
+def find(name):
+    """A command's path, looked for at each use so that one installed while Margot runs needs no restart, or its bare name when it is nowhere."""
+    return shutil.which(name) or next((str(one / name) for one in BINS if os.access(one / name, os.X_OK)), name)
+
+
 def claude(root, *args):
     try:
-        done = subprocess.run([CLAUDE, *args], cwd=root, env=ENV, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        done = subprocess.run([find("claude"), *args], cwd=root, env=ENV, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise Refused(str(error)) from error
     if done.returncode:
@@ -97,9 +103,10 @@ def claude(root, *args):
 
 
 def start(folder, name, pace, prompt="", role="", reach=()):
-    """Opens a session and returns its id, which outlives `/clear` and a stop. `reach` names the other folders it may edit."""
+    """Opens a session and returns its id, which outlives `/clear` and a stop. `reach` names the other folders it may edit, and a pace's `settings` a provider to run its model, which takes no effort."""
     more = [*(["--append-system-prompt", role] if role else []), *([prompt] if prompt else [])]
-    said = claude(folder, "--bg", "--settings", IN_PLACE, *(arg for one in reach for arg in ("--add-dir", str(one))), "--model", pace["model"], "--effort", pace["effort"], f"--name={name}", *more)
+    effort = ["--effort", pace["effort"]] if pace.get("effort") else []
+    said = claude(folder, "--bg", "--settings", pace.get("settings") or IN_PLACE, *(arg for one in reach for arg in ("--add-dir", str(one))), "--model", pace["model"], *effort, f"--name={name}", *more)
     found = re.search(rf"claude attach ({AGENT.pattern})", said)
     if not found:
         raise refusal(said.strip())
@@ -124,7 +131,7 @@ def remove(root, agent):
 
 
 def view(agent):
-    return [CLAUDE, "attach", agent]
+    return [find("claude"), "attach", agent]
 
 
 class Screen:

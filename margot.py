@@ -14,6 +14,7 @@ from pathlib import Path
 import dictation
 import hosted
 import register
+import setup
 import terminal
 from workspace import Workspace
 
@@ -26,13 +27,15 @@ FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kin
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("ci", "releases", "tasks")
 NAME_MAX = 40
+# The workspace a first start makes, so that the page opens on its setup.
+FIRST = "Home"
 # A view that no page reads is kept for a page that comes back to it, each costing a process of about 100 MB.
 KEPT_VIEWS, KEPT_S = 6, 600
 
 
 def load():
     found = {}
-    for folder in json.loads(REGISTER.read_text()):
+    for folder in json.loads(REGISTER.read_text()) if REGISTER.exists() else []:
         try:
             one = Workspace(folder)
             found[one.id] = one
@@ -169,6 +172,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0))
             if path == "trust":
                 return self.trust(at, asked["folder"], asked["cols"], asked["rows"])
+            if path == "setup/run":
+                return self.run_setup(setup.command(asked["tool"], asked["act"], asked.get("model", "")), asked["tool"], asked["cols"], asked["rows"])
+            if path == "setup/provider":
+                refused = setup.keep_provider(asked["name"], asked["url"], asked.get("key", ""), asked["models"], asked.get("was"))
+                return self.answer(refused.encode(), "text/plain; charset=utf-8", 409) if refused else self.answer(json.dumps(setup.status(fresh=False)).encode(), "application/json")
+            if path == "setup/provider/remove":
+                setup.remove_provider(asked["id"])
+                return self.answer(json.dumps(setup.status(fresh=False)).encode(), "application/json")
             if path == "dictate":
                 return self.dictate(dictation.listen(asked["lang"], asked["rate"]))
             if path == "dictate/install":
@@ -204,7 +215,16 @@ class Handler(BaseHTTPRequestHandler):
         """Opens Claude Code in a folder whose trust prompt was never accepted, for the owner to answer it in the page."""
         if not at.may_trust(folder) or not Path(folder).is_dir():
             return self.send_error(409)
-        screen = terminal.Screen(f"trust:{folder}", [terminal.CLAUDE], cols, rows, folder=folder)
+        screen = terminal.Screen(f"trust:{folder}", [terminal.find("claude")], cols, rows, folder=folder)
+        with _screening:
+            _screens[screen.id] = screen
+        self.send_screen(screen, 0)
+
+    def run_setup(self, command, tool, cols, rows):
+        """Runs what a button of the setup asks, an installer, a sign-in or a download, in a terminal the page shows."""
+        if not command:
+            return self.send_error(409)
+        screen = terminal.Screen(f"setup:{tool}", command, cols, rows, folder=str(Path.home()))
         with _screening:
             _screens[screen.id] = screen
         self.send_screen(screen, 0)
@@ -242,6 +262,8 @@ class Handler(BaseHTTPRequestHandler):
         at, path = self.route()
         if at and path == "state.json":
             return self.answer(state(at), "application/json")
+        if at and path == "setup.json":
+            return self.answer(json.dumps(setup.status()).encode(), "application/json")
         if at and path == "ci.json":
             return self.answer(json.dumps(at.ci()).encode(), "application/json")
         if path in ("", *VIEWS):
@@ -266,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     if not WORKSPACES:
-        sys.exit("Margot has no workspace yet: margot new <name> makes one.")
+        create(FIRST)
     try:
         os.setsid()  # Started by the command, it outlives the terminal or the session that called it.
     except PermissionError:

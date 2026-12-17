@@ -2,7 +2,6 @@
 import json
 import secrets
 import shlex
-import shutil
 import subprocess
 import sys
 import threading
@@ -12,9 +11,7 @@ from pathlib import Path
 import terminal
 
 HERE = Path(__file__).resolve().parent
-CODEX = shutil.which("codex") or str(Path.home() / ".local" / "bin" / "codex")
-AGY = shutil.which("agy") or "/opt/homebrew/bin/agy"
-TMUX = [shutil.which("tmux") or "/opt/homebrew/bin/tmux", "-L", "margot", "-f", str(HERE / "tmux.conf")]
+TMUX = ["-L", "margot", "-f", str(HERE / "tmux.conf")]
 ROLLOUTS = Path.home() / ".codex" / "sessions"
 SAVED = HERE / "hosted.json"
 # Both CLIs write in the title of their terminal what they do and which conversation they hold, as `state | id`.
@@ -28,7 +25,7 @@ _since, _lock = {}, threading.Lock()
 
 def tmux(*args):
     try:
-        done = subprocess.run([*TMUX, *args], env=terminal.ENV, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+        done = subprocess.run([terminal.find("tmux"), *TMUX, *args], env=terminal.ENV, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise terminal.Refused(str(error)) from error
     if done.returncode:
@@ -56,12 +53,12 @@ def owns(agent):
 
 def codex(one, resume, prompt):
     role = ["-c", f"developer_instructions={json.dumps(one['role'])}"] if one["role"] else []
-    command = [CODEX, *(["resume", resume] if resume else []), "-m", one["model"], "-c", f"model_reasoning_effort={json.dumps(one['effort'])}", "-c", CODEX_TITLE, *role]
+    command = [terminal.find("codex"), *(["resume", resume] if resume else []), "-m", one["model"], "-c", f"model_reasoning_effort={json.dumps(one['effort'])}", "-c", CODEX_TITLE, *role]
     return [*command, "--", prompt] if prompt else command
 
 
 def agy(one, resume, prompt):
-    command = [AGY, "--model", one["model"], "--effort", one["effort"], "--settings", json.dumps(AGY_TITLE)]
+    command = [terminal.find("agy"), "--model", one["model"], "--effort", one["effort"], "--settings", json.dumps(AGY_TITLE)]
     return [*command, *(["--conversation", resume] if resume else []), *(["--prompt-interactive", prompt] if prompt else [])]
 
 
@@ -120,7 +117,7 @@ def view(agent):
     if agent not in panes():
         one = saved()[agent]
         run(agent, one, resume=one["thread"])
-    return [*TMUX, "attach", "-t", f"={agent}"]
+    return [terminal.find("tmux"), *TMUX, "attach", "-t", f"={agent}"]
 
 
 def stop(agent):

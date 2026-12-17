@@ -12,6 +12,7 @@ from pathlib import Path
 
 import hosted
 import repository
+import setup
 import terminal
 
 SESSIONS = Path.home() / ".claude" / "sessions"
@@ -24,6 +25,8 @@ KEPT = ("todo", "wip")
 # The largest model of each family, by the name its CLI takes: the first is the default.
 MODELS = {"claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
 EFFORTS = {"max": "Max", "xhigh": "X-high", "high": "High", "medium": "Medium", "low": "Low"}
+# The tool each family of MODELS runs in.
+TOOL = {"claude": "claude", "gpt": "codex", "gemini": "agy"}
 NAME_MAX, LABEL_MAX, TEXT_MAX = 60, 40, 300
 CLOSE_EFFORT = "medium"
 CLOSE_STARTS_S = 20
@@ -31,12 +34,17 @@ FRESH_S = 4
 
 
 def efforts_of(model):
-    """Gemini has no max, and would fall to high."""
+    """Gemini has no max, and would fall to high. A provider's model has none: Claude Code knows the efforts of Claude's alone."""
+    if "/" in model:
+        return {}
     return {effort: name for effort, name in EFFORTS.items() if not (effort == "max" and model.startswith("gemini-"))}
 
 
 def starter(pace):
-    """The function that opens an agent of a model's family."""
+    """The function that opens an agent of a model's family. A model of Ollama or of the owner's providers, named `provider/model`, runs in Claude Code pointed at its provider."""
+    if "/" in pace["model"]:
+        run = setup.settings(pace["model"])
+        return lambda folder, name, _, **more: terminal.start(folder, name, run, **more)
     return {"claude": terminal.start, "gpt": partial(hosted.start, "codex"), "gemini": partial(hosted.start, "agy")}[pace["model"].split("-")[0]]
 
 
@@ -207,10 +215,11 @@ class Workspace:
             cards, live, closing, renaming = self.fresh["cards"], self.agents(), self.read("closing.json"), self.read("renaming.json")
             if any(key not in cards for key in closing) or any(one.get("done") for one in renaming.values()):
                 threading.Thread(target=self.settle, args=(cards, live), daemon=True).start()
-            pace = self.read_pace()
+            choices = self.choices()
+            pace = self.read_pace(choices)
             pending = {key: {"text": one["text"], "agent": one["agent"], "at": one["at"]} for key, one in renaming.items() if not one.get("done") and key in cards}
             renamed = {key: one["to"] for key, one in renaming.items() if one.get("done")}
-            return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "choices": {"model": MODELS, "effort": efforts_of(pace["model"])}, "kanban": self.kanban(cards), "labels": self.read_labels()}
+            return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "choices": {**choices, "effort": efforts_of(pace["model"])}, "kanban": self.kanban(cards), "labels": self.read_labels()}
 
     def ci(self):
         """The CI of the repositories on GitHub: every run under way with its jobs, the last ones over, and the self-hosted runners."""
@@ -376,16 +385,29 @@ class Workspace:
         outside = (one["id"] for one in self.helpers if not self.path_of(one).is_relative_to(self.root) and Path(folder).is_relative_to(self.path_of(one)))
         return {"app": next(outside, ""), "name": name}
 
-    def read_pace(self):
-        """The model and effort of the agents to open."""
+    def choices(self):
+        """The models agents may open, those of Ollama and of the providers with what serves them, and the tools not set up yet for the others."""
+        states, extra = setup.tools(), setup.choices()
+        tool = {id: TOOL[id.split("-")[0]] for id in MODELS}
+        return {
+            "model": {**MODELS, **{id: name for id, (name, _) in extra.items()}},
+            "via": {id: via for id, (_, via) in extra.items()},
+            "off": {id: setup.TOOLS[tool[id]]["name"] for id in MODELS if states[tool[id]] != "ready"},
+        }
+
+    def read_pace(self, choices=None):
+        """The model and effort of the agents to open: the first model that can open one, when the one chosen cannot."""
+        choices = choices or self.choices()
+        usable = [id for id in choices["model"] if id not in choices["off"]] or list(MODELS)
         saved = self.read("pace.json")
-        model = saved["model"] if saved.get("model") in MODELS else next(iter(MODELS))
+        model = saved["model"] if saved.get("model") in usable else usable[0]
         efforts = list(efforts_of(model))
-        return {"model": model, "effort": saved["effort"] if saved.get("effort") in efforts else efforts[0]}
+        return {"model": model, "effort": saved["effort"] if saved.get("effort") in efforts else next(iter(efforts), "")}
 
     def set_pace(self, name, value):
         with self.staffing:
-            if value not in list({"model": MODELS, "effort": EFFORTS}.get(name, ())):
+            choices = self.choices()
+            if value not in list({"model": choices["model"], "effort": EFFORTS}.get(name, ())) or value in choices["off"]:
                 return False
             self.save("pace.json", {**self.read("pace.json"), name: value})
             return True
@@ -408,9 +430,9 @@ class Workspace:
         if id != SELF and folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
             folder = self.root
         role = f"You are the lasting agent named {id}, which the owner opens from the {self.name} workspace of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(id)}"
-        if id == SELF and not self.folder.is_relative_to(folder) and pace["model"].startswith("claude-"):
+        if id == SELF and not self.folder.is_relative_to(folder) and ("/" in pace["model"] or pace["model"].startswith("claude-")):
             try:
-                return terminal.start(folder, id, pace, role=role, reach=[self.folder])
+                return starter(pace)(folder, id, pace, role=role, reach=[self.folder])
             except terminal.Untrusted as refusal:
                 # Without it, the agent asks before each edit of workspace.json.
                 if Path(refusal.folder).resolve() != self.folder:

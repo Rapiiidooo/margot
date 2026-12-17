@@ -235,6 +235,40 @@
   #ask button { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
   #ask button.go { background: var(--you); color: #fff }
   #ask button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
+  #setup { inset: 0; width: min(600px, 100vw - 32px); height: fit-content; max-height: calc(100dvh - 48px); margin: auto; padding: 20px 18px 16px; overflow-y: auto }
+  #setup::backdrop { background: rgb(0 0 0 / .45) }
+  #setup [hidden] { display: none !important }
+  #setup h2 { padding: 0 6px; font-size: 17px; font-weight: 620 }
+  #setup .setup-lead { padding: 2px 6px 6px; color: var(--ink-2); font-size: 14px; line-height: 1.45 }
+  #setup .setup-head { margin-top: 10px }
+  #setup .setup-note { padding: 0 10px 4px; line-height: 1.4 }
+  #setup .setup-list { display: grid; gap: 2px }
+  .setup-row { display: flex; align-items: center; gap: 11px; min-height: 44px; padding: 4px 6px 4px 10px; border-radius: 11px; font-size: 14.5px }
+  .setup-row b { min-width: 0; overflow: hidden; font-weight: 560; text-overflow: ellipsis; white-space: nowrap }
+  .setup-row small { margin-left: auto; color: var(--ink-3); font-size: 12.5px; text-align: right }
+  .setup-row small.ok { color: var(--live) }
+  .setup-row small.no { color: var(--wait) }
+  .setup-row .mark { width: 18px; height: 18px; margin: 0 5px }
+  .setup-row .tile { width: 28px; height: 28px; border-radius: 9px }
+  .setup-row .tile svg { width: 16px; height: 16px }
+  .setup-act { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
+  .setup-act.go { background: var(--you); color: #fff }
+  .setup-act:disabled { opacity: .45; cursor: default }
+  .setup-act:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
+  #setup .setup-field { position: static; height: 34px; min-width: 0; padding: 0 10px; border: 0; border-radius: 9px; background: rgb(0 0 0 / .3); color: var(--ink); font: inherit; font-size: 13.5px; opacity: 1; pointer-events: auto; outline: 0 }
+  #setup .setup-field::placeholder { color: var(--ink-3) }
+  #setup .setup-field:focus-visible { box-shadow: 0 0 0 2px var(--you) }
+  #setup .setup-pull { display: flex; gap: 8px; padding: 2px 6px 6px 10px }
+  #setup .setup-pull .setup-field { flex: 1 }
+  #setup .setup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 6px 4px 10px }
+  #setup .setup-form > :is(p, div) { grid-column: 1 / -1 }
+  #setup .setup-form .setup-note { padding: 0; color: var(--wait) }
+  #setup .setup-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px }
+  #setup .setup-console { height: 260px; margin-top: 10px; padding: 8px 4px 8px 10px; border-radius: 12px; background: var(--card) }
+  #setup .setup-console > .view { position: relative; height: 100% }
+  .menu .option.off { color: var(--ink-3) }
+  .menu .option.off .mark { opacity: .5 }
+  .menu .option.add + p { margin-top: 6px }
   .option.add { width: 100%; border: 0; background: none; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer }
   .option.add:hover { color: var(--ink) }
   .option.add .tile { background: rgb(255 255 255 / .07); color: inherit }
@@ -496,6 +530,30 @@
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
 <div id="pace-menu" class="menu" popover role="dialog" aria-label="Model and effort of the agents to open"></div>
 <div id="ask" class="menu" popover role="alertdialog" aria-label="Confirm"></div>
+<div id="setup" class="menu" popover="manual" role="dialog" aria-labelledby="setup-title">
+  <h2 id="setup-title">Agents and models</h2>
+  <p class="setup-lead">Margot runs each agent in one of these tools: install and sign in to those you want, or run a model of your own.</p>
+  <p class="setup-head">Tools</p>
+  <div id="setup-tools" class="setup-list"></div>
+  <p class="setup-head">Local models</p>
+  <div id="setup-local" class="setup-list"></div>
+  <form id="setup-pull" class="setup-pull" hidden><input id="setup-model" class="setup-field" placeholder="Another model, as Ollama's library names it" autocomplete="off" spellcheck="false" aria-label="Model to download"><button class="setup-act">Download</button></form>
+  <p id="setup-context" class="setup-note" hidden>An agent needs a context of 64k tokens or more: set it in Ollama's settings.</p>
+  <p class="setup-head">Providers</p>
+  <p class="setup-note">A service that speaks Anthropic's API runs agents in Claude Code, with its address and key.</p>
+  <div id="setup-providers" class="setup-list"></div>
+  <button id="setup-add" class="option add" type="button">Add a provider</button>
+  <form id="setup-provider" class="setup-form" hidden>
+    <input name="name" class="setup-field" placeholder="Name" maxlength="40" autocomplete="off" aria-label="Name">
+    <input name="url" class="setup-field" placeholder="Address, as https://openrouter.ai/api" autocomplete="off" spellcheck="false" aria-label="Address">
+    <input name="key" class="setup-field" type="password" placeholder="API key" autocomplete="off" aria-label="API key">
+    <input name="models" class="setup-field" placeholder="Models, separated by commas" autocomplete="off" spellcheck="false" aria-label="Models">
+    <p id="setup-said" class="setup-note" role="status"></p>
+    <div class="setup-acts"><button id="setup-cancel" class="setup-act" type="button">Cancel</button><button class="setup-act go">Save</button></div>
+  </form>
+  <div id="setup-console" class="setup-console" hidden></div>
+  <div class="setup-acts"><button id="setup-done" class="setup-act go" type="button">Done</button></div>
+</div>
 <div id="column-menu" class="menu" popover role="menu" aria-label="Column"></div>
 <div id="tip" role="tooltip" hidden></div>
 <script src="/xterm.js"></script>
@@ -577,10 +635,12 @@ const ICONS = {
   game: '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5"/>',
   bank: '<path d="M10 18v-7"/><path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/>',
   health: '<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>',
+  cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
   margot: '<path fill="currentColor" stroke-width="1.4" d="M12 4.18L15.55 6.23L15.55 10.33L12 12.38L8.45 10.33L8.45 6.23ZM7.7 11.62L11.25 13.67L11.25 17.77L7.7 19.82L4.15 17.77L4.15 13.67ZM16.3 11.62L19.85 13.67L19.85 17.77L16.3 19.82L12.75 17.77L12.75 13.67Z"/>',
 };
 const tile = ({ icon, color }) => { const t = document.createElement('template'); t.innerHTML = `<span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon] || ICONS.layers}</svg></span>`; const one = t.content.firstChild; if (color) one.style.setProperty('--tint', color); return one; };
 const app = (id) => WS.apps[id] || { name: 'All projects', icon: 'layers', color: '' };
+const plusTile = () => { const t = tile({ icon: '' }); t.firstChild.innerHTML = '<path d="M12 5v14M5 12h14"/>'; return t; };
 // A board beside its terminals, for a workspace that has no logo.
 const MARK = { viewBox: '0 0 56 36', path: 'M6 0h20a6 6 0 0 1 6 6v24a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6ZM42 0h9a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5ZM42 20h9a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-5v-6a5 5 0 0 1 5-5Z' };
 const drawn = ({ viewBox, path }) => { const t = document.createElement('template'); t.innerHTML = '<svg class="drawn" aria-hidden="true"><path fill="currentColor"/></svg>'; const one = t.content.firstChild; one.setAttribute('viewBox', viewBox); one.firstChild.setAttribute('d', path); return one; };
@@ -621,9 +681,7 @@ function workspaces(s) {
 }
 // The last line of the menu makes a workspace: a click asks its name, Enter makes and opens it.
 function adder() {
-  const plus = tile({ icon: '' });
-  plus.firstChild.innerHTML = '<path d="M12 5v14M5 12h14"/>';
-  const b = el('button', 'option add', plus, 'New workspace');
+  const b = el('button', 'option add', plusTile(), 'New workspace');
   b.onclick = () => {
     const input = el('input', '');
     Object.assign(input, { placeholder: 'Its name, Enter to create', maxLength: 40, ariaLabel: 'Name of the new workspace' });
@@ -1529,8 +1587,8 @@ function attach(mine) {
   requestAnimationFrame(() => { v.fit(); v.term.refresh(0, v.term.rows - 1); });
   v.term.focus();
 }
-// A view of an agent, or of Claude Code opened in a folder to accept its trust prompt.
-function makeView(ask) {
+// A view of an agent, of Claude Code opened in a folder to accept its trust prompt, or of a command of the setup, which runs once.
+function makeView(ask, into = $('screen')) {
   const css = getComputedStyle(document.documentElement);
   const term = new Terminal({
     fontFamily: 'Menlo, monospace', fontSize: innerWidth >= 2520 ? 15 : 13, macOptionClickForcesSelection: true, allowProposedApi: true,
@@ -1543,7 +1601,7 @@ function makeView(ask) {
   term.unicode.activeVersion = '11';  // Claude counts an emoji as two cells.
   const holder = el('div', 'view');
   holder.hidden = true;
-  $('screen').append(holder);
+  into.append(holder);
   term.open(holder);
   // Claude draws itself again at each new size, so a drag counts once it slows down.
   let resizing = 0;
@@ -1557,7 +1615,7 @@ function makeView(ask) {
   let sending = false;
   // One request at a time keeps the keys in order.
   async function type(text) {
-    if (!live) { if (text === '\r') watch(); return; }
+    if (!live) { if (text === '\r' && !ask.tool) watch(); return; }
     typed += text;
     if (sending) return;
     sending = true;
@@ -1571,7 +1629,7 @@ function makeView(ask) {
     let ended = false;
     try {
       const { cols, rows } = term;
-      const r = await post(ask.folder ? '/trust' : '/screen', { ...ask, cols, rows, screen, at: got }, mine.signal);
+      const r = await post(ask.tool ? '/setup/run' : ask.folder ? '/trust' : '/screen', { ...ask, cols, rows, screen, at: got }, mine.signal);
       if (!r.ok) throw new Error(r.status);
       // A view the server no longer holds starts again, on a blank terminal.
       if (r.headers.get('X-Screen') !== screen || Number(r.headers.get('X-Screen-From')) !== got) { term.reset(); got = 0; }
@@ -1585,6 +1643,7 @@ function makeView(ask) {
     if (!ended) return;
     screen = '';
     got = 0;
+    if (ask.tool) return ask.ended?.();
     term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?25h\x1b[0m', () => {
       // Claude leaves the cursor above its last lines, so the end of the text is looked for.
       const { active } = term.buffer;
@@ -1664,7 +1723,7 @@ function makeView(ask) {
   return view;
 }
 // A page that goes frees the views it kept.
-addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); });
+addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); setupOf.view?.drop(); });
 for (const [id, path, text, act] of [
   ['panel-rename', PENCIL, 'Rename the task', () => retitle()],
   ['panel-task', '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M9 6.2v5.6M6.2 9h5.6"/>', 'Make a task of this conversation', () => adopt()],
@@ -1972,9 +2031,17 @@ const FAMILIES = {
   gpt: ['Codex', 'M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z'],
   gemini: ['Antigravity', 'M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z'],
 };
-const family = (model) => model.split('-')[0];
-function mark(model) { const t = document.createElement('template'); t.innerHTML = `<svg class="mark ${family(model)}" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="${FAMILIES[family(model)][1]}"/></svg>`; return t.content.firstChild; }
-const pace = (s) => `${s.choices.model[s.pace.model]} (${s.choices.effort[s.pace.effort].toLowerCase()} effort)`;
+// A model of Ollama or of a provider is named `provider/model`.
+const family = (model) => (model.includes('/') ? (model.startsWith('ollama/') ? 'ollama' : 'provider') : model.split('-')[0]);
+function mark(model, of = family(model)) {
+  const t = document.createElement('template');
+  t.innerHTML = FAMILIES[of]
+    ? `<svg class="mark ${of}" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="${FAMILIES[of][1]}"/></svg>`
+    : `<svg class="mark ${of}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[of === 'ollama' ? 'cpu' : 'globe']}</svg>`;
+  return t.content.firstChild;
+}
+// A provider's model takes no effort.
+const pace = (s) => { const effort = s.choices.effort[s.pace.effort]; return effort ? `${s.choices.model[s.pace.model]} (${effort.toLowerCase()} effort)` : s.choices.model[s.pace.model]; };
 let paced = '';
 function choose(s) {
   const now = JSON.stringify([s.pace, s.choices]);
@@ -1982,7 +2049,7 @@ function choose(s) {
   paced = now;
   const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
   down.classList.add('down');
-  $('pace').replaceChildren(mark(s.pace.model), s.choices.model[s.pace.model], el('span', '', s.choices.effort[s.pace.effort]), down);
+  $('pace').replaceChildren(mark(s.pace.model), s.choices.model[s.pace.model], el('span', '', s.choices.effort[s.pace.effort] || ''), down);
   tip($('pace'), 'Model and effort of the next agents');
   const at = document.activeElement?.closest('#pace-menu') && document.activeElement.name;
   const radio = (name, value, cls, ...kids) => {
@@ -1992,11 +2059,151 @@ function choose(s) {
     return el('label', cls, input, ...kids);
   };
   const group = (title, cls, ...kids) => { const g = el('div', cls, ...kids); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', title); return [el('p', '', title), g]; };
+  const models = Object.entries(s.choices.model).map(([id, name]) => {
+    const check = svg('<path d="m4 9.5 3.4 3.4L14 6"/>', 'currentColor');
+    check.classList.add('check');
+    const off = s.choices.off[id];
+    const row = radio('model', id, off ? 'option off' : 'option', mark(id), name, el('small', '', off ? `Set up ${off}` : s.choices.via[id] || FAMILIES[family(id)][0]), check);
+    if (off) { row.firstChild.disabled = true; row.onclick = () => { $('pace-menu').hidePopover(); openSetup(); }; }
+    return row;
+  });
+  const add = el('button', 'option add', plusTile(), 'Add a provider');
+  add.onclick = () => { $('pace-menu').hidePopover(); openSetup(true); };
   $('pace-menu').replaceChildren(
-    ...group('Model', '', ...Object.entries(s.choices.model).map(([id, name]) => { const check = svg('<path d="m4 9.5 3.4 3.4L14 6"/>', 'currentColor'); check.classList.add('check'); return radio('model', id, 'option', mark(id), name, el('small', '', FAMILIES[family(id)][0]), check); })),
-    ...group('Effort', 'steps', ...Object.entries(s.choices.effort).reverse().map(([id, name]) => radio('effort', id, '', name))));
+    ...group('Model', '', ...models),
+    add,
+    ...(Object.keys(s.choices.effort).length ? group('Effort', 'steps', ...Object.entries(s.choices.effort).reverse().map(([id, name]) => radio('effort', id, '', name))) : []));
   if (at) $('pace-menu').querySelector(`[name=${at}]:checked`).focus();
 }
+const TOOL_MARKS = { claude: 'claude', codex: 'gpt', agy: 'gemini' };
+const TOOL_STATES = { ready: ['Ready', 'ok'], missing: ['Not installed', ''], 'signed-out': ['Signed out', 'no'], tmux: ['Needs tmux', 'no'] };
+const setupOf = { known: null, running: '', view: null, polling: 0, was: null };
+const gigabytes = (bytes) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
+const siteOf = (address) => { try { return new URL(address).host; } catch { return address; } };
+const setupRow = (face, name, state, cls, ...acts) => el('div', 'setup-row', face, el('b', '', name), el('small', cls, state), ...acts);
+// `key` names a button across the redraws, which keep the keyboard on it.
+function setupAct(text, go, key, onclick) {
+  const b = el('button', go ? 'setup-act go' : 'setup-act', text);
+  b.type = 'button';
+  b.dataset.key = key;
+  b.disabled = Boolean(setupOf.running);
+  b.onclick = onclick;
+  return b;
+}
+async function readSetup() {
+  const r = await fetch(url('/setup.json')).catch(() => null);
+  if (r?.ok) drawSetup(await r.json());
+}
+function drawSetup(known) {
+  const focused = document.activeElement?.closest('.setup-list') && document.activeElement.dataset.key;
+  setupOf.known = known;
+  $('setup-tools').replaceChildren(...known.tools.map((t) => {
+    const [state, cls] = TOOL_STATES[t.state];
+    const button = t.state === 'missing' ? setupAct('Install', true, `${t.id}:install`, () => install(t.id, t.name, t.install))
+      : t.state === 'signed-out' ? setupAct('Sign in', true, `${t.id}:signin`, () => runSetup({ tool: t.id, act: 'signin' }))
+      : t.state === 'tmux' && known.brew ? setupAct('Install tmux', true, 'tmux:install', () => install('tmux', 'tmux', 'brew install tmux'))
+      : '';
+    return setupRow(mark('', TOOL_MARKS[t.id]), t.name, state, cls, button);
+  }));
+  const o = known.ollama;
+  const state = { missing: 'Not installed', stopped: 'Not running: open the Ollama app', ready: o.models.length ? 'Running' : 'Running, without a model that calls tools' }[o.state];
+  const rows = [setupRow(tile({ icon: 'cpu' }), 'Ollama', state, o.state === 'ready' ? 'ok' : '', o.state === 'missing' ? setupAct('Install', true, 'ollama:install', () => install('ollama', 'Ollama', o.install)) : '')];
+  if (o.state === 'ready') {
+    rows.push(...o.models.map((m) => setupRow(mark('ollama/'), m.name, `${gigabytes(m.size)}, in the model menu`, '')));
+    const { name, size, memory } = o.suggested;
+    if (!o.models.some((m) => [name, `${name}:latest`].includes(m.name))) rows.push(setupRow(mark('ollama/'), name, `${size}, suits this computer's ${memory} GB`, '', setupAct('Download', true, `pull:${name}`, () => pull(name, size))));
+  }
+  $('setup-local').replaceChildren(...rows);
+  $('setup-pull').hidden = $('setup-context').hidden = o.state !== 'ready';
+  $('setup-pull').querySelector('button').disabled = Boolean(setupOf.running);
+  $('setup-providers').replaceChildren(...known.providers.map((one) => setupRow(tile({ icon: 'globe' }), one.name, `${siteOf(one.url)}, ${one.models.length > 1 ? `${one.models.length} models` : one.models[0]}`, '', setupAct('Edit', false, `edit:${one.id}`, () => editProvider(one)), setupAct('Remove', false, `remove:${one.id}`, () => removeProvider(one)))));
+  if (focused) $('setup').querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+async function install(tool, name, command) {
+  if (await ask({ head: `Install ${name}?`, text: `Margot runs its official installer in a terminal below: ${command}`, yes: 'Install' })) runSetup({ tool, act: 'install' });
+}
+async function pull(model, size) {
+  const text = size ? `Ollama fetches it from its library: it takes ${size} on disk.` : 'Ollama fetches it from its library, often several gigabytes.';
+  if (await ask({ head: `Download ${model}?`, text, yes: 'Download' })) runSetup({ tool: 'ollama', act: 'pull', model });
+}
+// Its terminal keeps reading while the setup is closed: Margot closes a view no page reads after ten minutes, and a download with it.
+function runSetup(asked) {
+  setupOf.view?.drop();
+  setupOf.running = asked.tool;
+  drawSetup(setupOf.known);
+  $('setup-console').hidden = false;
+  const v = setupOf.view = makeView({ ...asked, ended() {
+    setupOf.running = '';
+    v.term.write('\r\n\x1b[2mFinished: Margot looks again at what is set up.\x1b[0m\x1b[?25l\r\n');
+    readSetup();
+    read();
+  } }, $('setup-console'));
+  v.holder.hidden = false;
+  v.resume();
+  v.term.focus();
+  $('setup-console').scrollIntoView({ block: 'nearest' });
+}
+function editProvider(one) {
+  const f = $('setup-provider').elements;
+  setupOf.was = one?.id || null;
+  f.name.value = one?.name || '';
+  f.url.value = one?.url || '';
+  f.key.value = '';
+  f.key.placeholder = one?.key ? 'API key, kept unless you type another' : 'API key, if it asks for one';
+  f.models.value = one?.models.join(', ') || '';
+  $('setup-said').textContent = '';
+  $('setup-provider').hidden = false;
+  $('setup-add').hidden = true;
+  f.name.focus();
+}
+function closeProvider() {
+  $('setup-provider').hidden = true;
+  $('setup-add').hidden = false;
+  setupOf.was = null;
+}
+async function removeProvider(one) {
+  if (!(await ask({ head: `Remove ${one.name}?`, text: 'Its models leave the menu, and Margot forgets its key.', yes: 'Remove it' }))) return;
+  const r = await post('/setup/provider/remove', { id: one.id }).catch(() => null);
+  if (!r?.ok) return;
+  if (setupOf.was === one.id) closeProvider();
+  drawSetup(await r.json());
+  read();
+}
+function openSetup(adding) {
+  localStorage.setItem('margot:setup', '1');
+  if (!setupOf.known) $('setup-tools').replaceChildren(el('p', 'setup-note', 'Margot looks at what this computer has.'));
+  if (!$('setup').matches(':popover-open')) $('setup').showPopover();
+  if (adding) editProvider(); else $('setup-done').focus();
+  readSetup();
+  clearInterval(setupOf.polling);
+  setupOf.polling = setInterval(() => { if (!setupOf.running && !document.hidden) readSetup(); }, 5000);
+}
+function closeSetup() {
+  clearInterval(setupOf.polling);
+  closeProvider();
+  $('setup').hidePopover();
+  read();
+}
+$('setup-add').prepend(plusTile());
+$('setup-add').onclick = () => editProvider();
+$('setup-cancel').onclick = closeProvider;
+$('setup-done').onclick = closeSetup;
+// Escape closes the setup wherever the keyboard is, but in its terminal or in a question above it.
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !$('setup').matches(':popover-open') || $('ask').matches(':popover-open') || e.target.closest?.('.xterm')) return;
+  e.preventDefault();
+  closeSetup();
+});
+$('setup-pull').onsubmit = (e) => { e.preventDefault(); const model = $('setup-model').value.trim(); if (model) pull(model); };
+$('setup-provider').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const r = await post('/setup/provider', { name: f.name.value, url: f.url.value, key: f.key.value, models: f.models.value, was: setupOf.was }).catch(() => null);
+  if (!r?.ok) { $('setup-said').textContent = r ? await r.text() : 'Margot did not answer.'; return; }
+  closeProvider();
+  drawSetup(await r.json());
+  read();
+};
 // A lasting agent, by its project's name, or by its tile alone.
 function lastingRow(s, key, name) {
   const on = app(key);
@@ -2098,7 +2305,7 @@ function fresh() {
   const text = late ? 'Margot is stopped: run margot' : notice;
   if ($('fresh').textContent !== text) $('fresh').textContent = text;
 }
-const busy = () => held || heldColumn || composing || editing || document.querySelector('.column input');
+const busy = () => held || heldColumn || composing || editing || setupOf.running || document.querySelector('.column input');
 function gleam() {
   for (const a of logo.getAnimations({ subtree: true })) { a.currentTime = 0; a.play(); }
   if (!$('workspace').querySelector('.elsewhere')) tip($('workspace'), `Change workspace, last read at ${new Date(last).toLocaleTimeString('en-GB')}`);
@@ -2131,7 +2338,11 @@ view(); addEventListener('popstate', view);
 // The columns of Tasks end where the agent's panel does, under however many lines the strip takes.
 const above = new ResizeObserver(() => { fold(); document.documentElement.style.setProperty('--above', `${document.querySelector('.top').getBoundingClientRect().bottom + scrollY}px`); });
 above.observe(document.querySelector('.top'));
-read().then(() => { const was = sessionStorage.getItem(url('/agent')); if (was) show(JSON.parse(was)); }); setInterval(() => { fresh(); aging(); timing(); }, 1000);
+read().then(() => {
+  const was = sessionStorage.getItem(url('/agent'));
+  if (was) show(JSON.parse(was));
+  if (now && (!localStorage.getItem('margot:setup') || Object.keys(now.choices.model).every((id) => now.choices.off[id]))) openSetup();
+}); setInterval(() => { fresh(); aging(); timing(); }, 1000);
 document.addEventListener('visibilitychange', () => { read(); readCi(); });
 </script>
 </body>
