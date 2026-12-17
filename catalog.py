@@ -14,7 +14,25 @@ from concurrent.futures import ThreadPoolExecutor
 import dictation
 
 # Families of models worth an agent, each by a version on Hugging Face whose `new_version` links lead to the newest.
-FAMILIES = ("Qwen/Qwen3.5-122B-A10B", "openai/gpt-oss-120b", "Qwen/Qwen3.5-35B-A3B", "Qwen/Qwen3.5-27B", "openai/gpt-oss-20b", "Qwen/Qwen3.5-9B", "Qwen/Qwen3.5-4B")
+FAMILIES = (
+    "thinkingmachines/Inkling-2-Mini",
+    "ornith-ai/Ornith-1.5-35B-A3B",
+    "ornith-ai/Ornith-1.5-9B",
+    "mistralai/Mistral-Medium-3.5-128B",
+    "Qwen/Qwen3.5-27B",
+    "RecursiveSI/flint-v1.1",
+    "meta-models/Muse-Glimmer-30B",
+    "Qwen/Qwen3.5-35B-A3B",
+    "Qwen/Qwen3.5-122B-A10B",
+    "poolside/Laguna-XS-2.1",
+    "Qwen/Qwen3-Coder-Next",
+    "CohereLabs/North-Mini-Code-1.0",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "zai-org/GLM-4.7-Flash",
+    "Qwen/Qwen3.5-9B",
+    "Qwen/Qwen3.5-4B",
+)
 HUB = "https://huggingface.co/api/models"
 LIBRARY = "https://registry.ollama.ai/v2/library"
 MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
@@ -37,7 +55,7 @@ def fetch(url, headers=None, limit=None):
 
 
 def hub(repo):
-    return json.loads(fetch(f"{HUB}/{repo}?expand%5B%5D=cardData&expand%5B%5D=evalResults"))
+    return json.loads(fetch(f"{HUB}/{repo}?expand%5B%5D=cardData&expand%5B%5D=evalResults&expand%5B%5D=safetensors"))
 
 
 def versions(repo):
@@ -47,20 +65,23 @@ def versions(repo):
         try:
             page = hub(repo)
         except FAILURES as error:
+            # A model taken down or kept to some ends the line; any other failure may pass.
+            if isinstance(error, urllib.error.HTTPError) and error.code in (401, 403, 404):
+                return found, False
             if not found:
                 raise
-            # A version taken down or kept to some ends the line; any other failure may pass.
-            return found, not (isinstance(error, urllib.error.HTTPError) and error.code in (401, 403, 404))
+            return found, True
         found.append({"id": repo, "page": page})
         repo = (page.get("cardData") or {}).get("new_version")
     return found, False
 
 
 def tags_of(repo):
-    """The names Ollama may give a model of Hugging Face: `Qwen3.6-35B-A3B` is `qwen3.6:35b` or `qwen3.6:35b-a3b`."""
-    found = re.match(r"(.+?)-(\d+(?:\.\d+)?b)(?:-(a\d+(?:\.\d+)?b))?(?:-|$)", repo.split("/")[-1].lower())
+    """The names Ollama may give a model of Hugging Face: `Qwen3.6-35B-A3B` is `qwen3.6:35b` or `qwen3.6:35b-a3b`, and `flint-v1.1`, without a size, `flint-1.1:latest`."""
+    name = re.sub(r"-v(\d)", r"-\1", repo.split("/")[-1].lower())
+    found = re.match(r"(.+?)-(\d+(?:\.\d+)?b)(?:-(a\d+(?:\.\d+)?b))?(?:-|$)", name)
     if not found:
-        return []
+        return [f"{name}:latest"]
     family, size, active = found.groups()
     return [f"{family}:{size}", *([f"{family}:{size}-{active}"] if active else [])]
 
@@ -143,9 +164,13 @@ def measure(tag, model):
     raise ValueError(f"{tag}: no architecture in its first {HEAD_MAX} bytes")
 
 
-def about(repo):
+def about(repo, page):
+    """A model's size, as its name gives it, or else as its weights count."""
     found = re.search(r"(\d+(?:\.\d+)?)b(?:-a(\d+(?:\.\d+)?)b)?", repo.split("/")[-1].lower())
-    return "" if not found else f"{found[1]}B, {found[2]}B active" if found[2] else f"{found[1]}B"
+    if found:
+        return f"{found[1]}B, {found[2]}B active" if found[2] else f"{found[1]}B"
+    total = (page.get("safetensors") or {}).get("total")
+    return f"{round(total / 1e9)}B" if isinstance(total, (int, float)) else ""
 
 
 def score(page):
@@ -154,27 +179,40 @@ def score(page):
     return max(found, default=None)
 
 
-def newest(family, measured):
-    """A family's newest version that Ollama's library holds, with its size, its memory and its score, and whether a lookup failed on the way."""
-    chain, failed = versions(family)
-    for version in reversed(chain):
-        for tag in tags_of(version["id"]):
-            try:
-                found = manifest(tag)
-                if not found:
-                    continue
-                layers = {layer["mediaType"].rsplit(".", 1)[-1]: layer for layer in found["layers"]}
-                model = layers["model"]
-                # The memory a model takes depends on the context counted.
-                measuring = f"{model['digest']}:{CONTEXT}"
-                if measuring not in measured:
-                    measured[measuring] = measure(tag, model)
-                weights = model["size"] + layers.get("projector", {}).get("size", 0)
-                return {"name": tag, "repo": version["id"], "about": about(version["id"]), "download": round(weights / 10**9), "memory": math.ceil((weights + measured[measuring] + BUFFERS) / 10**9), "score": score(version["page"])}, failed
-            except FAILURES as error:
-                print(f"{tag}: {error!r}", file=sys.stderr)
-                failed = True
+def offered(version, measured):
+    """A version as Ollama's library holds it, with its size, its memory and its score, or None, and whether a lookup failed on the way."""
+    failed = False
+    for tag in tags_of(version["id"]):
+        try:
+            found = manifest(tag)
+            layers = {layer["mediaType"].rsplit(".", 1)[-1]: layer for layer in found["layers"]} if found else {}
+            # A name the library does not hold, or holds for its cloud alone, has no weights to download.
+            if "model" not in layers:
+                continue
+            model = layers["model"]
+            # The memory a model takes depends on the context counted.
+            measuring = f"{model['digest']}:{CONTEXT}"
+            if measuring not in measured:
+                measured[measuring] = measure(tag, model)
+            weights = model["size"] + layers.get("projector", {}).get("size", 0)
+            return {"name": tag, "repo": version["id"], "about": about(version["id"], version["page"]), "download": round(weights / 10**9), "memory": math.ceil((weights + measured[measuring] + BUFFERS) / 10**9), "score": score(version["page"])}, failed
+        except FAILURES as error:
+            print(f"{tag}: {error!r}", file=sys.stderr)
+            failed = True
     return None, failed
+
+
+def newest(family, measured):
+    """A family's newest version that Ollama's library holds with a score, as a newer one may publish none yet, or else its newest it holds, and whether a lookup failed on the way."""
+    chain, failed = versions(family)
+    held = None
+    for version in reversed(chain):
+        found, missed = offered(version, measured)
+        failed |= missed
+        if found and found["score"] is not None:
+            return found, failed
+        held = held or found
+    return held, failed
 
 
 def read():
@@ -209,14 +247,14 @@ def look():
     if models:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         draft = CACHE.with_suffix(".tmp")
-        draft.write_text(json.dumps({"at": kept.get("at", 0) if any(failed for _, failed in found) else time.time(), "models": models, "measured": measured}, indent=1) + "\n")
+        draft.write_text(json.dumps({"at": 0 if any(failed for _, failed in found) else time.time(), "families": list(FAMILIES), "models": models, "measured": measured}, indent=1) + "\n")
         draft.replace(CACHE)
 
 
 def models(refresh=True):
-    """The models found last, and whether Margot looks them up again, which `refresh` does in the background once they are a day old."""
+    """The models found last, and whether Margot looks them up again, which `refresh` does in the background once they are a day old or FAMILIES changed."""
     kept = read()
-    stale = time.time() - kept.get("at", 0) > FRESH_S and time.time() - _tried[0] > RETRY_S
+    stale = (time.time() - kept.get("at", 0) > FRESH_S or kept.get("families") != list(FAMILIES)) and time.time() - _tried[0] > RETRY_S
     if refresh and stale and _looking.acquire(blocking=False):
         _tried[0] = time.time()
 

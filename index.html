@@ -2134,7 +2134,7 @@ function drawSetup(known) {
   else if (!o.fits) rows.push(el('p', 'setup-note', `${here}: too little for a local model that runs an agent.`));
   else if (o.proposed.length) rows.push(el('p', 'setup-note', `${here}: these fit it, the best score first.`));
   rows.push(...o.proposed.map((one) => {
-    const detail = one.score == null ? `${one.about}, no score yet` : `${one.about}, SWE-bench ${one.score}%`;
+    const detail = [one.about, one.score == null ? 'no score yet' : `SWE-bench ${one.score}%`].filter(Boolean).join(', ');
     const row = modelRow(one.name, detail, `about ${one.memory} GB of ${ram}`, setupAct('Install', true, `pull:${one.name}`, () => pull(one.name, `${one.download} GB on disk, and about ${one.memory} GB of ${ram} while an agent uses it`)));
     tip(row.querySelector('.setup-what small'), 'SWE-bench Verified: the share of real GitHub issues it fixes alone, as its makers report it on Hugging Face');
     return row;
