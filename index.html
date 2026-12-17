@@ -69,11 +69,11 @@
   h2 { font-size: 17px; font-weight: 620; letter-spacing: -.01em }
 
   .heads, .row { display: grid; grid-template-columns: var(--name) var(--badge) minmax(0, 1fr) 20px; gap: 20px; align-items: center; padding-inline: 24px 20px }
-  .heads { padding-block: 18px 12px; align-items: baseline }
+  .heads { padding-block: 14px 9px; align-items: baseline }
   .heads h2 { grid-column: 1 / 3 }
   .heads div { display: grid; grid-template-columns: var(--cols); color: var(--ink-3); font-size: 13px }
   .project { border-top: 1px solid var(--hair) }
-  .row { --ring: var(--card); width: 100%; min-height: 72px; padding-block: 12px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer }
+  .row { --ring: var(--card); width: 100%; min-height: 60px; padding-block: 9px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer }
   .project:last-child .row[aria-expanded=false] { border-radius: 0 0 20px 20px }
   .row:hover { --ring: #202022; background: var(--ring) }
   .row:focus-visible { outline: 2px solid var(--you); outline-offset: -3px; border-radius: 14px }
@@ -124,14 +124,14 @@
 
   /* CI: the runs under way with their jobs, the runners with the jobs that wait for them, then the last runs over. */
   #ci { display: grid; gap: 16px; margin-top: 16px; container-type: inline-size }
-  #ci header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 18px 24px 12px }
+  #ci header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 14px 24px 9px }
   #ci h2 { white-space: nowrap }
   #ci header p { color: var(--ink-3); font-size: 13px }
-  #ci .nothing { padding: 2px 24px 22px; color: var(--ink-3); font-size: 13.5px }
+  #ci .nothing { padding: 2px 24px 18px; color: var(--ink-3); font-size: 13.5px }
   #ci a { color: inherit; text-decoration: none }
   #ci ul { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 0 }
   #ci li { list-style: none; min-width: 0; max-width: 100% }
-  #ci .run, #ci .pool { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) 200px; gap: 10px 20px; align-items: center; padding: 14px 24px; border-top: 1px solid var(--hair) }
+  #ci .run, #ci .pool { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) 200px; gap: 10px 20px; align-items: center; padding: 10px 24px; border-top: 1px solid var(--hair) }
   #ci .about { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-size: 13.5px; white-space: nowrap }
   #ci .about :is(a, .title) { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink) }
   #ci .about a:hover { text-decoration: underline; text-decoration-color: var(--top); text-underline-offset: 3px }
@@ -173,7 +173,7 @@
   #ci .queue { justify-self: end; color: var(--ink-2); font-size: 13px; text-align: right }
   #ci .queue.empty { color: var(--ink-3) }
   #ci .queue.stuck { color: var(--wait) }
-  #ci .ended { display: grid; grid-template-columns: 16px calc(var(--name) - 36px) minmax(0, 1fr) 64px 136px; gap: 20px; align-items: center; min-height: 54px; padding: 8px 24px 8px 26px; border-top: 1px solid var(--hair); font-size: 13.5px }
+  #ci .ended { display: grid; grid-template-columns: 16px calc(var(--name) - 36px) minmax(0, 1fr) 64px 136px; gap: 20px; align-items: center; min-height: 46px; padding: 6px 24px 6px 26px; border-top: 1px solid var(--hair); font-size: 13.5px }
   #ci .ended:hover { background: #202022 }
   #ci .ended:focus-visible, #ci .run a:focus-visible { outline: 2px solid var(--you); outline-offset: -3px; border-radius: 12px }
   #ci section > :last-child { border-radius: 0 0 20px 20px }
@@ -480,9 +480,10 @@
     main:not([data-left=ci]) #ci, main[data-left=ci] #themes, nav a[data-view=tasks] { display: none }
     body:not([data-agent]) main[data-view=tasks][data-left=ci] nav a[data-view=ci], body:not([data-agent]) main[data-view=tasks][data-left=releases] nav a[data-view=releases] { background: var(--high); color: var(--ink) }
     .solo main { grid-template-columns: minmax(0, 1fr) }
-    .top, #ci, #themes { zoom: 1.2 }
+    .top { zoom: 1.2 }
+    #ci, #themes { zoom: 1.08 }
     [data-agent] .top { zoom: 1 }
-    #ci, #themes { gap: calc(16px / 1.2); margin-top: calc(16px / 1.2) }
+    #ci, #themes { gap: calc(16px / 1.08); margin-top: calc(16px / 1.08) }
     .kanban, #gutter { position: sticky; top: 16px }
     #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
   }
