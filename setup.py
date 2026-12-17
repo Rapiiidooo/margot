@@ -1,7 +1,9 @@
 """What the agents need on this computer: the tools they run in, signed in, a local model server, and the owner's own providers."""
+import functools
 import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 import threading
@@ -21,8 +23,21 @@ TOOLS = {
 }
 SIGNED_IN = {"claude": ["auth", "status", "--json"], "codex": ["login", "status"], "agy": ["login", "--status"]}
 OLLAMA_INSTALL = "curl -fsSL https://ollama.com/install.sh | sh"
-# A model worth pulling for agents, by the memory of the computer in GB: edit it as better ones come out.
-LOCAL_MODELS = ((48, "qwen3.5:35b", "22 GB"), (32, "qwen3.5:27b", "20 GB"), (16, "qwen3.5:9b", "8 GB"), (0, "qwen3.5:4b", "4 GB"))
+# Models worth an agent, the largest first: their size, their download and the GB of memory they take with an agent's context of 64k
+# tokens, from their GGUF header (weights, vision, the context's keys and values at two bytes, 1 GB of buffers). Edit it as better ones come out.
+LOCAL_MODELS = (
+    ("qwen3.5:122b", "122B, 10B active", 81, 84),
+    ("gpt-oss:120b", "117B, 5.1B active", 65, 69),
+    ("qwen3.5:35b-a3b-q8_0", "35B, 3B active, 8-bit", 39, 42),
+    ("qwen3.5:35b", "35B, 3B active", 22, 25),
+    ("qwen3.5:27b", "27B", 17, 23),
+    ("gpt-oss:20b", "21B, 3.6B active", 14, 17),
+    ("qwen3.5:9b", "9B", 7, 10),
+    ("qwen3.5:4b", "4B", 3, 7),
+)
+PROPOSED = 3
+# What the system and the apps beside a model keep of the memory.
+RESERVE = 8 * 2**30
 OLLAMA = (os.environ.get("OLLAMA_HOST") or "127.0.0.1:11434").replace("0.0.0.0", "127.0.0.1").rstrip("/")
 OLLAMA_URL = OLLAMA if "://" in OLLAMA else f"http://{OLLAMA}"
 # Ollama on this computer, never through a proxy of the environment.
@@ -82,7 +97,7 @@ def ollama(path, asked=None):
 
 
 def local(fresh=False):
-    """Ollama's state, and the models it holds that call tools, as an agent must."""
+    """Ollama's state, and the models it holds that call tools, as an agent must, with the memory each takes: what Ollama gives it when it runs, or else what LOCAL_MODELS says."""
     global _local
     if not fresh and time.time() - _local[0] < LOCAL_S:
         return _local[1]
@@ -91,6 +106,11 @@ def local(fresh=False):
     except (OSError, ValueError, KeyError, TypeError):
         found = {"state": "stopped" if installed("ollama") or Path("/Applications/Ollama.app").exists() else "missing", "models": []}
     else:
+        try:
+            running = {one["name"]: one.get("size", 0) for one in ollama("/api/ps").get("models", [])}
+        except (OSError, ValueError, AttributeError):
+            running = {}
+        known = {name: memory * 10**9 for name, _, _, memory in LOCAL_MODELS}
         models = []
         for one in held:
             if one.get("digest") not in _capabilities:
@@ -99,17 +119,44 @@ def local(fresh=False):
                 except (OSError, ValueError, KeyError, AttributeError):
                     continue
             if "tools" in _capabilities[one.get("digest")]:
-                models.append({"name": one["name"], "size": one.get("size", 0)})
+                models.append({"name": one["name"], "size": one.get("size", 0), "running": one["name"] in running, "memory": running.get(one["name"]) or known.get(one["name"], 0)})
         found = {"state": "ready", "models": models}
     _local = (time.time(), found)
     return found
 
 
-def suggestion():
-    """The model of LOCAL_MODELS that this computer's memory holds with room for an agent's context."""
-    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    _, name, size = next(one for one in LOCAL_MODELS if memory >= one[0])
-    return {"name": name, "size": size, "memory": round(memory)}
+def sysctl(name):
+    try:
+        return subprocess.run(["sysctl", "-n", name], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def cards():
+    """The NVIDIA cards, as a name and their memory in bytes, or None."""
+    if not installed("nvidia-smi"):
+        return None
+    try:
+        lines = subprocess.run([terminal.find("nvidia-smi"), "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout.splitlines()
+        found = [(name.strip(), int(mib) * 2**20) for name, mib in (line.rsplit(",", 1) for line in lines if "," in line)]
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    return (found[0][0] if len(found) == 1 else f"{len(found)} × {found[0][0]}", sum(size for _, size in found)) if found else None
+
+
+@functools.cache
+def device():
+    """This computer, and the room a model has on it: on a Mac, the memory its GPU may use, three quarters unless `iogpu.wired_limit_mb` says; an NVIDIA card's own; or else the memory the system leaves."""
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    name, room, video = "This computer", memory - RESERVE, False
+    if platform.system() == "Darwin":
+        name = sysctl("machdep.cpu.brand_string") or "This Mac"
+        if platform.machine() == "arm64":
+            room = min(int(sysctl("iogpu.wired_limit_mb") or 0) * 2**20 or memory * 3 // 4, room)
+    elif found := cards():
+        (name, memory), video = found, True
+        room = memory - 2**30
+    return {"name": name, "memory": round(memory / 2**30), "video": video, "room": room}
 
 
 def providers():
@@ -204,10 +251,12 @@ def command(tool, act, model=""):
 
 def status(fresh=True):
     """What the setup shows, the tools read afresh unless only a provider changed. A provider's key never leaves this module."""
-    states = tools(fresh)
+    states, held, room = tools(fresh), local(fresh=True), device()
+    names = {one["name"] for one in held["models"]}
+    fitting = [{"name": name, "about": about, "download": download, "memory": memory} for name, about, download, memory in LOCAL_MODELS if memory * 10**9 <= room["room"]]
     return {
         "tools": [{"id": id, "name": one["name"], "state": states[id], "install": one["install"]} for id, one in TOOLS.items()],
         "brew": installed("brew"),
-        "ollama": {**local(fresh=True), "install": OLLAMA_INSTALL, "suggested": suggestion()},
+        "ollama": {**held, "install": OLLAMA_INSTALL, "device": room, "fits": bool(fitting), "proposed": [one for one in fitting if not {one["name"], f"{one['name']}:latest"} & names][:PROPOSED]},
         "providers": [{"id": one["id"], "name": one["name"], "url": one["url"], "models": one["models"], "key": bool(one.get("key"))} for one in providers()],
     }

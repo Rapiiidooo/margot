@@ -245,6 +245,9 @@
   #setup .setup-list { display: grid; gap: 2px }
   .setup-row { display: flex; align-items: center; gap: 11px; min-height: 44px; padding: 4px 6px 4px 10px; border-radius: 11px; font-size: 14.5px }
   .setup-row b { min-width: 0; overflow: hidden; font-weight: 560; text-overflow: ellipsis; white-space: nowrap }
+  .setup-what { display: grid; min-width: 0 }
+  .setup-row .setup-what small { margin-left: 0; text-align: left }
+  .setup-row > small { flex: none }
   .setup-row small { margin-left: auto; color: var(--ink-3); font-size: 12.5px; text-align: right }
   .setup-row small.ok { color: var(--live) }
   .setup-row small.no { color: var(--wait) }
@@ -538,7 +541,7 @@
   <p class="setup-head">Local models</p>
   <div id="setup-local" class="setup-list"></div>
   <form id="setup-pull" class="setup-pull" hidden><input id="setup-model" class="setup-field" placeholder="Another model, as Ollama's library names it" autocomplete="off" spellcheck="false" aria-label="Model to download"><button class="setup-act">Download</button></form>
-  <p id="setup-context" class="setup-note" hidden>An agent needs a context of 64k tokens or more: set it in Ollama's settings.</p>
+  <p id="setup-context" class="setup-note" hidden>An agent needs a context of 64k tokens or more, counted in the memory above: set it in Ollama's settings.</p>
   <p class="setup-head">Providers</p>
   <p class="setup-note">A service that speaks Anthropic's API runs agents in Claude Code, with its address and key.</p>
   <div id="setup-providers" class="setup-list"></div>
@@ -2106,13 +2109,20 @@ function drawSetup(known) {
     return setupRow(mark('', TOOL_MARKS[t.id]), t.name, state, cls, button);
   }));
   const o = known.ollama;
-  const state = { missing: 'Not installed', stopped: 'Not running: open the Ollama app', ready: o.models.length ? 'Running' : 'Running, without a model that calls tools' }[o.state];
+  const { name, memory, video } = o.device;
+  const ram = video ? 'video memory' : 'RAM';
+  const state = { missing: 'Not installed', stopped: 'Not running: open the Ollama app', ready: o.models.length ? 'Running, its models are in the model menu' : 'Running, without a model that calls tools' }[o.state];
   const rows = [setupRow(tile({ icon: 'cpu' }), 'Ollama', state, o.state === 'ready' ? 'ok' : '', o.state === 'missing' ? setupAct('Install', true, 'ollama:install', () => install('ollama', 'Ollama', o.install)) : '')];
-  if (o.state === 'ready') {
-    rows.push(...o.models.map((m) => setupRow(mark('ollama/'), m.name, `${gigabytes(m.size)}, in the model menu`, '')));
-    const { name, size, memory } = o.suggested;
-    if (!o.models.some((m) => [name, `${name}:latest`].includes(m.name))) rows.push(setupRow(mark('ollama/'), name, `${size}, suits this computer's ${memory} GB`, '', setupAct('Download', true, `pull:${name}`, () => pull(name, size))));
-  }
+  const modelRow = (model, detail, takes, ...acts) => el('div', 'setup-row', mark('ollama/'), el('span', 'setup-what', el('b', '', model), el('small', '', detail)), el('small', '', takes), ...acts);
+  if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '')));
+  const here = `${name}, ${memory} GB of ${video ? 'video memory' : 'memory'}`;
+  if (!o.fits) rows.push(el('p', 'setup-note', `${here}: too little for a local model that runs an agent.`));
+  else if (o.proposed.length) rows.push(el('p', 'setup-note', `${here}: these models fit it, the largest first.`));
+  rows.push(...o.proposed.map((one) => {
+    const b = setupAct('Download', true, `pull:${one.name}`, () => pull(one.name, `${one.download} GB on disk, and about ${one.memory} GB of ${ram} while an agent uses it`));
+    b.disabled ||= o.state !== 'ready';
+    return modelRow(one.name, `${one.about}, ${one.download} GB to download`, `about ${one.memory} GB of ${ram}`, b);
+  }));
   $('setup-local').replaceChildren(...rows);
   $('setup-pull').hidden = $('setup-context').hidden = o.state !== 'ready';
   $('setup-pull').querySelector('button').disabled = Boolean(setupOf.running);
@@ -2122,8 +2132,8 @@ function drawSetup(known) {
 async function install(tool, name, command) {
   if (await ask({ head: `Install ${name}?`, text: `Margot runs its official installer in a terminal below: ${command}`, yes: 'Install' })) runSetup({ tool, act: 'install' });
 }
-async function pull(model, size) {
-  const text = size ? `Ollama fetches it from its library: it takes ${size} on disk.` : 'Ollama fetches it from its library, often several gigabytes.';
+async function pull(model, takes) {
+  const text = takes ? `Ollama fetches it from its library: ${takes}.` : 'Ollama fetches it from its library, often several gigabytes.';
   if (await ask({ head: `Download ${model}?`, text, yes: 'Download' })) runSetup({ tool: 'ollama', act: 'pull', model });
 }
 // Its terminal keeps reading while the setup is closed: Margot closes a view no page reads after ten minutes, and a download with it.
