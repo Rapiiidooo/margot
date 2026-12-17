@@ -264,7 +264,7 @@
   #setup .setup-field:focus-visible { box-shadow: 0 0 0 2px var(--you) }
   #setup .setup-pull { display: flex; gap: 8px; padding: 2px 6px 6px 10px }
   #setup .setup-pull .setup-field { flex: 1 }
-  #setup .setup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 4px; padding: 14px; border-radius: 14px; background: rgb(255 255 255 / .04); box-shadow: inset 0 0 0 1px var(--hair) }
+  #setup .setup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 4px; padding: 14px; scroll-margin: 16px; border-radius: 14px; background: rgb(255 255 255 / .04); box-shadow: inset 0 0 0 1px var(--hair) }
   #setup .setup-form > :is(p, div) { grid-column: 1 / -1 }
   #setup .setup-form .setup-form-head { padding: 0; color: var(--ink); font-size: 14.5px; font-weight: 600 }
   #setup .setup-form .setup-note { padding: 0 0 4px }
@@ -2144,6 +2144,8 @@ function drawSetup(known) {
   $('setup-pull').querySelector('button').disabled = Boolean(setupOf.running);
   $('setup-providers').replaceChildren(...known.providers.map((one) => setupRow(tile({ icon: 'globe' }), one.name, `${siteOf(one.url)}, ${one.models.length > 1 ? `${one.models.length} models` : one.models[0]}`, '', setupAct('Edit', false, `edit:${one.id}`, () => editProvider(one)), setupAct('Remove', false, `remove:${one.id}`, () => removeProvider(one)))));
   if (focused) $('setup').querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+  // The lists drawn above an open provider's card push it down, out of the dialog's view.
+  if ($('setup-provider').contains(document.activeElement)) $('setup-provider').scrollIntoView({ block: 'nearest' });
 }
 async function install(tool, name, command) {
   if (await ask({ head: `Install ${name}?`, text: `Margot runs its official installer in a terminal below: ${command}`, yes: 'Install' })) runSetup({ tool, act: 'install' });
