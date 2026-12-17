@@ -440,12 +440,17 @@ class Workspace:
         return starter(pace)(folder, id, pace, role=role)
 
     def start_on(self, card):
-        pace = self.read_pace()
-        source = "" if card["own"] else f", from {card['file']}. Read its entry and the code it concerns, then"
+        """Opens the agent of a card: on a task the owner wrote, with its role alone, waiting for their first words; on any other, saying first where it stands."""
+        pace, name = self.read_pace(), f"{card['project'] or 'all'}: {card['text'][:NAME_MAX]}"
+        if card["own"]:
+            # As a lasting Gemini agent does, it takes its role from the AGENTS.md of its project's folder.
+            folder = self.path_of(self.specs.get(card["project"], {})) if pace["model"].startswith("gemini-") else self.root
+            role = f"""You are the agent of the task "{card["text"]}", which the owner opens from the {self.name} board of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(card["project"])}"""
+            return starter(pace)(folder, name, pace, role=role)
         prompt = f"""{self.role(card["project"])}
 
-Take this task of the {self.name} board: "{card["text"]}"{source or "."} {"say" if source else "Say"} in a few lines, in {self.language}, where it stands and what you would do. Change nothing before my go."""
-        return starter(pace)(self.root, f"{card['project'] or 'all'}: {card['text'][:NAME_MAX]}", pace, prompt=prompt)
+Take this task of the {self.name} board: "{card["text"]}", from {card["file"]}. Read its entry and the code it concerns, then say in a few lines, in {self.language}, where it stands and what you would do. Change nothing before my go."""
+        return starter(pace)(self.root, name, pace, prompt=prompt)
 
     def start_closer(self, card):
         pace, notes = {**self.read_pace(), "effort": CLOSE_EFFORT}, self.named("notes.json")
