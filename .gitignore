@@ -4,6 +4,18 @@ margot.log
 *.tmp
 hosted.json
 workspaces/
-AGENTS.md
-CLAUDE.md
+
+# The instructions, settings, memories, skills and trackers of whoever works on Margot stay theirs: its own rules are in skills/margot.
+AGENTS*.md
+CLAUDE*.md
+GEMINI*.md
+MEMORY.md
+memory/
+tasks/
 .claude/
+.codex/
+.gemini/
+.agents/
+.cursor/
+.mcp.json
+.env*
