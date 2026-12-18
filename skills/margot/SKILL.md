@@ -1,0 +1,24 @@
+---
+name: margot
+description: Change Margot itself, its page, its server or its setup, and check the change without touching the workspaces of whoever runs it. Use it for any work in Margot's own folder.
+---
+
+# Working on Margot
+
+`README.md` explains the app, its files and its words.
+
+- Never test on the workspaces of the person who runs Margot. Start a second one on another port, with a register and a workspace of its own:
+
+  ```bash
+  export MARGOT_REGISTER=/tmp/margot-test/register.json
+  python3 register.py new Test /tmp/margot-test/workspace
+  python3 margot.py 4791
+  ```
+
+- The server reads `index.html` once, at its start: restart the test one after an edit. Once the change holds, `margot restart` shows it in the real one, whose open pages reload by themselves.
+- Agents outlive a restart and a test: compare `claude agents --json` before and after, and stop only the ones the test started.
+- To test an agent, use a folder Claude Code already trusts: it refuses any other (`terminal.Untrusted`), and a trust prompt is never yours to answer.
+- Check the page in a browser, in a window of 1440 px and in one of 2560 px, where CI or Releases sits beside Tasks. For the dictation, Chromium plays a file as its microphone with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<wav>%noloop`.
+- Grep `index.html` for a class before naming one, as its styles reach the whole page.
+- Confirm what the page cannot undo with its `ask()` dialog.
+- Nothing of the person who runs Margot goes into a tracked file: no name, path, workspace or task. `workspaces/` and `~/.config/margot/` stay out of Git.

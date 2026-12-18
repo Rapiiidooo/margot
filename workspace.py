@@ -112,7 +112,7 @@ class Workspace:
             return [{"project": "", "text": f"Fix {self.named(name)}: {error}"}]
 
     def own_role(self):
-        return f"""Change Margot as the owner asks: the page, how it looks and what it shows, or the {self.name} workspace. Margot is the app of this folder: read its AGENTS.md and README.md first. The workspace's name, logo, projects and lasting agents are in {self.folder / "workspace.json"}; to commit there, follow that folder's own AGENTS.md or README.md. An edit of the page reaches every workspace, one of workspace.json this one alone. Run `margot restart` after either: the open pages reload and the agents go on. Answer in {self.language}."""
+        return f"""Change Margot as the owner asks: the page, how it looks and what it shows, or the {self.name} workspace. Margot is the app of this folder: read its README.md and skills/margot/SKILL.md first, then its AGENTS.md if it has one. The workspace's name, logo, projects and lasting agents are in {self.folder / "workspace.json"}; to commit there, follow that folder's own AGENTS.md or README.md. An edit of the page reaches every workspace, one of workspace.json this one alone. Run `margot restart` after either: the open pages reload and the agents go on. Answer in {self.language}."""
 
     # What the page draws
 
