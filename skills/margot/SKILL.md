@@ -20,6 +20,7 @@ description: Change Margot itself, its page, its server or its setup, and check 
 - To test an agent, use a folder Claude Code already trusts: it refuses any other (`terminal.Untrusted`), and a trust prompt is never yours to answer.
 - Check the page in a browser, in a window of 1440 px and in one of 2560 px, where CI or Releases sits beside Tasks, and with an agent's panel dragged to its widest, which leaves the page 340 px. For the dictation, Chromium plays a file as its microphone with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<wav>%noloop`.
 - Lay the page out by the width the panel leaves it, with `@container board` or the container of `#tasks`, `#themes` or `#ci`, never by the window's: a panel dragged wide would push the page's content under it.
+- The README's screenshots show a made-up workspace that `docs/screenshots/take.mjs` draws: run it again after a change they show.
 - Grep `index.html` for a class before naming one, as its styles reach the whole page.
 - Confirm what the page cannot undo with its `ask()` dialog.
 - Nothing of the person who runs Margot goes into a tracked file: no name, path, workspace or task. `workspaces/` and `~/.config/margot/` stay out of Git.
