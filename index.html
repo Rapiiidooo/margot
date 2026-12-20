@@ -23,22 +23,26 @@
   * { box-sizing: border-box; margin: 0 }
   body { background: var(--page); color: var(--ink); font: 15px/1.45 -apple-system, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; padding: 16px }
   h1 { font: inherit }
+  /* The board is laid out by its own width, which an agent's panel narrows in any window. */
+  #room { container: board / inline-size }
 
   /* The top is built as an agent's panel is: a tile, a title, the actions on the right, then what it holds. */
-  .top { --areas: "ws tabs note pace" "line line line line" "apps apps apps apps" "agents agents agents agents"; --tracks: auto auto minmax(0, 1fr) auto; display: grid; grid-template-areas: var(--areas); grid-template-columns: var(--tracks); align-items: center; column-gap: 14px; padding: 14px 18px 12px; container-type: inline-size }
+  .top { --areas: "ws tabs note pace" "line line line line" "apps apps apps apps" "agents agents agents agents"; --tracks: minmax(0, auto) auto minmax(0, 1fr) auto; display: grid; grid-template-areas: var(--areas); grid-template-columns: var(--tracks); align-items: center; column-gap: 14px; padding: 14px 18px 12px; container-type: inline-size }
   .top::before { content: ""; grid-area: line; height: 1px; margin: 12px -18px 10px; background: var(--hair) }
   .top { --second: "ws agents agents agents" }
   .top:has(#agents:empty) { --second: ; }
-  .top h1 { grid-area: ws }
+  .top h1 { grid-area: ws; min-width: 0 }
   .top button:focus-visible { outline: 2px solid var(--you) }
-  #workspace { display: flex; align-items: center; gap: 12px; height: 46px; margin: -4px 0 -4px -4px; padding: 0 12px 0 4px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 17px; font-weight: 620; letter-spacing: -.01em; white-space: nowrap; cursor: pointer }
+  #workspace { display: flex; align-items: center; gap: 12px; max-width: calc(100% + 4px); height: 46px; margin: -4px 0 -4px -4px; padding: 0 12px 0 4px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 17px; font-weight: 620; letter-spacing: -.01em; white-space: nowrap; cursor: pointer }
   #workspace:hover, #pace:hover, body:has(#workspace-menu:popover-open) #workspace, body:has(#pace-menu:popover-open) #pace { background: var(--high) }
+  :is(#workspace, #pace) b { overflow: hidden; font-weight: inherit; text-overflow: ellipsis }
+  #pace b { max-width: clamp(90px, 14cqi, 200px) }
   .top .down { flex: none; width: 16px; height: 16px; margin-left: -6px; color: var(--ink-3) }
-  #workspace .elsewhere { width: 8px; height: 8px; border-radius: 50%; background: var(--wait) }
+  #workspace .elsewhere { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--wait) }
   /* The views are buttons as the workspace and the model are, set apart from the name by the rule that sets it apart from the projects elsewhere. */
   nav { grid-area: tabs; display: flex; align-items: center; gap: 4px }
   nav::before { content: ""; width: 1px; height: 22px; margin: 0 10px 0 2px; background: var(--hair) }
-  nav a { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; color: var(--ink-2); font-size: 15px; font-weight: 560; text-decoration: none }
+  nav a { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; color: var(--ink-2); font-size: 15px; font-weight: 560; white-space: nowrap; text-decoration: none }
   nav a:hover { background: rgb(255 255 255 / .05); color: var(--ink) }
   nav a[aria-current] { background: var(--high); color: var(--ink) }
   nav a:focus-visible { outline: 2px solid var(--you) }
@@ -47,7 +51,7 @@
   /* A run under way lights the CI tab, in amber when it waits for an approval. */
   #ci-n:is(.going, .needs)::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 1px; border-radius: 50%; background: var(--live); animation: breathe 1.8s ease-in-out infinite }
   #ci-n.needs::before { background: var(--wait) }
-  @media (width < 2520px) { main:not([data-view=ci]) #ci, main:not([data-view=releases]) #themes, main:not([data-view=tasks]) .kanban { display: none } }
+  @container board (width < 2488px) { main:not([data-view=ci]) #ci, main:not([data-view=releases]) #themes, main:not([data-view=tasks]) #tasks { display: none } }
   .fresh { grid-area: note; justify-self: end; min-width: 0; color: var(--ink-2); font-size: 13px; text-align: right }
   #logo { position: relative }
   /* Its edge closes in the ten seconds between two readings, and each reading lights it. */
@@ -78,6 +82,7 @@
   .row:hover { --ring: #202022; background: var(--ring) }
   .row:focus-visible { outline: 2px solid var(--you); outline-offset: -3px; border-radius: 14px }
   .who { display: flex; align-items: center; gap: 13px; min-width: 0 }
+  .name, .live > span { min-width: 0; overflow-wrap: anywhere }
   .name { font-size: 16px; font-weight: 620; letter-spacing: -.01em; line-height: 1.3 }
   .repo { display: flex; align-items: center; justify-content: center; gap: 5px; height: 22px; border-radius: 11px; background: var(--high); color: var(--ink-2); font-size: 12px; font-weight: 560 }
   .repo svg { width: 11px; height: 11px }
@@ -139,9 +144,9 @@
   #ci .event { flex: none; color: var(--ink-3); font-size: 12.5px }
   #ci .jobs { margin-top: 9px }
   #ci .job, #ci .host { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 6px; border-radius: 13px; background: var(--high); color: var(--ink-2); font-size: 12.5px; white-space: nowrap }
-  #ci :is(.job, .host) b { flex: none; color: var(--ink); font-weight: 560 }
+  #ci :is(.job, .host) b { min-width: 0; overflow: hidden; color: var(--ink); font-weight: 560; text-overflow: ellipsis }
   #ci a.job:hover { background: var(--top) }
-  #ci .job .step, #ci .host .doing { min-width: 0; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis }
+  #ci .job .step, #ci .host .doing { flex-shrink: 99999; min-width: 0; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis }
   #ci .job.going { box-shadow: inset 0 0 0 1px rgb(62 246 166 / .3) }
   #ci .job.failed { box-shadow: inset 0 0 0 1px rgb(242 85 90 / .45) }
   #ci .job:is(.needs, .stuck) { box-shadow: inset 0 0 0 1px rgb(245 158 11 / .45) }
@@ -213,12 +218,12 @@
   .mark.claude { color: #d97757 } .mark.gemini { color: #7ba6ff }
   .menu { inset: auto; width: 300px; margin: 0; padding: 8px; border: 0; border-radius: 18px; background: #242427; color: var(--ink); font: inherit; box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 18px 56px rgb(0 0 0 / .65); transition: opacity .14s, translate .14s }
   @starting-style { .menu:popover-open { opacity: 0; translate: 0 -6px } }
-  .menu:popover-open, .menu [role=radiogroup]:not(.steps) { display: grid; gap: 4px }
+  .menu:popover-open, .menu [role=radiogroup]:not(.steps) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px }
   .menu p { padding: 6px 10px 2px; color: var(--ink-3); font-size: 12.5px }
   .menu input { position: absolute; opacity: 0; pointer-events: none }
   .menu label { cursor: pointer }
   .menu label:has(:focus-visible) { outline: 2px solid var(--you); outline-offset: -2px }
-  .option { display: flex; align-items: center; gap: 11px; height: 42px; padding: 0 12px 0 10px; border-radius: 11px; font-size: 14.5px; font-weight: 560 }
+  .option { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 3px 12px 3px 10px; border-radius: 11px; font-size: 14.5px; font-weight: 560; overflow-wrap: anywhere }
   a.option { color: inherit; text-decoration: none }
   a.option:focus-visible { outline: 2px solid var(--you); outline-offset: -2px }
   .option .tile { width: 28px; height: 28px; border-radius: 9px }
@@ -229,7 +234,7 @@
   #ask { inset: 0; width: 380px; height: fit-content; margin: auto; padding: 20px 20px 16px }
   #ask:popover-open { gap: 10px }
   #ask::backdrop { background: rgb(0 0 0 / .45) }
-  #ask p { padding: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45 }
+  #ask p { padding: 0; color: var(--ink-2); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere }
   #ask p.head { color: var(--ink); font-size: 16px; font-weight: 620 }
   #ask .quiet { display: flex; align-items: center; gap: 9px; margin-top: 2px; color: var(--ink-2); font-size: 13.5px }
   #ask .quiet input { position: static; width: 15px; height: 15px; margin: 0; opacity: 1; pointer-events: auto; accent-color: var(--you) }
@@ -293,8 +298,8 @@
   .option:hover { background: rgb(255 255 255 / .05) }
   .option:has(:checked) { background: rgb(255 255 255 / .09) }
   .option .mark { width: 18px; height: 18px }
-  .option small { margin-left: auto; color: var(--ink-3); font-size: 12.5px; font-weight: 400 }
-  .option .check { width: 16px; height: 16px; color: var(--live); opacity: 0 }
+  .option small { margin-left: auto; color: var(--ink-3); font-size: 12.5px; font-weight: 400; white-space: nowrap }
+  .option .check { flex: none; width: 16px; height: 16px; color: var(--live); opacity: 0 }
   .option:has(:checked) .check { opacity: 1 }
   .steps { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(0 0 0 / .3) }
   .steps label { flex: 1 1 auto; display: grid; place-items: center; height: 30px; padding: 0 6px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 560; white-space: nowrap }
@@ -323,8 +328,11 @@
   #agents-more:hover { background: var(--top); color: var(--ink) }
   @keyframes breathe { 50% { opacity: .3 } }
 
-  .kanban { margin-top: 16px; display: flex; gap: 16px; overflow-x: auto; border-radius: 20px }
-  .column { flex: 1 0 256px; display: flex; flex-direction: column; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); min-width: 0; transition: background .15s }
+  #tasks { margin-top: 16px; container-type: inline-size }
+  /* The columns that do not fit beside the others take another row, and the rows share the height down to the panel's end. */
+  .kanban { display: flex; flex-wrap: wrap; gap: 16px; min-height: max(360px, calc(100dvh - var(--above, 190px) - 32px)) }
+  /* Its cards scroll in it, so their number never sets its height, and its corners cut the last one. */
+  .column { flex: 1 0 220px; contain: size paint; display: flex; flex-direction: column; min-height: 240px; transition: background .15s }
   .column.over { background: #202022 }
   .column.held { opacity: .5 }
   .column.folded { flex: 0 0 46px }
@@ -335,10 +343,24 @@
   .menu .option.remove { color: var(--wait) }
   .menu .option.remove:hover { background: rgb(245 158 11 / .1) }
   .column.folded ul, .column.folded .dots, .column.folded .plus { display: none }
-  .column.folded h2 { flex: 1; flex-direction: column; justify-content: flex-start; gap: 12px; padding: 17px 0; cursor: pointer }
-  .column.folded .count { order: 1; margin: 0 }
-  .column.folded b { order: 2; writing-mode: vertical-rl; color: var(--ink-2) }
-  .column.folded .fold svg { rotate: 180deg }
+  .column.folded h2 { cursor: pointer }
+  .column.folded b { color: var(--ink-2) }
+  @container (width >= 480px) {
+    .column.folded h2 { flex: 1; flex-direction: column; justify-content: flex-start; gap: 12px; min-height: 0; padding: 17px 0 }
+    .column.folded .count { order: 1; margin: 0 }
+    .column.folded b { order: 2; writing-mode: vertical-rl }
+    .column.folded h2 .fold { margin: 0 }
+    .column.folded .fold svg { rotate: 180deg }
+  }
+  /* Where two columns no longer fit, they pile up, a folded one as a bar. */
+  @container (width < 480px) {
+    .kanban { flex-flow: column }
+    .column { flex: 1 0 240px }
+    .column.folded { flex: 0 0 46px; min-height: 0 }
+    .column.folded h2 { padding-block: 9px }
+    .fold svg { rotate: 90deg }
+    .column.folded .fold svg { rotate: -90deg }
+  }
   .column h2 { display: flex; align-items: center; gap: 6px; padding: 16px 20px 10px; line-height: 28px; border-radius: 20px; cursor: grab }
   .column h2:focus-visible { outline: 2px solid var(--you); outline-offset: -4px }
   .column .count { margin-left: auto; color: var(--ink-3); font-size: 15px; font-weight: 500 }
@@ -376,6 +398,8 @@
   .card time { padding: 0 7px; border-radius: 9px; background: rgb(255 255 255 / .08); color: var(--ink-2); font-size: 12px; line-height: 18px }
   .column h2 button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; opacity: 0 }
   .column h2:hover button, .column button:focus-visible { opacity: 1 }
+  /* Out of sight, the dots leave their room to the title. */
+  @media (hover: hover) { .column h2:not(:hover, :focus-within) .dots:not(.open) { width: 0; margin-left: -6px; padding: 0 } }
   .card .agent { display: flex; align-items: center; gap: 6px; height: 22px; margin-left: auto; padding: 0 9px 0 8px; border: 0; border-radius: 11px; background: rgb(255 255 255 / .08); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer }
   .card .agent svg { width: 13px; height: 13px }
   .card .agent:disabled { cursor: progress }
@@ -388,7 +412,6 @@
   .card.open { box-shadow: inset 0 0 0 1.5px var(--you) }
   .column h2 .fold { margin-right: -8px; opacity: 1 }
   .column h2 .plus { margin-right: -6px; opacity: 1 }
-  .column.folded h2 .fold { margin: 0 }
   .column button:not(.sure):hover { background: var(--top); color: var(--ink) }
   /* A name being typed takes the title's room. */
   .column h2:has(input) :is(.dots, .count, .plus, .fold) { display: none }
@@ -396,11 +419,13 @@
   .column button:focus-visible { outline: 2px solid var(--you) }
   @media (hover: none) { .column button { opacity: 1 } }
 
-  #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; display: grid; grid-template-rows: auto minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
+  #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
   #panel[hidden] { display: none }
   #panel header { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--hair) }
-  #panel h2 { flex: 0 1 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  #panel .mood { margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
+  @container (width < 520px) { #panel header { gap: 5px } #panel header .tile { margin-right: 6px } }
+  /* The title gives its room first, the state last. */
+  #panel h2 { flex: 0 99999 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #panel .mood { margin-left: auto; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
   #panel header button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer }
   #panel header button:not(.sure):hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
@@ -446,11 +471,6 @@
   :is(#grip, #gutter):is(:hover, .held)::before { height: 72px; background: var(--ink-2) }
   :is(#grip, #gutter):focus-visible::before { height: 72px; background: var(--you) }
   @media (width < 700px) { #grip { display: none } }
-  @media (2520px <= width < 3640px) {
-    [data-agent] main { grid-template-columns: minmax(0, 1fr) }
-    [data-agent] nav a[data-view=tasks] { display: flex }
-    [data-agent] main:not([data-view=ci]) #ci, [data-agent] main:not([data-view=releases]) #themes, [data-agent] main:not([data-view=tasks]) .kanban, [data-agent] #gutter { display: none }
-  }
 
   #tip { position: fixed; inset: auto; margin: 0; border: 0; color: var(--ink); width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
 
@@ -472,54 +492,52 @@
   @keyframes flash { from { background: rgb(54 113 254 / .22) } }
 
   @container (max-width: 1040px) { .unit, .ci-name { display: none } }
-  @container (max-width: 700px) { #apps b { position: absolute; clip-path: inset(50%) } #apps .agent-row:not(.asks) i { display: none } }
-  /* Side by side, Tasks always shows and its tab goes: CI or Releases, whichever was chosen last, fills the left. */
+  @container (max-width: 700px) { #apps b { position: absolute; width: 1px; clip-path: inset(50%) } #apps .agent-row:not(.asks) i { display: none } }
   @media (width >= 2520px) {
+    body:not([data-agent]) .top { zoom: 1.2 }
+    @container board (width > 480px) { #ci, #themes { zoom: 1.08; gap: calc(16px / 1.08); margin-top: calc(16px / 1.08) } }
+  }
+  /* Side by side, Tasks always shows and its tab goes: CI or Releases, whichever was chosen last, fills the left.
+     Without the third tab the first line has room for the projects, and the rules stand up, after the workspace and after its views. */
+  @container board (width >= 2488px) {
     main { display: grid; grid-template-columns: var(--releases, clamp(1260px, 30%, 1500px)) 16px minmax(0, 1fr); align-items: start }
+    .solo main { grid-template-columns: minmax(0, 1fr) }
     .top { grid-column: 1 / -1 }
     main:not([data-left=ci]) #ci, main[data-left=ci] #themes, nav a[data-view=tasks] { display: none }
-    body:not([data-agent]) main[data-view=tasks][data-left=ci] nav a[data-view=ci], body:not([data-agent]) main[data-view=tasks][data-left=releases] nav a[data-view=releases] { background: var(--high); color: var(--ink) }
-    .solo main { grid-template-columns: minmax(0, 1fr) }
-    .top { zoom: 1.2 }
-    #ci, #themes { zoom: 1.08 }
-    [data-agent] .top { zoom: 1 }
-    #ci, #themes { gap: calc(16px / 1.08); margin-top: calc(16px / 1.08) }
-    .kanban, #gutter { position: sticky; top: 16px }
-    #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
-  }
-  /* Without the third tab the first line has room for the projects, and the rules stand up, after the workspace and after its views. */
-  @media (width >= 2520px) {
-    body:not(.solo, [data-agent]) .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
-    body:not([data-agent]) .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
-    body:not(.solo, [data-agent]) .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
-    body:not([data-agent]) nav::before { display: none }
-  }
-  @media (width >= 3640px) {
-    body:not(.solo) .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
-    .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
-    body:not(.solo) .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
-    nav::before { display: none }
     main[data-view=tasks][data-left=ci] nav a[data-view=ci], main[data-view=tasks][data-left=releases] nav a[data-view=releases] { background: var(--high); color: var(--ink) }
+    #tasks, #gutter { position: sticky; top: 16px }
+    #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
+    body:not(.solo) .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
+    body:not(.solo) .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
+    .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
+    nav::before { display: none }
   }
-  @media (width > 700px) { .solo .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
-  @media (max-width: 700px) {
+  @container board (width > 1100px) { .solo .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
+  @container board (width <= 1100px) { .top { --areas: "ws tabs . pace" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents" } }
+  @container board (width <= 700px) {
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
     nav { margin-top: 12px } nav::before { display: none } nav a { flex: 1; justify-content: center }
-    /* The model's name gives way to the workspace's: its mark and the effort still say it. */
-    #pace { font-size: 0 } #pace span { font-size: 14px }
-    .heads { grid-template-columns: 1fr; padding: 16px 18px 12px } .heads div { display: none }
+  }
+  /* The model's name gives way to the workspace's: its mark and the effort still say it. */
+  @container board (width <= 480px) { #pace b { display: none } #pace:empty { width: 94px } }
+  @container (width <= 760px) {
+    .heads { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 12px }
+    .heads h2 { grid-column: 1 }
     .row { grid-template-columns: minmax(0, 1fr) var(--badge) 20px; gap: 12px; padding: 16px 18px }
     .row .track { grid-column: 1 / -1; grid-row: 2 }
-    .heads h2 { grid-column: 1 }
-    :root { --cols: 1fr 1fr 1.25fr 1fr 1.6fr }
-    .pill { font-size: 12.5px; padding: 0 9px 0 8px; gap: 6px } .unit { display: none }
-    .live { font-size: 12.5px; gap: 6px } .live small { font-size: 12px } .staging small { display: none }
     .more { padding: 0 18px 18px }
+  }
+  @container (width <= 480px) {
+    .heads div { display: none }
+    .track { --cols: 1fr 1fr 1.25fr 1fr 1.6fr }
+    .pill { font-size: 12.5px; padding: 0 9px 0 8px; gap: 6px }
+    .live { font-size: 12.5px; gap: 6px } .live small { font-size: 12px } .staging small { display: none }
   }
   @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important } }
 </style>
 </head>
 <body>
+<div id="room">
 <main id="board" aria-busy="true">
   <section class="top" aria-label="Workspace and agents">
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
@@ -532,8 +550,9 @@
   <div id="ci"></div>
   <div id="themes"></div>
   <div id="gutter" role="separator" aria-orientation="vertical" aria-controls="ci themes" tabindex="0"></div>
-  <div class="kanban" id="kanban"></div>
+  <div id="tasks"><div class="kanban" id="kanban"></div></div>
 </main>
+</div>
 <aside id="panel" aria-label="Agent" hidden>
   <div id="grip" role="separator" aria-orientation="vertical" aria-controls="panel" tabindex="0"></div>
   <header><span class="tile"></span><h2 id="panel-title"></h2><button id="panel-rename"></button><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
@@ -689,7 +708,7 @@ function workspaces(s) {
   const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
   down.classList.add('down');
   const elsewhere = Object.entries(s.waiting).some(([id, k]) => k && id !== WS.id);
-  $('workspace').replaceChildren(logo, WS.name, elsewhere ? el('i', 'elsewhere') : '', down);
+  $('workspace').replaceChildren(logo, el('b', '', WS.name), elsewhere ? el('i', 'elsewhere') : '', down);
   tip($('workspace'), elsewhere ? 'An agent waits for you in another workspace' : 'Change workspace');
   $('workspace-menu').replaceChildren(el('p', '', 'Workspaces'), ...all.map((one) => {
     const check = svg('<path d="m4 9.5 3.4 3.4L14 6"/>', 'currentColor');
@@ -740,7 +759,7 @@ for (const [button, menu, chosen] of [['workspace', 'workspace-menu', '.here'], 
   $(menu).onbeforetoggle = (e) => {
     if (e.newState !== 'open') return;
     const { left, right, bottom } = $(button).getBoundingClientRect();
-    Object.assign($(menu).style, { left: `${button === 'pace' ? right - 300 : left}px`, top: `${bottom + 8}px` });
+    Object.assign($(menu).style, { left: `${button === 'pace' ? right - 300 : left}px`, top: `${bottom + 8}px`, maxHeight: `calc(100dvh - ${bottom + 24}px)` });
   };
   $(menu).ontoggle = (e) => { if (e.newState === 'open') $(menu).querySelector(chosen).focus(); };
 }
@@ -1121,10 +1140,11 @@ const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map((
   title.ondragend = () => { box.classList.remove('held'); if (heldColumn) { heldColumn = null; shown = ''; read(); } };
   title.onkeydown = (e) => {
     if (e.target !== title) return;
-    const next = { ArrowLeft: box.previousElementSibling, ArrowRight: box.nextElementSibling }[e.key];
+    const { previousElementSibling: before, nextElementSibling: after } = box;
+    const next = { ArrowLeft: before, ArrowRight: after, ...(fills(box) && { ArrowUp: before, ArrowDown: after }) }[e.key];
     if (!next) return;
     e.preventDefault();
-    place(box, e.key === 'ArrowLeft' ? next : next.nextElementSibling);
+    place(box, next === before ? next : next.nextElementSibling);
     title.focus();
     arrange();
   };
@@ -1158,10 +1178,15 @@ function foldColumn(id) {
   document.body.style.setProperty('--folded', columns.filter((c) => folded.has(c.id)).length);
 }
 foldColumn();
+// A column that fills its row has the others above and below it, instead of beside it.
+const fills = (box) => box.offsetWidth >= $('kanban').clientWidth - 1;
 $('kanban').ondragover = (e) => {
   if (!heldColumn) return;
   e.preventDefault();
-  const next = [...$('kanban').children].find((c) => { const r = c.getBoundingClientRect(); return c !== heldColumn && e.clientX < r.left + r.width / 2; }) || null;
+  const next = [...$('kanban').children].find((c) => {
+    const r = c.getBoundingClientRect();
+    return c !== heldColumn && (fills(c) ? e.clientY < r.top + r.height / 2 : e.clientY < r.top || (e.clientY < r.bottom && e.clientX < r.left + r.width / 2));
+  }) || null;
   if (heldColumn.nextElementSibling !== next) place(heldColumn, next);
 };
 $('kanban').ondrop = (e) => { if (!heldColumn) return; e.preventDefault(); heldColumn = null; arrange(); };
@@ -1199,11 +1224,12 @@ function columnMenu(id, button, title, label, box) {
     }, 'remove'));
   }
   m.replaceChildren(...items);
-  const { left, bottom } = button.getBoundingClientRect();
+  const { left, top, bottom } = button.getBoundingClientRect();
   Object.assign(m.style, { left: `${Math.max(8, Math.min(left - 10, innerWidth - 288))}px`, top: `${bottom + 6}px` });
   button.classList.add('open');
   m.ontoggle = (e) => { if (e.newState === 'closed') button.classList.remove('open'); };
   m.showPopover();
+  if (bottom + m.offsetHeight + 14 > innerHeight) m.style.top = `${top - m.offsetHeight - 6}px`;
   items[0].focus();
 }
 // A column is named where it will stand, then made there.
@@ -2072,7 +2098,7 @@ function choose(s) {
   paced = now;
   const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
   down.classList.add('down');
-  $('pace').replaceChildren(mark(s.pace.model), s.choices.model[s.pace.model], el('span', '', s.choices.effort[s.pace.effort] || ''), down);
+  $('pace').replaceChildren(mark(s.pace.model), el('b', '', s.choices.model[s.pace.model]), el('span', '', s.choices.effort[s.pace.effort] || ''), down);
   tip($('pace'), 'Model and effort of the next agents');
   const at = document.activeElement?.closest('#pace-menu') && document.activeElement.name;
   const radio = (name, value, cls, ...kids) => {
