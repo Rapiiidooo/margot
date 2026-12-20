@@ -118,9 +118,9 @@ class Workspace:
 
     def page(self):
         """What the page needs before its first reading."""
-        apps = {one["id"]: {"name": one["name"], "icon": one.get("icon", "layers"), "color": one.get("color") or self.themes.get(one.get("theme"), {}).get("color", ""), "theme": one.get("theme"), "waits": one.get("to_release", "To release"), "title": one.get("title", one["name"])} for one in self.specs.values()}
+        apps = {one["id"]: {"name": one["name"], "icon": one.get("icon", "layers"), "color": one.get("color") or self.themes.get(one.get("theme"), {}).get("color", ""), "theme": one.get("theme"), "waits": one.get("to_release", "To release"), "title": one.get("title", one["name"]), "repository": "base" in one} for one in self.specs.values()}
         themes = [{"name": theme["name"], "projects": found} for id, theme in self.themes.items() if (found := [spec["id"] for spec in self.repositories if spec.get("theme") == id])]
-        return {"id": self.id, "name": self.name, "mark": self.mark, "apps": apps, "themes": themes, "lasting": list(self.specs), "own": SELF, "columns": self.column_ids(), "labels": self.read_labels(), "projects": [spec["id"] for spec in self.projects]}
+        return {"id": self.id, "name": self.name, "mark": self.mark, "apps": apps, "themes": themes, "starts": [id for id in self.specs if id != SELF], "own": SELF, "columns": self.column_ids(), "labels": self.read_labels(), "projects": [spec["id"] for spec in self.projects]}
 
     def read_cards(self, projects):
         """Every task by its key: the owner's lines first, then the trackers in their order. `state` is the column it starts in, `own` a task no tracker holds."""
@@ -218,7 +218,7 @@ class Workspace:
             pace = self.read_pace(choices)
             pending = {key: {"text": one["text"], "agent": one["agent"], "at": one["at"]} for key, one in renaming.items() if not one.get("done") and key in cards}
             renamed = {key: one["to"] for key, one in renaming.items() if one.get("done")}
-            return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "choices": {**choices, "effort": efforts_of(pace["model"])}, "kanban": self.kanban(cards), "labels": self.read_labels()}
+            return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "paces": self.read("pace.json").get("tasks", {}), "choices": choices, "loaded": setup.loaded(), "kanban": self.kanban(cards), "labels": self.read_labels()}
 
     def ci(self):
         """The CI of the repositories on GitHub: every run under way with its jobs, the last ones over, and the self-hosted runners."""
@@ -333,7 +333,7 @@ class Workspace:
             return True
 
     def rekey(self, old, new):
-        """Hands a renamed card's column, estimate and agent over to its new key."""
+        """Hands a renamed card's column, estimate, agent and model over to its new key."""
         with self.arranging:
             saved = self.read("kanban.json")
             if any(old in value for value in saved.values() if isinstance(value, list)):
@@ -342,6 +342,9 @@ class Workspace:
             kept = self.read(name)
             if old in kept:
                 self.save(name, {new if one == old else one: value for one, value in kept.items()})
+        pace = self.read("pace.json")
+        if old in pace.get("tasks", {}):
+            self.save("pace.json", {**pace, "tasks": {new if one == old else one: value for one, value in pace["tasks"].items()}})
 
     def follow(self, cards):
         """Once the trackers drop a title an agent was asked to change, hands its card over to the new one: the title asked, or else the one entry of its file that came meanwhile."""
@@ -385,24 +388,29 @@ class Workspace:
         return {"app": next(outside, ""), "name": name}
 
     def choices(self):
-        """The models agents may open, those of Ollama and of the providers with what serves them, and the tools not set up yet for the others."""
+        """The models agents may open with the efforts each takes, those of Ollama and of the providers with what serves them and the memory they need, and the tools not set up yet for the others."""
         states, extra = setup.tools(), setup.choices()
         tool = {id: TOOL[id.split("-")[0]] for id in MODELS}
         off = {id: setup.TOOLS[tool[id]]["name"] for id in MODELS if states[tool[id]] != "ready"}
         # Those of Ollama and of the providers run in Claude Code, which needs no sign-in for them.
         if states["claude"] == "missing":
             off |= dict.fromkeys(extra, setup.TOOLS["claude"]["name"])
+        models = {**MODELS, **{id: one["name"] for id, one in extra.items()}}
         return {
-            "model": {**MODELS, **{id: name for id, (name, _) in extra.items()}},
-            "via": {id: via for id, (_, via) in extra.items()},
+            "model": models,
+            "efforts": {id: efforts_of(id) for id in models},
+            "via": {id: one["via"] for id, one in extra.items()},
+            "memory": {id: one["memory"] for id, one in extra.items() if one.get("memory")},
             "off": off,
         }
 
-    def read_pace(self, choices=None):
-        """The model and effort of the agents to open: the first model that can open one, when the one chosen cannot."""
+    def read_pace(self, choices=None, asked=None):
+        """The model and effort of an agent to open: those of the next agents, the first model that can open one taking over from one that cannot, or those `asked` for this agent alone, whose model nothing replaces."""
         choices = choices or self.choices()
         usable = [id for id in choices["model"] if id not in choices["off"]] or list(MODELS)
-        saved = self.read("pace.json")
+        saved = asked or self.read("pace.json")
+        if asked and asked["model"] not in usable:
+            raise terminal.Refused("That model can no longer open an agent here: choose another.")
         model = saved["model"] if saved.get("model") in usable else usable[0]
         efforts = list(efforts_of(model))
         return {"model": model, "effort": saved["effort"] if saved.get("effort") in efforts else next(iter(efforts), "")}
@@ -425,29 +433,27 @@ class Workspace:
         folder = f", in {spec['folder']}" if spec.get("folder", ".") != "." else ""
         return f"Work on {spec['name']}{folder}. Read the AGENTS.md or CLAUDE.md of its folder first, if it has one."
 
-    def start_lasting(self, id):
-        """Opens an agent without a task, whose role is an instruction that `/clear` leaves."""
-        pace, spec = self.read_pace(), self.specs[id]
-        folder = self.path_of(spec)
-        # Gemini takes no instruction of ours, but reads the AGENTS.md of the folder it starts in. The others start where the owner already trusts them.
-        if id != SELF and folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
-            folder = self.root
-        role = f"You are the lasting agent named {id}, which the owner opens from the {self.name} workspace of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(id)}"
-        if id == SELF and not self.folder.is_relative_to(folder) and ("/" in pace["model"] or pace["model"].startswith("claude-")):
+    def start_own(self, pace):
+        """Opens Margot's own agent, whose role is an instruction that `/clear` leaves."""
+        folder = self.path_of(self.specs[SELF])
+        role = f"You are the lasting agent named {SELF}, which the owner opens from the {self.name} workspace of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(SELF)}"
+        if not self.folder.is_relative_to(folder) and ("/" in pace["model"] or pace["model"].startswith("claude-")):
             try:
-                return starter(pace)(folder, id, pace, role=role, reach=[self.folder])
+                return starter(pace)(folder, SELF, pace, role=role, reach=[self.folder])
             except terminal.Untrusted as refusal:
                 # Without it, the agent asks before each edit of workspace.json.
                 if Path(refusal.folder).resolve() != self.folder:
                     raise
-        return starter(pace)(folder, id, pace, role=role)
+        return starter(pace)(folder, SELF, pace, role=role)
 
-    def start_on(self, card):
+    def start_on(self, card, pace):
         """Opens the agent of a card: on a task the owner wrote, with its role alone, waiting for their first words; on any other, saying first where it stands."""
-        pace, name = self.read_pace(), f"{card['project'] or 'all'}: {card['text'][:NAME_MAX]}"
+        name = f"{card['project'] or 'all'}: {card['text'][:NAME_MAX]}"
         if card["own"]:
-            # As a lasting Gemini agent does, it takes its role from the AGENTS.md of its project's folder.
-            folder = self.path_of(self.specs.get(card["project"], {})) if pace["model"].startswith("gemini-") else self.root
+            # Gemini takes no instruction of ours, but reads the AGENTS.md of the folder it starts in. The others start where the owner already trusts them.
+            folder = self.path_of(self.specs.get(card["project"], {}))
+            if folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
+                folder = self.root
             role = f"""You are the agent of the task "{card["text"]}", which the owner opens from the {self.name} board of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(card["project"])}"""
             return starter(pace)(folder, name, pace, role=role)
         prompt = f"""{self.role(card["project"])}
@@ -498,16 +504,19 @@ The owner renames this task of the {self.name} board: "{card["text"]}", from {ca
         finally:
             self.staffing.release()
 
-    def open_agent(self, key, renew=False):
-        """Starts the agent of a card or of an app, unless it has one to keep. False when the page showed a card that has gone."""
+    def open_agent(self, key, renew=False, asked=None):
+        """Starts the agent of a card or Margot's own, unless it has one to keep, on the model and effort `asked`, or else on those of the next agents. False when the page showed a card that has gone."""
         with self.staffing:
-            cards, linked = self.fresh["cards"], self.read("agents.json")
-            if key not in cards and key not in self.specs:
+            cards, linked, saved = self.fresh["cards"], self.read("agents.json"), self.read("pace.json")
+            if key not in cards and key != SELF:
                 return False
             old = linked.get(key)
             if not old or renew or not (self.is_live(old) or self.is_kept(old)):
-                agent = self.start_lasting(key) if key in self.specs else self.start_on(cards[key])
-                self.save("agents.json", {**{k: a for k, a in linked.items() if k in cards or k in self.specs}, key: agent})
+                pace = self.read_pace(asked=asked)
+                agent = self.start_own(pace) if key == SELF else self.start_on(cards[key], pace)
+                self.save("agents.json", {**{k: a for k, a in linked.items() if k in cards or k == SELF}, key: agent})
+                # Starting it over proposes the model it ran on.
+                self.save("pace.json", {**saved, "tasks": {**{k: one for k, one in saved.get("tasks", {}).items() if k in cards or k == SELF}, key: pace}})
                 if old and self.is_live(old):
                     self.halt(old)
             return True
@@ -517,7 +526,7 @@ The owner renames this task of the {self.name} board: "{card["text"]}", from {ca
         return Path(folder).resolve() in {self.root, self.folder, HOME, *(self.path_of(spec) for spec in self.specs.values())}
 
     def adopt(self, agent, text, column):
-        """Makes a task of a conversation: a line of tasks.json whose card shows that agent, its project's lasting agent opening a blank one next time. False when the agent is unknown, or the task is there already."""
+        """Makes a task of a conversation: a line of tasks.json whose card shows that agent, Margot's own opening a blank one next time. False when the agent is unknown, or the task is there already."""
         if not self.knows(agent):
             return False
         lasting = next((key for key, one in self.read("agents.json").items() if one == agent and key in self.specs), None)

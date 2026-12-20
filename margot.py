@@ -24,6 +24,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4790
 # Read once, so that an open page reloads on a restart and never on a half-written edit.
 PAGE = (HERE / "index.html").read_text()
 FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kind in {"xterm.css": "text/css", "xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "addon-unicode11.js": "text/javascript"}.items()}
+FILES["/logo.svg"] = ("image/svg+xml", (HERE / "logo.svg").read_bytes())
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("ci", "releases", "tasks")
 NAME_MAX = 40
@@ -141,12 +142,13 @@ class Handler(BaseHTTPRequestHandler):
             "column/remove": lambda a: at.remove_column(a["column"]),
             "close": lambda a: ended(at.read("agents.json").get(a["key"]), at.close(a["key"])),
             "task/rename": lambda a: at.rename_task(a["key"], a["text"]),
-            "agent/open": lambda a: at.open_agent(a["key"]),
-            "agent/renew": lambda a: at.open_agent(a["key"], renew=True),
+            "agent/open": lambda a: at.open_agent(a["key"], asked=a.get("pace")),
+            "agent/renew": lambda a: at.open_agent(a["key"], renew=True, asked=a.get("pace")),
             "agent/pace": lambda a: at.set_pace(a["name"], a["value"]),
             "agent/stop": lambda a: at.stop_agent(a["agent"]),
             "agent/close": lambda a: ended(a["agent"], at.close_agent(a["agent"])),
             "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
+            "local/unload": lambda a: setup.unload(a["model"]),
         }
         screens = {
             "screen/type": lambda a: on_screen(a["screen"], lambda s: s.type(a["text"])),
@@ -171,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "screen":
                 return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0))
             if path == "trust":
-                return self.trust(at, asked["folder"], asked["cols"], asked["rows"])
+                return self.trust(at, asked["folder"], asked["cols"], asked["rows"], asked.get("pace"))
             if path == "setup/run":
                 return self.run_setup(asked)
             if path == "setup/provider":
@@ -211,11 +213,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(409)
         self.send_screen(screen, start)
 
-    def trust(self, at, folder, cols, rows):
-        """Opens Claude Code in a folder whose trust prompt was never accepted, for the owner to answer it in the page, on the provider of the model chosen, which needs no sign-in to Claude."""
+    def trust(self, at, folder, cols, rows, pace=None):
+        """Opens Claude Code in a folder whose trust prompt was never accepted, for the owner to answer it in the page, on the provider of the model the agent asks for, which needs no sign-in to Claude."""
         if not at.may_trust(folder) or not Path(folder).is_dir():
             return self.send_error(409)
-        model = at.read_pace()["model"]
+        model = at.read_pace(asked=pace)["model"]
         command = [terminal.find("claude"), *(("--settings", setup.settings(model)["settings"]) if "/" in model else ())]
         screen = terminal.Screen(f"trust:{folder}", command, cols, rows, folder=folder)
         with _screening:

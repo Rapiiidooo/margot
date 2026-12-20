@@ -12,6 +12,7 @@ import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 import catalog
@@ -42,10 +43,12 @@ PROVIDERS = register.REGISTER.parent / "providers.json"
 SETTINGS = register.REGISTER.parent / "claude"
 # The models Claude Code asks for by role, all pointed at the one chosen, as a provider has none of Claude's.
 ROLES = ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL")
+# Off for a local model: what Claude Code asks of it by itself, a suggestion after each turn and a recap minutes later, works this computer hard and loads the model again.
+QUIET = {"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false", "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": "0"}
 MODEL_NAME = re.compile(r"\w[\w.:/-]{0,99}")
 NAME_MAX, MODELS_MAX = 40, 20
-TOOLS_S, RECHECK_S, LOCAL_S, CHECK_S, OLLAMA_S, DEVICE_S = 60, 4, 20, 15, 2, 60
-_tools, _local, _device, _capabilities = (0, {}), (0, {}), (0, {}), {}
+TOOLS_S, RECHECK_S, LOCAL_S, LOADED_S, CHECK_S, OLLAMA_S, DEVICE_S = 60, 4, 20, 4, 15, 2, 60
+_tools, _local, _loaded, _device, _capabilities = (0, {}), (0, {}), (0, []), (0, {}), {}
 _checking, _keeping = threading.Lock(), threading.Lock()
 
 
@@ -128,6 +131,37 @@ def ollama(path, asked=None):
         raise OSError(error) from error
 
 
+def in_memory():
+    """The models Ollama holds in memory, each with what it takes and when it leaves unless an agent uses it again, none when it does not say."""
+    try:
+        return [{"name": one["name"], "memory": one.get("size", 0), "until": int(datetime.fromisoformat(one["expires_at"]).timestamp())} for one in ollama("/api/ps")["models"]]
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, OverflowError):
+        return []
+
+
+def loaded():
+    """What `in_memory` says, asked again once a few seconds old, and nothing while Ollama does not answer."""
+    global _loaded
+    if local()["state"] != "ready":
+        return []
+    if time.time() - _loaded[0] > LOADED_S:
+        _loaded = (time.time(), in_memory())
+    return _loaded[1]
+
+
+def unload(model):
+    """Takes a model out of the memory, once the answer it is giving is over. False when Ollama no longer holds it there."""
+    global _loaded, _local
+    if not any(one["name"] == model for one in in_memory()):
+        return False
+    try:
+        ollama("/api/generate", {"model": model, "keep_alive": 0})
+    except (OSError, ValueError):
+        return False
+    _loaded, _local = (0, []), (0, {})
+    return True
+
+
 def local(fresh=False):
     """Ollama's state, the models it holds that call tools, as an agent must, with the memory each takes, what Ollama gives it when it runs or else what the catalog says, and those that make images."""
     global _local
@@ -135,10 +169,7 @@ def local(fresh=False):
         return _local[1]
     try:
         held = ollama("/api/tags")["models"]
-        try:
-            running = {one["name"]: one.get("size", 0) for one in ollama("/api/ps").get("models", [])}
-        except (OSError, ValueError, LookupError, TypeError, AttributeError):
-            running = {}
+        running = {one["name"]: one for one in in_memory()}
         catalogued = catalog.models(refresh=False)
         known = {one["name"]: one["memory"] * 10**9 for one in [*catalogued["models"], *catalogued["uncensored"]]}
         models, images = [], []
@@ -149,7 +180,7 @@ def local(fresh=False):
                 except (OSError, ValueError, LookupError, AttributeError):
                     continue
             if "tools" in _capabilities[one.get("digest")]:
-                models.append({"name": one["name"], "size": one.get("size", 0), "running": one["name"] in running, "memory": running.get(one["name"]) or known.get(one["name"], 0)})
+                models.append({"name": one["name"], "size": one.get("size", 0), "running": one["name"] in running, "memory": known.get(one["name"], 0), **running.get(one["name"], {})})
             elif "image" in _capabilities[one.get("digest")]:
                 images.append({"name": one["name"], "size": one.get("size", 0)})
         found = {"state": "ready", "models": models, "images": images}
@@ -259,10 +290,10 @@ def forget_settings(id):
 
 
 def choices():
-    """The models of Ollama and of the owner's providers, by id, each with its name and what serves it."""
-    found = {f"ollama/{one['name']}": (one["name"], "Ollama") for one in local()["models"]}
+    """The models of Ollama and of the owner's providers, by id, each with its name, what serves it and, for one of this computer out of memory, what it will take there."""
+    found = {f"ollama/{one['name']}": {"name": one["name"], "via": "Ollama", "memory": 0 if one["running"] else one["memory"]} for one in local()["models"]}
     for provider in providers():
-        found |= {f"{provider['id']}/{model}": (model, provider["name"]) for model in provider["models"]}
+        found |= {f"{provider['id']}/{model}": {"name": model, "via": provider["name"]} for model in provider["models"]}
     return found
 
 
@@ -270,8 +301,8 @@ def settings_file(id, model):
     return SETTINGS / f"{id}.{hashlib.sha256(model.encode()).hexdigest()[:12]}.json"
 
 
-def write_settings(file, address, key, model):
-    keep_secret(file, {**json.loads(terminal.IN_PLACE), "env": {"ANTHROPIC_BASE_URL": address, "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": "", **dict.fromkeys(ROLES, model)}})
+def write_settings(file, address, key, model, more=None):
+    keep_secret(file, {**json.loads(terminal.IN_PLACE), "env": {"ANTHROPIC_BASE_URL": address, "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": "", **dict.fromkeys(ROLES, model), **(more or {})}})
 
 
 def settings(model):
@@ -279,7 +310,7 @@ def settings(model):
     id, _, name = model.partition("/")
     file = settings_file(id, name)
     if id == "ollama":
-        write_settings(file, OLLAMA_URL, "ollama", name)
+        write_settings(file, OLLAMA_URL, "ollama", name, QUIET)
     else:
         # Under the lock that removes a provider, which leaves no key of it behind.
         with _keeping:

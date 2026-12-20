@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Margot</title>
-<link rel="icon" id="icon" href="data:,">
+<link rel="icon" href="/logo.svg">
 <link rel="stylesheet" href="/xterm.css">
 <style>
   :root {
@@ -209,6 +209,12 @@
   #agents { display: contents }
   .corner { grid-area: pace; display: flex; align-items: center; gap: 4px; margin-right: -6px }
   #margot { padding: 0 5px }
+  /* A local model in memory shows for as long as it takes room there. */
+  #loaded { display: contents }
+  .in-memory { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 9px; border: 0; border-radius: 12px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
+  .in-memory::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--live) }
+  .in-memory:hover { background: var(--high); color: var(--ink) }
+  .in-memory b { font-weight: inherit }
   /* Alone and without a name, a dimmed mark would read as a disabled button. */
   #margot.off .tile { opacity: 1 }
   #pace { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 11px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
@@ -231,6 +237,7 @@
   .option.here .check { opacity: 1 }
   .option.here { background: rgb(255 255 255 / .09) }
   .option small.asks { color: var(--wait); font-weight: 560 }
+  .option small.loaded { color: var(--live) }
   #ask { inset: 0; width: 380px; height: fit-content; margin: auto; padding: 20px 20px 16px }
   #ask:popover-open { gap: 10px }
   #ask::backdrop { background: rgb(0 0 0 / .45) }
@@ -238,10 +245,23 @@
   #ask p.head { color: var(--ink); font-size: 16px; font-weight: 620 }
   #ask .quiet { display: flex; align-items: center; gap: 9px; margin-top: 2px; color: var(--ink-2); font-size: 13.5px }
   #ask .quiet input { position: static; width: 15px; height: 15px; margin: 0; opacity: 1; pointer-events: auto; accent-color: var(--you) }
-  #ask .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
-  #ask button { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
-  #ask button.go { background: var(--margot); color: #fff }
-  #ask button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
+  .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
+  .acts button { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
+  .acts button.go { background: var(--margot); color: #fff }
+  .acts button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
+  .acts button:disabled { opacity: .45; cursor: progress }
+  /* What an agent starts with: its task, its model and its effort. */
+  #launch { --ring: #242427; max-height: calc(100dvh - 16px); overflow-y: auto }
+  #launch .subject { display: flex; align-items: center; gap: 10px; padding: 2px 10px 4px; font-size: 14.5px; font-weight: 560; line-height: 1.35; overflow-wrap: anywhere }
+  #launch .subject .tile { width: 28px; height: 28px; border-radius: 9px }
+  #launch .subject .tile svg { width: 16px; height: 16px }
+  #launch .subject input { position: static; flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; outline: 0; background: rgb(0 0 0 / .3); color: var(--ink); font: inherit; opacity: 1; pointer-events: auto }
+  #launch .subject input::placeholder { color: var(--ink-3); font-weight: 450 }
+  #launch .subject input:focus-visible { box-shadow: 0 0 0 2px var(--you) }
+  #launch .picks { padding: 2px 10px 4px }
+  #launch .hint:empty { display: none }
+  #launch .acts { padding: 0 2px 2px }
+  .efforts { display: contents }
   #setup { inset: 0; width: min(600px, 100vw - 32px); height: fit-content; max-height: calc(100dvh - 48px); margin: auto; padding: 20px 18px 16px; overflow-y: auto }
   #setup-shade { inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: rgb(0 0 0 / .45) }
   #setup:focus { outline: 0 }
@@ -286,6 +306,8 @@
   .menu .option.off { color: var(--ink-3) }
   .menu .option.off .mark { opacity: .5 }
   .menu .option.add + p { margin-top: 6px }
+  /* A local model's name sits beside the memory it takes. */
+  #launch, #pace-menu { width: min(340px, 100vw - 16px) }
   .option.add { width: 100%; border: 0; background: none; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer }
   .option.add:hover { color: var(--ink) }
   .option.add .tile { background: rgb(255 255 255 / .07); color: inherit }
@@ -323,7 +345,9 @@
   .agent-row.asks i { color: var(--wait); font-weight: 560 }
   .agent-row.idle b, .agent-row.off b { color: var(--ink-2) }
   .agent-row.off .tile { opacity: .45 }
-  .agent-row.off .tile::after { display: none }
+  :is(.agent-row.off, #apps .agent-row) .tile::after { display: none }
+  /* A project's button starts a task, which the plus that takes the dot's place says. */
+  #apps .agent-row:is(:hover, :focus-visible, .shown) .tile::after { content: "+"; display: grid; place-items: center; width: 12px; height: 12px; right: -7px; bottom: -7px; background: var(--ink); color: #161514; font: 700 11px/1 -apple-system, system-ui, sans-serif }
   #agents-more { height: 28px; margin-left: 6px; padding: 0 11px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
   #agents-more:hover { background: var(--top); color: var(--ink) }
   @keyframes breathe { 50% { opacity: .3 } }
@@ -374,18 +398,23 @@
   .card.closing { opacity: .55 }
   .card.compose { grid-template-columns: minmax(0, 1fr); gap: 9px; box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
   .compose textarea, .card .wording { width: 100%; min-height: 42px; padding: 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; color: inherit; font: inherit }
-  .compose div { display: flex; flex-wrap: wrap; gap: 6px }
-  .compose label { cursor: pointer }
-  .compose input { position: absolute; opacity: 0; pointer-events: none }
-  .compose label .tile { opacity: .4; transition: opacity .12s }
-  .compose label:hover .tile, .compose label:has(:checked) .tile { opacity: 1 }
-  .compose label:has(:checked) .tile { box-shadow: 0 0 0 2px var(--high), 0 0 0 3.5px var(--ink) }
-  .compose label:has(:focus-visible) .tile { box-shadow: 0 0 0 2px var(--high), 0 0 0 4px var(--you) }
+  .compose { --ring: var(--high) }
+  .compose .acts { margin-top: 0 }
+  .compose .acts button { height: 28px; padding: 0 11px; border-radius: 8px; font-size: 12.5px }
+  .compose .acts button.go:hover { background: var(--margot); color: #fff }
+  .picks { display: flex; flex-wrap: wrap; gap: 6px }
+  .picks label { cursor: pointer }
+  .picks input { position: absolute; opacity: 0; pointer-events: none }
+  .picks .tile { width: 26px; height: 26px; border-radius: 8px; opacity: .4; transition: opacity .12s }
+  .picks .tile svg { width: 15px; height: 15px }
+  .picks label:hover .tile, .picks label:has(:checked) .tile { opacity: 1 }
+  .picks label:has(:checked) .tile { box-shadow: 0 0 0 2px var(--ring), 0 0 0 3.5px var(--ink) }
+  .menu .picks label:has(:focus-visible) { outline: 0 }
+  .picks label:has(:focus-visible) .tile { box-shadow: 0 0 0 2px var(--ring), 0 0 0 4px var(--you) }
   .card small:has(.agent) { margin-top: 8px }
   .tools { position: absolute; top: 7px; right: 7px; display: flex; gap: 2px; padding-left: 22px; border-radius: 9px; background: linear-gradient(90deg, transparent, var(--high) 20px); opacity: 0 }
-  .card:hover .tools, .tools:focus-within, .tools:has(.sure) { opacity: 1 }
+  .card:hover .tools, .tools:focus-within { opacity: 1 }
   .tools button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer }
-  :is(.tools, #panel header) button.sure { width: auto; height: 24px; padding: 0 11px; border-radius: 8px; background: var(--live); color: #06281a; font: inherit; font-size: 12.5px; font-weight: 600 }
   .card.held { opacity: .4 }
   .card.editing { box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
   .card.editing .tools { display: none }
@@ -412,7 +441,7 @@
   .card.open { box-shadow: inset 0 0 0 1.5px var(--you) }
   .column h2 .fold { margin-right: -8px; opacity: 1 }
   .column h2 .plus { margin-right: -6px; opacity: 1 }
-  .column button:not(.sure):hover { background: var(--top); color: var(--ink) }
+  .column button:hover { background: var(--top); color: var(--ink) }
   /* A name being typed takes the title's room. */
   .column h2:has(input) :is(.dots, .count, .plus, .fold) { display: none }
   body:has(#column-menu:popover-open) .column h2 .dots.open { background: var(--top); color: var(--ink); opacity: 1 }
@@ -427,12 +456,12 @@
   #panel h2 { flex: 0 99999 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   #panel .mood { margin-left: auto; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
   #panel header button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer }
-  #panel header button:not(.sure):hover { background: var(--high); color: var(--ink) }
+  #panel header button:hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
   #panel header button[hidden] { display: none }
-  /* The pencil shows once the title is hovered. */
+  /* The pencil shows once the title is hovered, or while the task has none of its own. */
   #panel-rename { margin-left: -8px; opacity: 0 }
-  #panel header:has(#panel-title:hover) #panel-rename, #panel-rename:is(:hover, :focus-visible) { opacity: 1 }
+  #panel header:has(#panel-title:hover) #panel-rename, #panel header.unnamed #panel-rename, #panel-rename:is(:hover, :focus-visible) { opacity: 1 }
   @media (hover: none) { #panel-rename { opacity: 1 } }
   /* The microphone sits at the end of the prompt's line, which the terminal draws and the page finds. */
   #screen > .view { position: relative }
@@ -482,7 +511,7 @@
   .ghost span:not(.agent-row, .who) > .bone + .bone { margin-top: 9px }
   [aria-busy] .column ul { overflow: hidden }
   #pace:empty { width: 138px; background: rgb(255 255 255 / .05); pointer-events: none }
-  .arrived :is(.card, .project, .agent-row, #pace) { animation: arrive .3s ease-out }
+  .arrived :is(.card, .project, .lives .agent-row, #margot, #pace) { animation: arrive .3s ease-out }
   @keyframes arrive { from { opacity: 0 } }
 
   /* A workspace without a repository has no CI and no releases. */
@@ -492,7 +521,7 @@
   @keyframes flash { from { background: rgb(54 113 254 / .22) } }
 
   @container (max-width: 1040px) { .unit, .ci-name { display: none } }
-  @container (max-width: 700px) { #apps b { position: absolute; width: 1px; clip-path: inset(50%) } #apps .agent-row:not(.asks) i { display: none } }
+  @container (max-width: 700px) { #apps b { position: absolute; width: 1px; clip-path: inset(50%) } }
   @media (width >= 2520px) {
     body:not([data-agent]) .top { zoom: 1.2 }
     @container board (width > 480px) { #ci, #themes { zoom: 1.08; gap: calc(16px / 1.08); margin-top: calc(16px / 1.08) } }
@@ -513,13 +542,13 @@
     nav::before { display: none }
   }
   @container board (width > 1100px) { .solo .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
-  @container board (width <= 1100px) { .top { --areas: "ws tabs . pace" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents" } }
+  @container board (width <= 1100px) { .in-memory b { display: none } .top { --areas: "ws tabs . pace" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents" } }
   @container board (width <= 700px) {
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
     nav { margin-top: 12px } nav::before { display: none } nav a { flex: 1; justify-content: center }
   }
   /* The model's name gives way to the workspace's: its mark and the effort still say it. */
-  @container board (width <= 480px) { #pace b { display: none } #pace:empty { width: 94px } }
+  @container board (width <= 480px) { #pace b { display: none } #pace:empty { width: 94px } .in-memory { gap: 4px; padding: 0 4px } }
   @container (width <= 760px) {
     .heads { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 12px }
     .heads h2 { grid-column: 1 }
@@ -543,8 +572,8 @@
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
     <nav aria-label="Views"><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a></nav>
     <p class="fresh" id="fresh" role="status"></p>
-    <div class="corner"><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
-    <ul id="apps" aria-label="One lasting agent per project"></ul>
+    <div class="corner"><div id="loaded"></div><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
+    <ul id="apps" aria-label="Start a task in a project"></ul>
     <div class="lives"><ul id="agents" aria-label="Agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
   </section>
   <div id="ci"></div>
@@ -560,6 +589,7 @@
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
 <div id="pace-menu" class="menu" popover role="dialog" aria-label="Model and effort of the agents to open"></div>
+<form id="launch" class="menu" popover role="dialog" aria-label="Start an agent"></form>
 <div id="ask" class="menu" popover role="alertdialog" aria-label="Confirm"></div>
 <div id="setup-shade" popover="manual"></div>
 <div id="setup" class="menu" popover="manual" role="dialog" aria-labelledby="setup-title" tabindex="-1">
@@ -688,10 +718,6 @@ const face = (one) => (one.icon ? tile(one) : el('span', 'tile mark-tile', drawn
 const logo = face(WS.all.find((one) => one.id === WS.id));
 {
   const edge = (cls) => `<rect class="${cls}" x=".75" y=".75" width="36.5" height="36.5" rx="10.25" pathLength="100"/>`;
-  const icon = logo.firstElementChild.cloneNode(true);
-  const tint = logo.style.getPropertyValue('--tint') || '#090909';
-  for (const [k, v] of Object.entries({ xmlns: 'http://www.w3.org/2000/svg', x: 96, y: 96, width: 320, height: 320, color: '#fff' })) icon.setAttribute(k, v);
-  $('icon').href = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="128" fill="${tint}"/>${icon.outerHTML}</svg>`)}`;
   logo.id = 'logo';
   logo.insertAdjacentHTML('beforeend', `<svg class="ring" viewBox="0 0 38 38">${edge('')}${edge('sweep')}${edge('gleam')}</svg>`);
   document.body.classList.toggle('solo', !WS.themes.length);
@@ -759,7 +785,7 @@ for (const [button, menu, chosen] of [['workspace', 'workspace-menu', '.here'], 
   $(menu).onbeforetoggle = (e) => {
     if (e.newState !== 'open') return;
     const { left, right, bottom } = $(button).getBoundingClientRect();
-    Object.assign($(menu).style, { left: `${button === 'pace' ? right - 300 : left}px`, top: `${bottom + 8}px`, maxHeight: `calc(100dvh - ${bottom + 24}px)` });
+    Object.assign($(menu).style, { left: `${button === 'pace' ? Math.max(8, right - 340) : left}px`, top: `${bottom + 8}px`, maxHeight: `calc(100dvh - ${bottom + 24}px)` });
   };
   $(menu).ontoggle = (e) => { if (e.newState === 'open') $(menu).querySelector(chosen).focus(); };
 }
@@ -1079,33 +1105,46 @@ function more(p) {
 let held = null;
 let composing = null;
 let editing = null;
+// The project of a new task, the one chosen last to start with: a choice hands the keyboard back to `field`, the task's title.
+function projects(field) {
+  return el('div', 'picks', ...[...WS.projects, ''].map((id) => {
+    const input = el('input');
+    Object.assign(input, { type: 'radio', name: 'project', value: id, checked: id === memo.get('project', WS.projects[0] ?? '') });
+    input.onchange = () => { memo.set('project', id); field.focus(); };
+    const label = el('label', '', input, tile(app(id)));
+    input.setAttribute('aria-label', app(id).name);
+    label.dataset.tip = app(id).name;
+    return label;
+  }));
+}
 function compose(column, list) {
   composing?.remove();
   const text = el('textarea');
   text.placeholder = 'What is there to do?';
   text.maxLength = 300;
   text.setAttribute('aria-label', 'Task');
-  const picks = el('div', '', ...[...WS.projects, ''].map((id) => {
-    const input = el('input');
-    Object.assign(input, { type: 'radio', name: 'project', value: id, checked: id === memo.get('project', WS.projects[0] ?? '') });
-    input.onchange = () => { memo.set('project', id); text.focus(); };
-    const label = el('label', '', input, tile(app(id)));
-    input.setAttribute('aria-label', app(id).name);
-    label.dataset.tip = app(id).name;
-    return label;
-  }));
-  const li = composing = el('li', 'card compose', text, picks);
+  const picks = projects(text);
+  const cancel = el('button', '', 'Cancel');
+  const add = el('button', 'go', 'Add');
+  const li = composing = el('li', 'card compose', text, picks, el('div', 'acts', cancel, add));
   const close = () => { li.remove(); if (composing === li) composing = null; shown = ''; redraw(); };
-  text.onkeydown = async (e) => {
-    if (e.key === 'Escape') return close();
-    if (e.key !== 'Enter' || e.isComposing) return;
-    e.preventDefault();
-    if (!text.value.trim()) return close();
+  const save = async () => {
+    if (!text.value.trim() || add.disabled) return text.focus();
+    add.disabled = true;
     const r = await post('/add', { project: picks.querySelector(':checked')?.value ?? '', text: text.value, column }).catch(() => null);
+    add.disabled = false;
     if (!r?.ok) return say(r?.status === 409 ? 'this task is on the board already' : 'the task could not be added');
     const s = await r.json();
-    composing = null;
+    if (composing === li) composing = null;
     draw(s);
+  };
+  cancel.onclick = close;
+  add.onclick = save;
+  li.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+  text.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (text.value.trim()) save(); else close();
   };
   li.onfocusout = (e) => { if (!li.contains(e.relatedTarget) && !text.value.trim()) setTimeout(() => { if (li.isConnected && !li.contains(document.activeElement)) close(); }, 150); };
   list.prepend(li);
@@ -1126,8 +1165,9 @@ const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map((
   fold.firstChild.setAttribute('width', 16);
   const plus = el('button', 'plus', svg('<path d="M9 4v10M4 9h10"/>', 'currentColor'));
   plus.firstChild.setAttribute('width', 16);
-  tip(plus, 'Add a task');
-  plus.onclick = () => compose(id, list);
+  // A card sits in In progress with its agent, so its plus starts one.
+  tip(plus, id === 'wip' ? 'Start a task with an agent' : 'Add a task');
+  plus.onclick = () => (id === 'wip' ? launch(plus, {}) : compose(id, list));
   const title = el('h2', '', label, more, count, plus, fold);
   const box = el('section', `column ${id}`, title, list);
   title.draggable = true;
@@ -1204,7 +1244,14 @@ $('themes').append(...WS.themes.map(({ name, projects }) => ghost('section', '',
 $('ci').append(ghost('section', '', el('header', '', el('h2', '', 'Under way')), ...[0, 1].map((i) => el('div', 'run', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))),
   el('span', '', bone(`${62 - i * 14}%`, 11), bone(`${78 - i * 20}%`, 26)), el('span', '', bone('100%', 14), bone('100%', 4))))));
 $('margot').append(face(app(WS.own)));
-$('apps').append(...WS.lasting.filter((id) => id !== WS.own).map((id) => app(id).name.length * 7.2).map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
+// A project's button starts a task there.
+$('apps').append(...WS.starts.map((id) => {
+  const b = row('', app(id), app(id).name, '', `app-${id}`);
+  tip(b, `New task in ${app(id).title}`);
+  b.setAttribute('aria-haspopup', 'dialog');
+  b.onclick = () => launch(b, { project: id });
+  return el('li', '', b);
+}));
 $('agents').append(...[150, 120, 170].map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
 // The columns as the last visit left them, which the first reading confirms.
 for (const [id, name] of memo.get('columns', [])) {
@@ -1345,14 +1392,15 @@ function kanban(s) {
     const c = s.cards[key];
     const first = column === 'now' || column === 'wip';
     const done = el('button', 'done', svg(CHECK, 'currentColor'));
-    tip(done, c.own ? 'Close the task' : 'Close the task, an agent clears its tracker');
+    tip(done, clears(c) ? 'Close the task, an agent clears its tracker' : 'Close the task');
     done.firstChild.setAttribute('width', 17);
-    done.onclick = () => sure(done, () => shut(key));
+    done.onclick = () => shut(key);
     const up = first ? '' : el('button', 'move', svg('<path d="M4.5 4h9M9 14.5V7.5M5.8 10.5 9 7.3l3.2 3.2"/>', 'currentColor'));
     if (up) {
+      const to = s.kanban.now ? 'now' : 'wip';
       up.firstChild.setAttribute('width', 16);
-      tip(up, `Move to ${called.now}`);
-      up.onclick = () => move(key, 'now', null);
+      tip(up, `Move to ${called[to]}`);
+      up.onclick = () => move(key, to, null);
     }
     const closer = closerOf(s, key);
     const words = ['busy', 'asks'].includes(renamerOf(s, key)) ? s.renaming[key].text : c.text;
@@ -1387,18 +1435,9 @@ function kanban(s) {
 }
 const CHECK = '<path d="m4 9.5 3.4 3.4L14 6"/>';
 const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>';
+// Closing a task that comes from a repository's files takes an agent.
+const clears = (c) => !c.own && app(c.project).repository;
 const renameTip = (c) => (c.own || c.file.endsWith('notes.json') ? 'Rename the task' : 'Rename the task, an agent rewords its tracker');
-// The first click asks, the second acts.
-function sure(button, act) {
-  if (button.classList.contains('sure')) { button.calm(); return act(); }
-  const was = [...button.childNodes];
-  const hint = button.dataset.tip;
-  button.classList.add('sure');
-  button.replaceChildren('Close it');
-  tip(button, 'Click again to confirm');
-  const wait = setTimeout(() => button.calm(), 4000);
-  button.calm = () => { clearTimeout(wait); button.classList.remove('sure'); button.replaceChildren(...was); button.removeAttribute('aria-description'); tip(button, hint); };
-}
 // Closing a task or a conversation ends it for good: the panel goes, and the view the page kept of it.
 function unview(agent) {
   views.get(agent)?.drop();
@@ -1406,6 +1445,9 @@ function unview(agent) {
 }
 const shutting = new Set();
 async function shut(key) {
+  const c = now.cards[key];
+  const text = `${clears(c) ? 'An agent clears its tracker' : 'It leaves the board'}${now.linked[key] ? ', and the agent that worked on it stops' : ''}.`;
+  if (!(await ask({ head: `Close “${c.text}”?`, text, yes: 'Close it' }))) return;
   if (desk?.key === key) hide();
   if (now.linked[key]) unview(now.linked[key]);
   shutting.add(key);
@@ -1418,7 +1460,9 @@ async function shut(key) {
 }
 // Ends a conversation that has no task.
 async function leave(agent) {
-  hide();
+  const text = `Its agent stops${agent === now.linked[WS.own] ? ', and the next one starts blank' : ''}.`;
+  if (!(await ask({ head: 'Close this conversation?', text, yes: 'Close it' }))) return;
+  if (desk?.id === agent) hide();
   unview(agent);
   const r = await post('/agent/close', { agent }).catch(() => null);
   if (r?.ok) return draw(await r.json());
@@ -1528,17 +1572,85 @@ function agent(s, key, first) {
   const feel = id && temper(one);
   const b = el('button', `agent ${feel ? `mood ${feel}` : ''}`, feel ? '' : svg('<path d="m3.5 5 4 4-4 4M9.5 13.5h5"/>', 'currentColor'), starting === key ? 'Opening…' : feel ? MOODS[feel] : 'Open an agent', one?.since && starting !== key ? age(one.since) : '');
   b.disabled = starting === key;
-  tip(b, feel ? HINTS[feel] : `Open ${pace(s)} on this task`);
-  b.onclick = () => { go('tasks'); show({ key }); };
+  tip(b, feel ? HINTS[feel] : 'Choose its model and start it');
+  b.onclick = () => { go('tasks'); if (feel) show({ key }); else launch(b, { key }); };
   return b;
 }
+// Every task's agent starts from this form, under the button pressed, which proposes its model for this agent alone:
+// on a new task of `project`, or of one to choose, on the card `key`, or over again with `renew`.
+let launched = '';
+let launcher = null;
+addEventListener('pointerdown', () => { launched = $('launch').matches(':popover-open') ? $('launch').dataset.on : ''; }, true);
+addEventListener('click', () => { launched = ''; });
+$('launch').ontoggle = (e) => { if (e.newState === 'closed') launcher?.classList.remove('shown'); };
+function launch(button, { key, project, renew }) {
+  const on = JSON.stringify([key, project, renew]);
+  // The press that closed the form was on the button that had opened it.
+  if (!now || launched === on) return;
+  const s = now;
+  const form = $('launch');
+  const usable = (one) => one && s.choices.model[one.model] && !s.choices.off[one.model];
+  const chosen = { ...(renew && usable(s.paces[key]) ? s.paces[key] : s.pace) };
+  const effort = () => { const known = s.choices.efforts[chosen.model]; return chosen.effort in known ? chosen.effort : Object.keys(known)[0] || ''; };
+  const efforts = el('div', 'efforts');
+  const weigh = () => efforts.replaceChildren(...effortGroup(s, chosen.model, effort()));
+  const title = key ? null : el('input');
+  if (title) Object.assign(title, { placeholder: UNNAMED, maxLength: 300, autocomplete: 'off', ariaLabel: 'Title of the task' });
+  const picks = key || project !== undefined ? '' : projects(title);
+  const about = app(key ? s.cards[key]?.project ?? key : project ?? picks.querySelector(':checked').value);
+  const subject = el('div', 'subject', face(about), title || el('span', '', s.cards[key]?.text || about.name));
+  const hint = el('p', 'hint wrong');
+  const cancel = el('button', '', 'Cancel');
+  const start = el('button', 'go', 'Start');
+  cancel.type = 'button';
+  cancel.onclick = () => form.hidePopover();
+  weigh();
+  form.replaceChildren(el('p', '', renew ? 'Start over' : key ? 'Start its agent' : project === undefined ? 'New task' : `New task in ${about.title}`), subject, picks, ...modelGroup(s, chosen.model, () => form.hidePopover()), efforts, hint, el('div', 'acts', cancel, start));
+  form.onchange = ({ target }) => {
+    if (target.name === 'model') { chosen.model = target.value; weigh(); }
+    if (target.name === 'effort') chosen.effort = target.value;
+    if (target.name === 'project') subject.firstChild.replaceWith(face(app(target.value)));
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (start.disabled) return;
+    const pace = { model: chosen.model, effort: effort() };
+    if (key) { form.hidePopover(); return show({ key, renew, pace }); }
+    const id = project ?? picks.querySelector(':checked').value;
+    const text = title.value.trim().split(/\s+/).join(' ') || unnamed(id);
+    start.disabled = true;
+    const r = await post('/add', { project: id, text, column: 'wip' }).catch(() => null);
+    start.disabled = false;
+    if (!r?.ok) { hint.textContent = r?.status === 409 ? 'This task is on the board already.' : 'Margot did not answer.'; return title.focus(); }
+    form.hidePopover();
+    draw(await r.json());
+    show({ key: keyOf(id, text), pace });
+  };
+  form.dataset.on = on;
+  launcher?.classList.remove('shown');
+  launcher = button;
+  button.classList.add('shown');
+  form.showPopover();
+  const at = button.getBoundingClientRect();
+  Object.assign(form.style, { left: `${Math.max(8, Math.min(at.left, innerWidth - form.offsetWidth - 8))}px`, top: `${Math.max(8, Math.min(at.bottom + 8, innerHeight - form.offsetHeight - 8))}px` });
+  (title || form.querySelector('[name=model]:checked') || start).focus();
+}
+const UNNAMED = 'General';
+const keyOf = (project, text) => `${project || 'all'}: ${text}`;
+// A task is General until it is named, and numbered beside another one of its project.
+function unnamed(project) {
+  for (let k = 1; ; k++) {
+    const text = k > 1 ? `${UNNAMED} ${k}` : UNNAMED;
+    if (!now.cards[keyOf(project, text)]) return text;
+  }
+}
+const isUnnamed = (text) => new RegExp(`^${UNNAMED}( \\d+)?$`).test(text);
 const post = (path, asked, signal) => fetch(url(path), { method: 'POST', body: JSON.stringify(asked), signal });
 let now = null;
 let desk = null;
 const redraw = () => { if (now) draw(now); };
 function hide() {
   desk?.leave();
-  $('panel-done').calm?.();
   desk = null;
   sessionStorage.removeItem(url('/agent'));
   $('panel').hidden = true;
@@ -1546,10 +1658,9 @@ function hide() {
   delete document.body.dataset.agent;
   redraw();
 }
-// An agent is asked for by its card's key, or by its id when no card has it.
-async function show({ key, id, renew }) {
+// An agent is asked for by its card's key, with the model and effort to start it on, or by its id when no card has it.
+async function show({ key, id, renew, pace }) {
   desk?.leave();
-  $('panel-done').calm?.();  // A click meant for one agent must not close the next.
   const mine = desk = { key, id, leave() {} };
   sessionStorage.setItem(url('/agent'), JSON.stringify({ key, id }));
   $('panel').hidden = false;
@@ -1560,12 +1671,12 @@ async function show({ key, id, renew }) {
   else if (key) {
     starting = key;
     redraw();
-    const r = await post(renew ? '/agent/renew' : '/agent/open', { key }).catch(() => null);
+    const r = await post(renew ? '/agent/renew' : '/agent/open', { key, pace }).catch(() => null);
     const said = r?.ok || r?.status === 428 ? await r.json() : await refused(r, 'Margot did not answer, or this task has left the board.');
     starting = null;
     if (r?.ok) draw(said); else redraw();
     if (desk !== mine) return;
-    if (r?.status === 428) return trust(mine, said.folder, renew);
+    if (r?.status === 428) return trust(mine, said.folder, renew, pace);
     if (!r?.ok) return note(said);
     mine.id = said.linked[key];
   }
@@ -1577,14 +1688,14 @@ async function show({ key, id, renew }) {
 const refused = async (r, other) => (r?.status === 502 ? r.text() : r?.status === 428 ? (await r.json()).text : other);
 // Claude Code starts no agent in a folder whose trust prompt was never accepted, a question only the owner answers:
 // the panel opens Claude Code there to ask it, and starts the agent once it is accepted.
-function trust(mine, folder, renew) {
+function trust(mine, folder, renew, pace) {
   const open = el('button', '', 'Open Claude Code there');
   const box = el('div', 'trust', el('p', '', `Claude Code has never been opened in ${folder}, so it starts no agent there.`), el('p', '', 'It asks once whether you trust this folder, then the agent starts.'), open);
   note('');
   $('screen').append(box);
   open.onclick = () => {
     box.replaceChildren(el('p', '', 'Answer its question below: the agent starts as soon as you accept.'));
-    const v = makeView({ folder });
+    const v = makeView({ folder, pace });
     v.holder.hidden = false;
     v.resume();
     v.term.focus();
@@ -1594,13 +1705,13 @@ function trust(mine, folder, renew) {
       while (waiting && desk === mine) {
         await new Promise((go) => setTimeout(go, 2000));
         if (!waiting || desk !== mine) return;
-        const r = await post(renew ? '/agent/renew' : '/agent/open', { key: mine.key }).catch(() => null);
+        const r = await post(renew ? '/agent/renew' : '/agent/open', { key: mine.key, pace }).catch(() => null);
         const said = r?.ok || r?.status === 428 ? await r.json() : await refused(r, 'Margot did not answer, or this task has left the board.');
         if (r?.status === 428 && said.folder === folder) continue;
         waiting = false;
         v.drop();
         if (desk !== mine) return;
-        if (r?.status === 428) return trust(mine, said.folder, renew);
+        if (r?.status === 428) return trust(mine, said.folder, renew, pace);
         if (!r?.ok) return note(said);
         draw(said);
         mine.id = said.linked[mine.key];
@@ -1776,8 +1887,8 @@ addEventListener('pageshow', (e) => { if (e.persisted && setupOf.running) locati
 for (const [id, path, text, act] of [
   ['panel-rename', PENCIL, 'Rename the task', () => retitle()],
   ['panel-task', '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M9 6.2v5.6M6.2 9h5.6"/>', 'Make a task of this conversation', () => adopt()],
-  ['panel-done', CHECK, 'Close the task', () => sure($('panel-done'), () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id)))],
-  ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over', () => show({ key: desk.key, renew: true })],
+  ['panel-done', CHECK, 'Close the task', () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id))],
+  ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over, on the model you choose', () => launch($('panel-renew'), { key: desk.key, renew: true })],
   ['panel-stop', '<rect width="9" height="9" x="4.5" y="4.5" rx="1.5"/>', 'Stop the agent, keep its conversation', () => send('/agent/stop', { agent: desk.id })],
   ['panel-close', '<path d="m5 5 8 8M13 5l-8 8"/>', 'Close the panel, the agent keeps running', hide],
 ]) {
@@ -1848,11 +1959,11 @@ function panel(s) {
   const c = s.cards[desk.key];
   const one = s.agents.find((a) => a.id === desk.id);
   const feel = starting ? 'busy' : mood(s, desk.id);
-  const lasting = WS.lasting.includes(desk.key);
-  const on = app(c ? c.project : lasting ? desk.key : one?.app);
+  const own = desk.key === WS.own;
+  const on = app(c ? c.project : own ? desk.key : one?.app);
   $('panel').querySelector('.tile').replaceWith(face(on));
   const pending = ['busy', 'asks'].includes(renamerOf(s, desk.key)) && s.renaming[desk.key].text;
-  $('panel-title').textContent = pending || c?.text || (lasting && on.name) || one?.name || 'Agent';
+  $('panel-title').textContent = pending || c?.text || (own && on.name) || one?.name || 'Agent';
   if ($('panel-title').scrollWidth > $('panel-title').clientWidth) tip($('panel-title'), $('panel-title').textContent);
   else delete $('panel-title').dataset.tip;
   $('panel-mood').className = `mood ${feel}`;
@@ -1866,11 +1977,11 @@ function panel(s) {
   $('panel-stop').hidden = !one;
   $('panel-rename').hidden = !c || closing || !!pending || !!starting || naming;
   if (c) tip($('panel-rename'), renameTip(c));
+  $('panel').querySelector('header').classList.toggle('unnamed', !!c?.own && isUnnamed(c.text));
   $('panel-task').hidden = !!c || !desk.id || !!starting || naming || Object.values(s.closing).some((x) => x.agent === desk.id);
   $('panel-done').hidden = closing || !!starting || !desk.id;
-  if (!$('panel-done').classList.contains('sure')) tip($('panel-done'), c ? 'Close the task' : lasting ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
+  tip($('panel-done'), c ? 'Close the task' : own ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
   $('panel-renew').hidden = !desk.key || starting === desk.key;
-  tip($('panel-renew'), `Start a new conversation with ${pace(s)}`);
 }
 // Dictation runs on this computer: the page sends the microphone's sound to Margot, whose speech model answers with the words.
 const MAC = /Mac/.test(navigator.platform);
@@ -2089,40 +2200,74 @@ function mark(model, of = family(model)) {
     : `<svg class="mark ${of}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[of === 'ollama' ? 'cpu' : 'globe']}</svg>`;
   return t.content.firstChild;
 }
-// A provider's model takes no effort.
-const pace = (s) => { const effort = s.choices.effort[s.pace.effort]; return effort ? `${s.choices.model[s.pace.model]} (${effort.toLowerCase()} effort)` : s.choices.model[s.pace.model]; };
-let paced = '';
-function choose(s) {
-  const now = JSON.stringify([s.pace, s.choices]);
-  if (now === paced) return;
-  paced = now;
-  const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
-  down.classList.add('down');
-  $('pace').replaceChildren(mark(s.pace.model), el('b', '', s.choices.model[s.pace.model]), el('span', '', s.choices.effort[s.pace.effort] || ''), down);
-  tip($('pace'), 'Model and effort of the next agents');
-  const at = document.activeElement?.closest('#pace-menu') && document.activeElement.name;
-  const radio = (name, value, cls, ...kids) => {
-    const input = el('input');
-    Object.assign(input, { type: 'radio', name, value, checked: s.pace[name] === value });
-    input.onchange = () => send('/agent/pace', { name, value });
-    return el('label', cls, input, ...kids);
-  };
-  const group = (title, cls, ...kids) => { const g = el('div', cls, ...kids); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', title); return [el('p', '', title), g]; };
-  const models = Object.entries(s.choices.model).map(([id, name]) => {
+const choice = (name, value, checked, cls, ...kids) => { const input = el('input'); Object.assign(input, { type: 'radio', name, value, checked }); return el('label', cls, input, ...kids); };
+const choicesOf = (title, cls, ...kids) => { const g = el('div', cls, ...kids); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', title); return [el('p', '', title), g]; };
+const isLoaded = (s, id) => s.loaded.some((one) => `ollama/${one.name}` === id);
+// What runs a model, with the memory a local one takes, or that it is loaded there already.
+const runs = (s, id) => {
+  const { off, via, memory } = s.choices;
+  if (off[id]) return `Set up ${off[id]}`;
+  if (isLoaded(s, id)) return `${via[id]}, loaded`;
+  return memory[id] ? `${via[id]}, ${gigabytes(memory[id])}` : via[id] || FAMILIES[family(id)][0];
+};
+// The models, one of them chosen. One whose tool is not set up opens the setup, once `leave` has closed its menu.
+function modelGroup(s, chosen, leave) {
+  return choicesOf('Model', '', ...Object.entries(s.choices.model).map(([id, name]) => {
     const check = svg('<path d="m4 9.5 3.4 3.4L14 6"/>', 'currentColor');
     check.classList.add('check');
     const off = s.choices.off[id];
-    const row = radio('model', id, off ? 'option off' : 'option', mark(id), name, el('small', '', off ? `Set up ${off}` : s.choices.via[id] || FAMILIES[family(id)][0]), check);
-    if (off) { row.firstChild.disabled = true; row.onclick = () => { $('pace-menu').hidePopover(); openSetup(); }; }
+    const row = choice('model', id, id === chosen, off ? 'option off' : 'option', mark(id), name, el('small', !off && isLoaded(s, id) ? 'loaded' : '', runs(s, id)), check);
+    if (off) { row.firstChild.disabled = true; row.onclick = () => { leave(); openSetup(); }; }
     return row;
-  });
+  }));
+}
+// The efforts of a model, none for a provider's.
+function effortGroup(s, model, chosen) {
+  const known = Object.entries(s.choices.efforts[model]).reverse();
+  return known.length ? choicesOf('Effort', 'steps', ...known.map(([id, name]) => choice('effort', id, id === chosen, '', name))) : [];
+}
+let paced = '';
+function choose(s) {
+  const now = JSON.stringify([s.pace, s.choices, s.loaded.map((one) => one.name)]);
+  if (now === paced) return;
+  paced = now;
+  const { model, effort } = s.pace;
+  const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
+  down.classList.add('down');
+  $('pace').replaceChildren(mark(model), el('b', '', s.choices.model[model]), el('span', '', s.choices.efforts[model][effort] || ''), down);
+  tip($('pace'), 'Model and effort proposed for the next agents');
+  const at = document.activeElement?.closest('#pace-menu') && document.activeElement.name;
   const add = el('button', 'option add', plusTile(), 'Add custom provider');
   add.onclick = () => { $('pace-menu').hidePopover(); openSetup(true); };
-  $('pace-menu').replaceChildren(
-    ...group('Model', '', ...models),
-    add,
-    ...(Object.keys(s.choices.effort).length ? group('Effort', 'steps', ...Object.entries(s.choices.effort).reverse().map(([id, name]) => radio('effort', id, '', name))) : []));
+  $('pace-menu').replaceChildren(...modelGroup(s, model, () => $('pace-menu').hidePopover()), add, ...effortGroup(s, model, effort));
   if (at) $('pace-menu').querySelector(`[name=${at}]:checked`)?.focus();
+}
+$('pace-menu').onchange = ({ target: { name, value } }) => send('/agent/pace', { name, value });
+// Ollama loads a model at an agent's first message and lets it go minutes after the last one: the top shows those it holds.
+let holding = '';
+function drawLoaded(s) {
+  const now = JSON.stringify(s.loaded);
+  if (now === holding) return;
+  holding = now;
+  $('loaded').replaceChildren(...s.loaded.map((one) => {
+    const b = el('button', 'in-memory', mark('ollama/'), el('b', '', gigabytes(one.memory)));
+    b.ariaLabel = `${one.name}, ${gigabytes(one.memory)} of memory`;
+    b.onclick = () => unload(one);
+    return tip(b, `${one.name} is in memory ${leaves(one)}, click to free it`);
+  }));
+}
+// Ollama may be set to keep a model for good, which it dates centuries ahead.
+const leaves = ({ until }) => (until - Date.now() / 1000 > 86400 ? 'until you free it' : `until ${hour.format(until * 1000)} unless an agent uses it`);
+async function unload(one) {
+  const { name } = one;
+  const user = Object.keys(now.paces).find((key) => now.paces[key].model === `ollama/${name}` && mood(now, now.linked[key]) === 'busy');
+  const text = user
+    ? `The agent of “${now.cards[user]?.text || app(user).name}” works on ${name} and loads it again at its next step: stop it first to keep the memory free.`
+    : `${name} stays ${leaves(one)}. Freed now, it loads again at the next message to its agent, which then waits a little longer.`;
+  if (!(await ask({ head: `Free ${gigabytes(one.memory)} of memory?`, text, yes: 'Free it' }))) return;
+  await send('/local/unload', { model: name });
+  if (now.loaded.some((other) => other.name === name)) say(`${name} leaves once its answer is over`);
+  if ($('setup').matches(':popover-open')) readSetup();
 }
 const TOOL_MARKS = { claude: 'claude', codex: 'gpt', agy: 'gemini' };
 const TOOL_STATES = { ready: ['Ready', 'ok'], missing: ['Not installed', ''], 'signed-out': ['Signed out', 'no'], tmux: ['Needs tmux', 'no'] };
@@ -2166,7 +2311,7 @@ function drawSetup(known) {
   const rowOf = (face, model, detail, takes, ...acts) => el('div', 'setup-row', face, el('span', 'setup-what', el('b', '', model), el('small', '', detail)), el('small', '', takes), ...acts);
   const modelRow = (...row) => rowOf(mark('ollama/'), ...row);
   const imageRow = (...row) => rowOf(tile({ icon: 'camera' }), ...row);
-  if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '')));
+  if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '', ...(m.running ? [setupAct('Free it', false, `free:${m.name}`, () => unload(m))] : []))));
   const here = `${name}, ${memory} GB of ${video ? 'video memory' : 'memory'}`;
   if (!o.known) rows.push(el('p', 'setup-note', o.looking ? 'Margot looks up the models worth an agent today.' : 'Margot could not reach Hugging Face or Ollama\'s library to suggest models.'));
   else if (!o.fits) rows.push(el('p', 'setup-note', `${here}: too little for a local model that runs an agent.`));
@@ -2312,31 +2457,32 @@ $('setup-provider').onsubmit = async (e) => {
   drawSetup(await r.json());
   read();
 };
-// A lasting agent, by its project's name, or by its tile alone.
-function lastingRow(s, key, name) {
+// Margot's own agent lasts, without a task, and a click opens it: its tile alone shows, beside the model menu.
+function ownRow(s) {
+  const key = WS.own;
   const on = app(key);
   const id = s.linked[key];
-  const one = id && s.agents.find((a) => a.id === id);
-  const feel = starting === key ? 'busy' : temper(one);
-  const b = row(feel, on, name, name && one ? said(one, feel) : '', `app-${key}`);
+  const feel = starting === key ? 'busy' : temper(id && s.agents.find((a) => a.id === id));
+  const b = row(feel, on, '', '', `app-${key}`);
+  b.id = 'margot';
   if (desk?.key === key) b.classList.add('shown');
-  tip(b, `${on.title}: ${id ? HINTS[feel][0].toLowerCase() + HINTS[feel].slice(1) : `open ${pace(s)}`}`);
+  tip(b, `${on.title}: ${id ? HINTS[feel][0].toLowerCase() + HINTS[feel].slice(1) : `open ${s.choices.model[s.pace.model]}`}`);
   b.onclick = () => show({ key });
   return b;
 }
 function strip(s) {
   choose(s);
-  $('apps').replaceChildren(...WS.lasting.filter((key) => key !== WS.own).map((key) => el('li', '', lastingRow(s, key, app(key).name))));
-  const own = lastingRow(s, WS.own, '');
-  own.id = 'margot';
-  $('margot').replaceWith(own);
-  const lasting = WS.lasting.map((key) => s.linked[key]).filter(Boolean);
-  $('agents').replaceChildren(...s.agents.filter((a) => !lasting.includes(a.id)).map((a) => {
+  drawLoaded(s);
+  $('margot').replaceWith(ownRow(s));
+  $('agents').replaceChildren(...s.agents.filter((a) => !a.id || a.id !== s.linked[WS.own]).map((a) => {
     const feel = temper(a);
-    const b = row(feel, app(a.app), a.name, said(a, feel), a.id);
+    // An agent goes by its card, whose title may have changed since it started.
+    const key = a.id && Object.keys(s.linked).find((key) => s.linked[key] === a.id && s.cards[key]);
+    const c = s.cards[key];
+    const b = row(feel, app(c ? c.project : a.app), c ? c.text : a.name, said(a, feel), a.id);
     if (a.id && desk?.id === a.id) b.classList.add('shown');
     tip(b, a.id ? HINTS[feel] : 'Open in its own terminal window, not here');
-    if (a.id) b.onclick = () => show({ key: Object.keys(s.linked).find((key) => s.linked[key] === a.id && s.cards[key]), id: a.id });
+    if (a.id) b.onclick = () => show({ key, id: a.id });
     return el('li', '', b);
   }));
 }
@@ -2413,7 +2559,7 @@ function fresh() {
   const text = late ? 'Margot is stopped: run margot' : notice;
   if ($('fresh').textContent !== text) $('fresh').textContent = text;
 }
-const busy = () => held || heldColumn || composing || editing || setupOf.running || document.querySelector('.column input');
+const busy = () => held || heldColumn || composing || editing || setupOf.running || $('launch').matches(':popover-open') || document.querySelector('.column input');
 function gleam() {
   for (const a of logo.getAnimations({ subtree: true })) { a.currentTime = 0; a.play(); }
   if (!$('workspace').querySelector('.elsewhere')) tip($('workspace'), `Change workspace, last read at ${new Date(last).toLocaleTimeString('en-GB')}`);
