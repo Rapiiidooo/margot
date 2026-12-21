@@ -1247,7 +1247,7 @@ $('margot').append(face(app(WS.own)));
 // A project's button starts a task there.
 $('apps').append(...WS.starts.map((id) => {
   const b = row('', app(id), app(id).name, '', `app-${id}`);
-  tip(b, `New task in ${app(id).title}`);
+  tip(b, app(id).title);
   b.setAttribute('aria-haspopup', 'dialog');
   b.onclick = () => launch(b, { project: id });
   return el('li', '', b);
