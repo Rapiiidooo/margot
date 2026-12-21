@@ -316,6 +316,11 @@
   .option .mark { width: 18px; height: 18px }
   .option small { margin-left: auto; color: var(--ink-3); font-size: 12.5px; font-weight: 400; white-space: nowrap }
   .option .check { flex: none; width: 16px; height: 16px; color: var(--live); opacity: 0 }
+  /* A local model out of memory loads at once from its play. */
+  .option .play { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px 0; padding: 0; border: 0; border-radius: 8px; background: var(--high); color: var(--ink-2); cursor: pointer }
+  .option .play:hover { background: var(--top); color: var(--ink) }
+  .option .play:disabled { opacity: .6; cursor: progress }
+  .option .play svg { width: 14px; height: 14px }
   .option:has(:checked) .check { opacity: 1 }
   .steps { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(0 0 0 / .3) }
   .steps label { flex: 1 1 auto; display: grid; place-items: center; height: 30px; padding: 0 6px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 560; white-space: nowrap }
@@ -2207,16 +2212,19 @@ const isLoaded = (s, id) => s.loaded.some((one) => `ollama/${one.name}` === id);
 const runs = (s, id) => {
   const { off, via, memory } = s.choices;
   if (off[id]) return `Set up ${off[id]}`;
+  if (id.startsWith('ollama/') && loading.has(id.slice(7))) return `${via[id]}, loading…`;
   if (isLoaded(s, id)) return `${via[id]}, loaded`;
   return memory[id] ? `${via[id]}, ${gigabytes(memory[id])}` : via[id] || FAMILIES[family(id)][0];
 };
-// The models, one of them chosen. One whose tool is not set up opens the setup, once `leave` has closed its menu.
-function modelGroup(s, chosen, leave) {
+// The models, one of them chosen. One whose tool is not set up opens the setup, once `leave` has closed its menu; with `play`, a local one
+// out of memory has its play.
+function modelGroup(s, chosen, leave, play) {
   return choicesOf('Model', '', ...Object.entries(s.choices.model).map(([id, name]) => {
     const check = svg('<path d="m4 9.5 3.4 3.4L14 6"/>', 'currentColor');
     check.classList.add('check');
     const off = s.choices.off[id];
-    const row = choice('model', id, id === chosen, off ? 'option off' : 'option', mark(id), name, el('small', !off && isLoaded(s, id) ? 'loaded' : '', runs(s, id)), check);
+    const loads = play && !off && id.startsWith('ollama/') && !isLoaded(s, id) ? playOf(id.slice(7)) : '';
+    const row = choice('model', id, id === chosen, off ? 'option off' : 'option', mark(id), name, el('small', !off && isLoaded(s, id) ? 'loaded' : '', runs(s, id)), loads, check);
     if (off) { row.firstChild.disabled = true; row.onclick = () => { leave(); openSetup(); }; }
     return row;
   }));
@@ -2228,7 +2236,7 @@ function effortGroup(s, model, chosen) {
 }
 let paced = '';
 function choose(s) {
-  const now = JSON.stringify([s.pace, s.choices, s.loaded.map((one) => one.name)]);
+  const now = JSON.stringify([s.pace, s.choices, s.loaded.map((one) => one.name), [...loading]]);
   if (now === paced) return;
   paced = now;
   const { model, effort } = s.pace;
@@ -2239,7 +2247,7 @@ function choose(s) {
   const at = document.activeElement?.closest('#pace-menu') && document.activeElement.name;
   const add = el('button', 'option add', plusTile(), 'Add custom provider');
   add.onclick = () => { $('pace-menu').hidePopover(); openSetup(true); };
-  $('pace-menu').replaceChildren(...modelGroup(s, model, () => $('pace-menu').hidePopover()), add, ...effortGroup(s, model, effort));
+  $('pace-menu').replaceChildren(...modelGroup(s, model, () => $('pace-menu').hidePopover(), true), add, ...effortGroup(s, model, effort));
   if (at) $('pace-menu').querySelector(`[name=${at}]:checked`)?.focus();
 }
 $('pace-menu').onchange = ({ target: { name, value } }) => send('/agent/pace', { name, value });
@@ -2271,6 +2279,31 @@ async function stopLocal(one) {
   stopping.delete(name);
   redraw();
   if (now.loaded.some((other) => other.name === name)) say(`${name} stops once its answer is over`);
+  if ($('setup').matches(':popover-open')) readSetup();
+}
+// Its play loads a local model before an agent needs it, and Ollama lets it go as it would after an answer.
+const loading = new Set();
+const playTip = (name) => `Load ${name} into memory now, so that its agent does not wait for it`;
+function playOf(name) {
+  const b = el('button', 'play', svg('<path d="M6.5 4.6v8.8l7-4.4z" fill="currentColor"/>', 'currentColor'));
+  b.type = 'button';
+  b.disabled = loading.has(name);
+  b.onclick = () => playLocal(name);
+  return tip(b, playTip(name));
+}
+const playAct = (name) => {
+  const b = setupAct(loading.has(name) ? 'Loading…' : 'Play', false, `play:${name}`, () => { b.textContent = 'Loading…'; b.disabled = true; playLocal(name); });
+  b.disabled ||= loading.has(name);
+  return tip(b, playTip(name));
+};
+async function playLocal(name) {
+  loading.add(name);
+  redraw();
+  if ($('setup').matches(':popover-open')) readSetup();
+  await send('/local/play', { model: name });
+  loading.delete(name);
+  redraw();
+  if (!now.loaded.some((one) => one.name === name)) say(`Ollama did not load ${name}`);
   if ($('setup').matches(':popover-open')) readSetup();
 }
 const TOOL_MARKS = { claude: 'claude', codex: 'gpt', agy: 'gemini' };
@@ -2315,7 +2348,7 @@ function drawSetup(known) {
   const rowOf = (face, model, detail, takes, ...acts) => el('div', 'setup-row', face, el('span', 'setup-what', el('b', '', model), el('small', '', detail)), el('small', '', takes), ...acts);
   const modelRow = (...row) => rowOf(mark('ollama/'), ...row);
   const imageRow = (...row) => rowOf(tile({ icon: 'camera' }), ...row);
-  if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '', ...(m.running ? [setupAct('Stop', false, `stop:${m.name}`, () => stopLocal({ agents: {}, ...m, ...now.loaded.find((one) => one.name === m.name) }))] : []))));
+  if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '', ...(m.running ? [setupAct('Stop', false, `stop:${m.name}`, () => stopLocal({ agents: {}, ...m, ...now.loaded.find((one) => one.name === m.name) }))] : [playAct(m.name)]))));
   const here = `${name}, ${memory} GB of ${video ? 'video memory' : 'memory'}`;
   if (!o.known) rows.push(el('p', 'setup-note', o.looking ? 'Margot looks up the models worth an agent today.' : 'Margot could not reach Hugging Face or Ollama\'s library to suggest models.'));
   else if (!o.fits) rows.push(el('p', 'setup-note', `${here}: too little for a local model that runs an agent.`));

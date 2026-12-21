@@ -50,6 +50,8 @@ NAME_MAX, MODELS_MAX = 40, 20
 TOOLS_S, RECHECK_S, LOCAL_S, LOADED_S, CHECK_S, OLLAMA_S, DEVICE_S = 60, 4, 20, 4, 15, 2, 60
 # A model leaves the memory at once unless an answer is under way: the page waits two seconds for it, then says so.
 UNLOAD_TRIES = 10
+# A model loads from the disk in seconds, or in minutes from a slow one.
+LOAD_S = 300
 _tools, _local, _loaded, _device, _capabilities = (0, {}), (0, {}), (0, []), (0, {}), {}
 _checking, _keeping = threading.Lock(), threading.Lock()
 
@@ -124,10 +126,10 @@ def tools(fresh=False):
     return _tools[1]
 
 
-def ollama(path, asked=None):
+def ollama(path, asked=None, timeout=OLLAMA_S):
     body = json.dumps(asked).encode() if asked is not None else None
     try:
-        with LOCAL.open(urllib.request.Request(f"{OLLAMA_URL}{path}", data=body, headers={"Content-Type": "application/json"}), timeout=OLLAMA_S) as answer:
+        with LOCAL.open(urllib.request.Request(f"{OLLAMA_URL}{path}", data=body, headers={"Content-Type": "application/json"}), timeout=timeout) as answer:
             return json.loads(answer.read())
     except http.client.HTTPException as error:  # what another server on Ollama's port may answer
         raise OSError(error) from error
@@ -164,6 +166,19 @@ def unload(model):
         if not any(one["name"] == model for one in in_memory()):
             break
         time.sleep(0.2)
+    _loaded, _local = (0, []), (0, {})
+    return True
+
+
+def load(model):
+    """Puts a model that calls tools in the memory before its agent needs it. False when Ollama does not hold it, or did not load it."""
+    global _loaded, _local
+    if not any(one["name"] == model for one in local(fresh=True)["models"]):
+        return False
+    try:
+        ollama("/api/generate", {"model": model}, timeout=LOAD_S)
+    except (OSError, ValueError):
+        return False
     _loaded, _local = (0, []), (0, {})
     return True
 

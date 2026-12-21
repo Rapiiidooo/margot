@@ -162,6 +162,7 @@ class Handler(BaseHTTPRequestHandler):
             "agent/close": lambda a: ended(a["agent"], at.close_agent(a["agent"])),
             "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
             "local/stop": lambda a: stop_model(a["model"], a["agents"]),
+            "local/play": lambda a: setup.load(a["model"]),
         }
         screens = {
             "screen/type": lambda a: on_screen(a["screen"], lambda s: s.type(a["text"])),
