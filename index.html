@@ -316,8 +316,8 @@
   .option .mark { width: 18px; height: 18px }
   .option small { margin-left: auto; color: var(--ink-3); font-size: 12.5px; font-weight: 400; white-space: nowrap }
   .option .check { flex: none; width: 16px; height: 16px; color: var(--live); opacity: 0 }
-  /* A local model out of memory loads at once from its play. */
-  .option .play { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px 0; padding: 0; border: 0; border-radius: 8px; background: var(--high); color: var(--ink-2); cursor: pointer }
+  /* A local model out of memory loads at once from its play, which takes the 16 px of the check so that the texts stay aligned. */
+  .option .play { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -5px; padding: 0; border: 0; border-radius: 8px; background: var(--high); color: var(--ink-2); cursor: pointer }
   .option .play:hover { background: var(--top); color: var(--ink) }
   .option .play:disabled { opacity: .6; cursor: progress }
   .option .play svg { width: 14px; height: 14px }
@@ -2224,7 +2224,7 @@ function modelGroup(s, chosen, leave, play) {
     check.classList.add('check');
     const off = s.choices.off[id];
     const loads = play && !off && id.startsWith('ollama/') && !isLoaded(s, id) ? playOf(id.slice(7)) : '';
-    const row = choice('model', id, id === chosen, off ? 'option off' : 'option', mark(id), name, el('small', !off && isLoaded(s, id) ? 'loaded' : '', runs(s, id)), loads, check);
+    const row = choice('model', id, id === chosen, off ? 'option off' : 'option', mark(id), name, el('small', !off && isLoaded(s, id) ? 'loaded' : '', runs(s, id)), loads || check);
     if (off) { row.firstChild.disabled = true; row.onclick = () => { leave(); openSetup(); }; }
     return row;
   }));
