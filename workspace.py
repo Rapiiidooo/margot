@@ -23,7 +23,7 @@ COLUMNS = ("later", "you", "todo", "now", "wip")
 # To do holds what the trackers give, and In progress what has an agent: neither may go.
 KEPT = ("todo", "wip")
 # The largest model of each family, by the name its CLI takes: the first is the default.
-MODELS = {"claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
+MODELS = {"claude-opus-5-6": "Opus 5.6", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
 EFFORTS = {"max": "Max", "xhigh": "X-high", "high": "High", "medium": "Medium", "low": "Low"}
 TOOL = {"claude": "claude", "gpt": "codex", "gemini": "agy"}
 NAME_MAX, LABEL_MAX, TEXT_MAX = 60, 40, 300

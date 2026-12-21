@@ -83,12 +83,12 @@ const SETUP = {
   providers: [{ id: 'team', name: 'Team gateway', url: 'https://llm.acme.example', models: ['large', 'small'], key: true }],
 };
 const state = (loaded) => ({
-  at: NOW, page: 'made-up', waiting: { acme: 1, home: 0, side: 0 }, all: ALL, projects: RELEASES, closing: {}, renaming: {}, renamed: {}, labels: {}, paces: {}, loaded: loaded ? [LOADED] : [], pace: { model: 'claude-opus-5-5', effort: 'high' },
+  at: NOW, page: 'made-up', waiting: { acme: 1, home: 0, side: 0 }, all: ALL, projects: RELEASES, closing: {}, renaming: {}, renamed: {}, labels: {}, paces: {}, loaded: loaded ? [LOADED] : [], pace: { model: 'claude-opus-5-6', effort: 'high' },
   cards: Object.fromEntries(Object.entries(TASKS).flatMap(([column, tasks]) => tasks.map((task) => [keyOf(task), { project: task[0], text: task[1], time: task[2], state: column, file: `${task[0]}/tasks/todo.md`, own: false }]))),
   kanban: Object.fromEntries(Object.entries(TASKS).map(([column, tasks]) => [column, tasks.map(keyOf)])), agents: AGENTS, linked: Object.fromEntries(AGENTS.map((one) => [one.key, one.id])),
   choices: {
-    model: { 'claude-opus-5-5': 'Opus 5.5', 'claude-fable-5-2': 'Fable 5.2', 'gpt-6.3-astra': 'Astra 6.3', 'gemini-4-neon': 'Neon 4', [`ollama/${LOCAL}`]: LOCAL }, via: { [`ollama/${LOCAL}`]: 'Ollama' }, memory: loaded ? {} : { [`ollama/${LOCAL}`]: 24e9 }, off: {},
-    efforts: { 'claude-opus-5-5': EFFORTS, 'claude-fable-5-2': EFFORTS, 'gpt-6.3-astra': EFFORTS, 'gemini-4-neon': Object.fromEntries(Object.entries(EFFORTS).slice(1)), [`ollama/${LOCAL}`]: {} },
+    model: { 'claude-opus-5-6': 'Opus 5.6', 'claude-fable-5-2': 'Fable 5.2', 'gpt-6.3-astra': 'Astra 6.3', 'gemini-4-neon': 'Neon 4', [`ollama/${LOCAL}`]: LOCAL }, via: { [`ollama/${LOCAL}`]: 'Ollama' }, memory: loaded ? {} : { [`ollama/${LOCAL}`]: 24e9 }, off: {},
+    efforts: { 'claude-opus-5-6': EFFORTS, 'claude-fable-5-2': EFFORTS, 'gpt-6.3-astra': EFFORTS, 'gemini-4-neon': Object.fromEntries(Object.entries(EFFORTS).slice(1)), [`ollama/${LOCAL}`]: {} },
   },
 });
 
