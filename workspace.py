@@ -218,7 +218,7 @@ class Workspace:
             pace = self.read_pace(choices)
             pending = {key: {"text": one["text"], "agent": one["agent"], "at": one["at"]} for key, one in renaming.items() if not one.get("done") and key in cards}
             renamed = {key: one["to"] for key, one in renaming.items() if one.get("done")}
-            return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "paces": self.read("pace.json").get("tasks", {}), "choices": choices, "loaded": setup.loaded(), "kanban": self.kanban(cards), "labels": self.read_labels()}
+            return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "paces": self.read("pace.json").get("tasks", {}), "choices": choices, "kanban": self.kanban(cards), "labels": self.read_labels()}
 
     def ci(self):
         """The CI of the repositories on GitHub: every run under way with its jobs, the last ones over, and the self-hosted runners."""
@@ -538,6 +538,11 @@ The owner renames this task of the {self.name} board: "{card["text"]}", from {ca
             linked = {key: one for key, one in self.read("agents.json").items() if one != agent}
             self.save("agents.json", {**linked, f"{project or 'all'}: {text}": agent})
         return True
+
+    def at_work(self, model):
+        """The agents whose turn runs on this model, each with the title of its task."""
+        linked, busy = self.read("agents.json"), {one["id"] for one in self.agents() if one["status"] == "busy"}
+        return {linked[key]: key.partition(": ")[2] or self.specs[SELF]["name"] for key, pace in self.read("pace.json").get("tasks", {}).items() if pace.get("model") == model and linked.get(key) in busy}
 
     def is_live(self, agent):
         return any(agent == one["id"] for one in self.agents() if one["id"])

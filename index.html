@@ -209,12 +209,6 @@
   #agents { display: contents }
   .corner { grid-area: pace; display: flex; align-items: center; gap: 4px; margin-right: -6px }
   #margot { padding: 0 5px }
-  /* A local model in memory shows for as long as it takes room there. */
-  #loaded { display: contents }
-  .in-memory { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 9px; border: 0; border-radius: 12px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
-  .in-memory::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--live) }
-  .in-memory:hover { background: var(--high); color: var(--ink) }
-  .in-memory b { font-weight: inherit }
   /* Alone and without a name, a dimmed mark would read as a disabled button. */
   #margot.off .tile { opacity: 1 }
   #pace { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 11px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
@@ -348,8 +342,14 @@
   :is(.agent-row.off, #apps .agent-row) .tile::after { display: none }
   /* A project's button starts a task, which the plus that takes the dot's place says. */
   #apps .agent-row:is(:hover, :focus-visible, .shown) .tile::after { content: "+"; display: grid; place-items: center; width: 12px; height: 12px; right: -7px; bottom: -7px; background: var(--ink); color: #161514; font: 700 11px/1 -apple-system, system-ui, sans-serif }
-  #agents-more { height: 28px; margin-left: 6px; padding: 0 11px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
-  #agents-more:hover { background: var(--top); color: var(--ink) }
+  #agents-more { margin-left: 6px }
+  /* A local model in memory, with its stop, at the head of the line. */
+  .top .local { align-items: center; gap: 4px; margin-right: 8px }
+  .local b { flex: none }
+  .local i { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  :is(#agents-more, .local button) { height: 28px; padding: 0 11px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
+  :is(#agents-more, .local button):hover { background: var(--top); color: var(--ink) }
+  .local button:disabled { opacity: .6; cursor: progress }
   @keyframes breathe { 50% { opacity: .3 } }
 
   #tasks { margin-top: 16px; container-type: inline-size }
@@ -542,13 +542,13 @@
     nav::before { display: none }
   }
   @container board (width > 1100px) { .solo .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
-  @container board (width <= 1100px) { .in-memory b { display: none } .top { --areas: "ws tabs . pace" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents" } }
+  @container board (width <= 1100px) { .top { --areas: "ws tabs . pace" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents" } }
   @container board (width <= 700px) {
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
     nav { margin-top: 12px } nav::before { display: none } nav a { flex: 1; justify-content: center }
   }
   /* The model's name gives way to the workspace's: its mark and the effort still say it. */
-  @container board (width <= 480px) { #pace b { display: none } #pace:empty { width: 94px } .in-memory { gap: 4px; padding: 0 4px } }
+  @container board (width <= 480px) { #pace b { display: none } #pace:empty { width: 94px } .local i { display: none } }
   @container (width <= 760px) {
     .heads { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 12px }
     .heads h2 { grid-column: 1 }
@@ -572,9 +572,9 @@
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
     <nav aria-label="Views"><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a></nav>
     <p class="fresh" id="fresh" role="status"></p>
-    <div class="corner"><div id="loaded"></div><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
+    <div class="corner"><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
     <ul id="apps" aria-label="Start a task in a project"></ul>
-    <div class="lives"><ul id="agents" aria-label="Agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
+    <div class="lives"><ul id="agents" aria-label="Local models in memory, agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
   </section>
   <div id="ci"></div>
   <div id="themes"></div>
@@ -2243,30 +2243,34 @@ function choose(s) {
   if (at) $('pace-menu').querySelector(`[name=${at}]:checked`)?.focus();
 }
 $('pace-menu').onchange = ({ target: { name, value } }) => send('/agent/pace', { name, value });
-// Ollama loads a model at an agent's first message and lets it go minutes after the last one: the top shows those it holds.
-let holding = '';
-function drawLoaded(s) {
-  const now = JSON.stringify(s.loaded);
-  if (now === holding) return;
-  holding = now;
-  $('loaded').replaceChildren(...s.loaded.map((one) => {
-    const b = el('button', 'in-memory', mark('ollama/'), el('b', '', gigabytes(one.memory)));
-    b.ariaLabel = `${one.name}, ${gigabytes(one.memory)} of memory`;
-    b.onclick = () => unload(one);
-    return tip(b, `${one.name} is in memory ${leaves(one)}, click to free it`);
-  }));
+// Ollama loads a model at an agent's first message and lets it go minutes after the last one. While it holds one, the line of agents
+// starts with it, the memory it takes and its stop.
+const stopping = new Set();
+function localRow(one) {
+  const b = row(Object.keys(one.agents).length ? 'busy' : 'shell', { icon: 'cpu' }, `Ollama ${gigabytes(one.memory)}`, one.name);
+  tip(b, `${one.name} is in this computer's memory ${leaves(one)}`);
+  const stop = el('button', '', stopping.has(one.name) ? 'Stopping…' : 'Stop');
+  stop.disabled = stopping.has(one.name);
+  stop.dataset.id = `stop-${one.name}`;
+  stop.onclick = () => stopLocal(one);
+  return el('li', 'local', b, tip(stop, `Stop ${one.name} and free its memory`));
 }
 // Ollama may be set to keep a model for good, which it dates centuries ahead.
-const leaves = ({ until }) => (until - Date.now() / 1000 > 86400 ? 'until you free it' : `until ${hour.format(until * 1000)} unless an agent uses it`);
-async function unload(one) {
-  const { name } = one;
-  const user = Object.keys(now.paces).find((key) => now.paces[key].model === `ollama/${name}` && mood(now, now.linked[key]) === 'busy');
-  const text = user
-    ? `The agent of “${now.cards[user]?.text || app(user).name}” works on ${name} and loads it again at its next step: stop it first to keep the memory free.`
-    : `${name} stays ${leaves(one)}. Freed now, it loads again at the next message to its agent, which then waits a little longer.`;
-  if (!(await ask({ head: `Free ${gigabytes(one.memory)} of memory?`, text, yes: 'Free it' }))) return;
-  await send('/local/unload', { model: name });
-  if (now.loaded.some((other) => other.name === name)) say(`${name} leaves once its answer is over`);
+const leaves = ({ until }) => (until - Date.now() / 1000 > 86400 ? 'until it is stopped' : `until ${hour.format(until * 1000)} unless an agent uses it`);
+// An agent at work would load the model again at its next step, so it stops too.
+async function stopLocal(one) {
+  const { name, agents } = one;
+  const titles = Object.values(agents);
+  const text = titles.length > 1 ? `${titles.length} agents work on it and stop too, their conversations kept.`
+    : titles.length ? `The agent of “${titles[0]}” works on it and stops too, its conversation kept.`
+    : `It stays ${leaves(one)}. Stopped now, it loads again at the next message to its agent.`;
+  if (!(await ask({ head: `Stop ${name} and free ${gigabytes(one.memory)}?`, text, yes: 'Stop it' }))) return;
+  stopping.add(name);
+  redraw();
+  await send('/local/stop', { model: name, agents: Object.keys(agents) });
+  stopping.delete(name);
+  redraw();
+  if (now.loaded.some((other) => other.name === name)) say(`${name} stops once its answer is over`);
   if ($('setup').matches(':popover-open')) readSetup();
 }
 const TOOL_MARKS = { claude: 'claude', codex: 'gpt', agy: 'gemini' };
@@ -2311,7 +2315,7 @@ function drawSetup(known) {
   const rowOf = (face, model, detail, takes, ...acts) => el('div', 'setup-row', face, el('span', 'setup-what', el('b', '', model), el('small', '', detail)), el('small', '', takes), ...acts);
   const modelRow = (...row) => rowOf(mark('ollama/'), ...row);
   const imageRow = (...row) => rowOf(tile({ icon: 'camera' }), ...row);
-  if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '', ...(m.running ? [setupAct('Free it', false, `free:${m.name}`, () => unload(m))] : []))));
+  if (o.state === 'ready') rows.push(...o.models.map((m) => modelRow(m.name, `${gigabytes(m.size)} on disk`, m.running ? `${gigabytes(m.memory)} of ${ram}, in use` : m.memory ? `about ${gigabytes(m.memory)} of ${ram}` : '', ...(m.running ? [setupAct('Stop', false, `stop:${m.name}`, () => stopLocal({ agents: {}, ...m, ...now.loaded.find((one) => one.name === m.name) }))] : []))));
   const here = `${name}, ${memory} GB of ${video ? 'video memory' : 'memory'}`;
   if (!o.known) rows.push(el('p', 'setup-note', o.looking ? 'Margot looks up the models worth an agent today.' : 'Margot could not reach Hugging Face or Ollama\'s library to suggest models.'));
   else if (!o.fits) rows.push(el('p', 'setup-note', `${here}: too little for a local model that runs an agent.`));
@@ -2472,9 +2476,8 @@ function ownRow(s) {
 }
 function strip(s) {
   choose(s);
-  drawLoaded(s);
   $('margot').replaceWith(ownRow(s));
-  $('agents').replaceChildren(...s.agents.filter((a) => !a.id || a.id !== s.linked[WS.own]).map((a) => {
+  $('agents').replaceChildren(...s.loaded.map(localRow), ...s.agents.filter((a) => !a.id || a.id !== s.linked[WS.own]).map((a) => {
     const feel = temper(a);
     // An agent goes by its card, whose title may have changed since it started.
     const key = a.id && Object.keys(s.linked).find((key) => s.linked[key] === a.id && s.cards[key]);
@@ -2494,10 +2497,12 @@ function fold() {
   for (const li of all) li.hidden = false;
   more.hidden = true;
   const first = (node) => node.offsetTop < all[0].offsetTop + all[0].offsetHeight;
-  if (!all.length || first(all.at(-1))) return;
+  // The local models stay in sight, for the room they take.
+  const least = Math.max(1, all.filter((li) => li.matches('.local')).length);
+  if (all.length <= least || first(all.at(-1))) return;
   more.hidden = false;
   more.textContent = 'Show less';
-  for (let kept = all.length; !unfolded && kept > 1; kept--) {
+  for (let kept = all.length; !unfolded && kept > least; kept--) {
     if (kept < all.length && first(more)) break;
     all[kept - 1].hidden = true;
     more.textContent = `Show ${all.length - kept + 1} more`;

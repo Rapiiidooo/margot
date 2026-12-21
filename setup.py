@@ -48,6 +48,8 @@ QUIET = {"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false", "CLAUDE_CODE_ENABLE_AW
 MODEL_NAME = re.compile(r"\w[\w.:/-]{0,99}")
 NAME_MAX, MODELS_MAX = 40, 20
 TOOLS_S, RECHECK_S, LOCAL_S, LOADED_S, CHECK_S, OLLAMA_S, DEVICE_S = 60, 4, 20, 4, 15, 2, 60
+# A model leaves the memory at once unless an answer is under way: the page waits two seconds for it, then says so.
+UNLOAD_TRIES = 10
 _tools, _local, _loaded, _device, _capabilities = (0, {}), (0, {}), (0, []), (0, {}), {}
 _checking, _keeping = threading.Lock(), threading.Lock()
 
@@ -158,6 +160,10 @@ def unload(model):
         ollama("/api/generate", {"model": model, "keep_alive": 0})
     except (OSError, ValueError):
         return False
+    for _ in range(UNLOAD_TRIES):
+        if not any(one["name"] == model for one in in_memory()):
+            break
+        time.sleep(0.2)
     _loaded, _local = (0, []), (0, {})
     return True
 

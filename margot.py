@@ -81,7 +81,20 @@ def state(workspace):
     """A workspace's state, and for each of them how many agents wait for the owner."""
     prune()
     waiting = {one.id: sum(a["status"] == "waiting" for a in one.agents()) for one in WORKSPACES.values()}
-    return json.dumps({**workspace.state(), "waiting": waiting, "all": every(), "page": PAGE_VERSION}).encode()
+    return json.dumps({**workspace.state(), "loaded": loaded(), "waiting": waiting, "all": every(), "page": PAGE_VERSION}).encode()
+
+
+def loaded():
+    """The local models in memory, each with the agents at work on it, in any workspace, and the title of their task."""
+    return [{**one, "agents": {agent: title for at in WORKSPACES.values() for agent, title in at.at_work(f"ollama/{one['name']}").items()}} for one in setup.loaded()]
+
+
+def stop_model(model, agents):
+    """Takes a local model out of the memory once those of `agents` at work on it are stopped, as their next step would load it again."""
+    for at in WORKSPACES.values():
+        for agent in at.at_work(f"ollama/{model}").keys() & set(agents):
+            at.halt(agent)
+    return setup.unload(model)
 
 
 def every():
@@ -148,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
             "agent/stop": lambda a: at.stop_agent(a["agent"]),
             "agent/close": lambda a: ended(a["agent"], at.close_agent(a["agent"])),
             "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
-            "local/unload": lambda a: setup.unload(a["model"]),
+            "local/stop": lambda a: stop_model(a["model"], a["agents"]),
         }
         screens = {
             "screen/type": lambda a: on_screen(a["screen"], lambda s: s.type(a["text"])),

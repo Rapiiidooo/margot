@@ -74,7 +74,7 @@ const CI = {
 // The models, one of them in this computer's memory, and the setup that offers them.
 const EFFORTS = { max: 'Max', xhigh: 'X-high', high: 'High', medium: 'Medium', low: 'Low' };
 const LOCAL = 'qwen3.6:27b';
-const LOADED = { name: LOCAL, memory: 24e9, until: NOW + 4 * MIN };
+const LOADED = { name: LOCAL, memory: 24e9, until: NOW + 4 * MIN, agents: {} };
 const model = (name, about, score, memory, download) => ({ name, about, score, memory, download, repo: name });
 const SETUP = {
   tools: [['claude', 'Claude Code', 'ready'], ['codex', 'Codex', 'ready'], ['agy', 'Antigravity', 'signed-out']].map(([id, name, state]) => ({ id, name, state, install: '' })), brew: true,
@@ -141,11 +141,11 @@ const server = createServer((asked, answer) => {
 const SHOTS = {
   agent: { height: 880, act: (page) => page.click('.column.wip .card').then(() => page.waitForTimeout(1500)) },
   ci: { view: 'ci', height: 1180 },
-  launch: { height: 860, loaded: false, clip: { x: 0, y: 0, width: 800, height: 620 }, act: (page) => page.click('#apps .agent-row:has-text("API")') },
+  launch: { height: 860, clip: { x: 0, y: 0, width: 800, height: 620 }, act: (page) => page.click('#apps .agent-row:has-text("API")') },
   models: { height: 860, loaded: true, clip: { x: 1024, y: 0, width: 576, height: 485 }, act: (page) => page.click('#pace') },
   releases: { view: 'releases', height: 1160, act: (page) => page.click('[data-id=api]') },
   setup: { height: 1240, loaded: true, act: (page) => page.evaluate(() => openSetup()).then(() => page.waitForTimeout(600)) },
-  tasks: { height: 860 },
+  tasks: { height: 860, loaded: true },
   wide: { view: 'releases', width: 2560, height: 1120, scale: 1 },
   workspaces: { height: 860, clip: { x: 0, y: 0, width: 590, height: 320 }, act: (page) => page.click('#workspace') },
 };
