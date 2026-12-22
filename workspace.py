@@ -11,6 +11,7 @@ from functools import partial
 from pathlib import Path
 
 import hosted
+import limits
 import repository
 import setup
 import terminal
@@ -391,7 +392,7 @@ class Workspace:
         return {"app": next(outside, ""), "name": name}
 
     def choices(self):
-        """The models agents may open with the efforts each takes, those of Ollama and of the providers with what serves them and the memory they need, and the tools not set up yet for the others."""
+        """The models agents may open with the efforts each takes, those of Ollama and of the providers with what serves them and the memory they need, and for the others the tools not set up yet and what is left of the week on each family's plan."""
         states, extra = setup.tools(), setup.choices()
         tool = {id: TOOL[id.split("-")[0]] for id in MODELS}
         off = {id: setup.TOOLS[tool[id]]["name"] for id in MODELS if states[tool[id]] != "ready"}
@@ -399,12 +400,14 @@ class Workspace:
         if states["claude"] == "missing":
             off |= dict.fromkeys(extra, setup.TOOLS["claude"]["name"])
         models = {**MODELS, **{id: one["name"] for id, one in extra.items()}}
+        left = limits.left([one for one, state in states.items() if state == "ready"])
         return {
             "model": models,
             "efforts": {id: efforts_of(id) for id in models},
             "via": {id: one["via"] for id, one in extra.items()},
             "memory": {id: one["memory"] for id, one in extra.items() if one.get("memory")},
             "off": off,
+            "limits": {family: left[one] for family, one in TOOL.items() if one in left},
         }
 
     def read_pace(self, choices=None, asked=None):

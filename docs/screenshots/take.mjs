@@ -88,6 +88,7 @@ const state = (loaded) => ({
   kanban: Object.fromEntries(Object.entries(TASKS).map(([column, tasks]) => [column, tasks.map(keyOf)])), agents: AGENTS, linked: Object.fromEntries(AGENTS.map((one) => [one.key, one.id])),
   choices: {
     model: { 'claude-opus-5-6': 'Opus 5.6', 'claude-fable-5-2': 'Fable 5.2', 'gpt-6.3-astra': 'Astra 6.3', 'gemini-4-neon': 'Neon 4', [`ollama/${LOCAL}`]: LOCAL }, via: { [`ollama/${LOCAL}`]: 'Ollama' }, memory: loaded ? {} : { [`ollama/${LOCAL}`]: 24e9 }, off: {},
+    limits: { claude: { left: 64, resets: NOW + 3 * DAY }, gpt: { left: 82, resets: NOW + 5 * DAY }, gemini: { left: 47, resets: NOW + 2 * DAY } },
     efforts: { 'claude-opus-5-6': EFFORTS, 'claude-fable-5-2': EFFORTS, 'gpt-6.3-astra': EFFORTS, 'gemini-4-neon': Object.fromEntries(Object.entries(EFFORTS).slice(1)), [`ollama/${LOCAL}`]: {} },
   },
 });
