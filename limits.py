@@ -1,4 +1,6 @@
-"""What is left of the week on the plan of each tool that runs agents, as the tool itself says it, without a model's answer."""
+"""What is left of the weekly limits of each tool that runs agents, as the tool itself says it, without a model's answer.
+
+A tool gives a list of them, each with the `model` it is for, empty when it holds for the whole plan, the percentage `left` and when it `resets`."""
 import json
 import subprocess
 import tempfile
@@ -25,11 +27,20 @@ def moment(said):
     return int(datetime.fromisoformat(said).timestamp()) if said else None
 
 
+def limit(left, resets, model=""):
+    return {"model": model, "left": min(max(left, 0), 100), "resets": resets}
+
+
 def claude():
     said = run("claude", "-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--safe-mode")
     report = next(one["usage_report"] for one in map(json.loads, said.splitlines()) if "usage_report" in one)
-    week = next(one for one in report["rate_limits"]["limits"] if one["kind"] == "weekly_all")
-    return 100 - week["percent"], moment(week["resets_at"])
+    found = []
+    for one in report["rate_limits"]["limits"]:
+        # The plan's own has no scope, and a scope without a model is not about the agents.
+        model = one["scope"]["model"] if one["scope"] else {"display_name": ""}
+        if one["group"] == "weekly" and model:
+            found.append(limit(100 - one["percent"], moment(one["resets_at"]), model["display_name"]))
+    return found
 
 
 def codex():
@@ -46,29 +57,28 @@ def codex():
     finally:
         late.cancel()
     week = next(one for one in (said["primary"], said["secondary"]) if one and one["windowDurationMins"] == WEEK_MIN)
-    return 100 - week["usedPercent"], week["resetsAt"]
+    return [limit(100 - week["usedPercent"], week["resetsAt"])]
 
 
 def agy():
     groups = json.loads(run("agy", "usage", "--json"))["command"]["data"]["groups"]
     week = next(one for group in groups for one in group["buckets"] if one["id"] == "gemini-weekly")
-    return round(100 * week["remaining_fraction"]), moment(week.get("reset_time"))
+    return [limit(round(100 * week["remaining_fraction"]), moment(week.get("reset_time")))]
 
 
 READERS = {"claude": claude, "codex": codex, "agy": agy}
 
 
 def read(tool):
-    """A tool's reading, None when it gives none, as on a plan without a weekly limit."""
+    """A tool's weekly limits, none when it gives none, as on a plan that has no such limit."""
     try:
-        left, resets = READERS[tool]()
+        return READERS[tool]()
     except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError, AttributeError, StopIteration):
-        return None
-    return {"left": min(max(left, 0), 100), "resets": resets}
+        return []
 
 
 def left(tools):
-    """The percentage left of the week for each of `tools` that says it, and when it starts over: the last reading, another starting in the background once it is minutes old."""
+    """The weekly limits of each of `tools` that says them: the last reading, another starting in the background once it is minutes old."""
     if tools and time.time() - _read > READ_S and _reading.acquire(blocking=False):
 
         def again():

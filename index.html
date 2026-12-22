@@ -29,9 +29,9 @@
   #room { container: board / inline-size }
 
   /* The top is built as an agent's panel is: a tile, a title, the actions on the right, then what it holds. */
-  .top { --areas: "ws tabs note limits pace" "line line line line line" "apps apps apps apps apps" "agents agents agents agents agents"; --tracks: minmax(0, auto) auto minmax(0, 1fr) auto auto; display: grid; grid-template-areas: var(--areas); grid-template-columns: var(--tracks); align-items: center; column-gap: 14px; padding: 14px 18px 12px; container-type: inline-size }
+  .top { --areas: "ws tabs note pace" "line line line line" "apps apps apps apps" "agents agents agents agents"; --tracks: minmax(0, auto) auto minmax(0, 1fr) auto; display: grid; grid-template-areas: var(--areas); grid-template-columns: var(--tracks); align-items: center; column-gap: 14px; padding: 14px 18px 12px; container-type: inline-size }
   .top::before { content: ""; grid-area: line; height: 1px; margin: 12px -18px 10px; background: var(--hair) }
-  .top { --second: "ws agents agents agents agents" }
+  .top { --second: "ws agents agents agents" }
   .top:has(#agents:empty) { --second: ; }
   .top h1 { grid-area: ws; min-width: 0 }
   .top button:focus-visible { outline: 2px solid var(--you) }
@@ -216,10 +216,8 @@
   #pace { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 11px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
   #pace span { color: var(--ink-2); font-weight: 450 }
   #pace .down { margin-left: -3px }
-  /* What is left of the week on each tool's plan. */
-  #limits { grid-area: limits; justify-self: end; display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-size: 13px; font-weight: 500 }
-  #limits li { align-items: center; gap: 5px }
-  #limits:empty { display: none }
+  /* What is left of the week on the model's plan keeps to its mark. */
+  #pace .week { margin-left: -3px; font-size: 13px }
   .mark { flex: none; width: 15px; height: 15px }
   .mark.claude { color: #d97757 } .mark.gemini { color: #7ba6ff }
   .menu { inset: auto; width: 300px; height: auto; margin: 0; padding: 8px; border: 0; border-radius: 18px; background: #242427; color: var(--ink); font: inherit; box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 18px 56px rgb(0 0 0 / .65); transition: opacity .14s, translate .14s }
@@ -564,8 +562,8 @@
   .ghost { cursor: default }
   .ghost span:not(.agent-row, .who) > .bone + .bone { margin-top: 9px }
   [aria-busy] .column ul { overflow: hidden }
-  #pace:empty { width: 138px; background: rgb(255 255 255 / .05); pointer-events: none }
-  .arrived :is(.card, .project, .lives .agent-row, #limits, #margot, #pace) { animation: arrive .3s ease-out }
+  #pace:empty { width: 172px; background: rgb(255 255 255 / .05); pointer-events: none }
+  .arrived :is(.card, .project, .lives .agent-row, #margot, #pace) { animation: arrive .3s ease-out }
   @keyframes arrive { from { opacity: 0 } }
 
   /* A workspace without a repository has no CI and no releases. */
@@ -590,25 +588,25 @@
     main[data-view=tasks][data-left=ci] nav a[data-view=ci], main[data-view=tasks][data-left=releases] nav a[data-view=releases] { background: var(--high); color: var(--ink) }
     #tasks, #gutter { position: sticky; top: 16px }
     #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
-    body:not(.solo) .top { --areas: "ws tabs apps note limits pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto auto; --second: "ws tabs agents agents agents agents"; column-gap: 30px }
+    body:not(.solo) .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
     body:not(.solo) .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
     .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
     nav::before { display: none }
   }
-  @container board (width > 1100px) { .solo .top { --areas: "ws apps note limits pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
-  @container board (width <= 1100px) { .top { --areas: "ws tabs . limits pace" "note note note note note" "line line line line line" "apps apps apps apps apps" "agents agents agents agents agents" } }
-  /* The limits leave the first line for the one under the model, then for a line of their own. */
-  @container board (width <= 930px) {
-    .top { --areas: "ws tabs . pace" "ws tabs . limits" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents"; --tracks: minmax(0, auto) auto minmax(0, 1fr) auto }
-    #limits { margin-top: 3px }
-  }
+  @container board (width > 1100px) { .solo .top { --areas: "ws apps note pace" var(--second); --tracks: auto minmax(0, 1fr) auto auto; column-gap: 30px } .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 } }
+  @container board (width <= 1100px) { .top { --areas: "ws tabs . pace" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents" } }
+  /* The least width that holds the views on the first line leaves the workspace's name none to spare. */
+  @container board (700px < width <= 780px) { .top { column-gap: 8px } #workspace { padding-right: 4px } nav::before { display: none } }
   @container board (width <= 700px) {
-    .top { --areas: "ws pace" "limits limits" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
-    #limits { justify-self: stretch; gap: 4px; margin-top: 10px } #limits li { flex: 1; justify-content: center }
+    .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
     nav { margin-top: 12px } nav::before { display: none } nav a { flex: 1; justify-content: center }
   }
-  /* The model's name gives way to the workspace's: its mark and the effort still say it. The projects' icons close up, to hold on one line. */
-  @container board (width <= 480px) { #pace b { display: none } #pace:empty { width: 94px } .local i { display: none } #apps { gap: 0; margin-inline: -2.5px } #apps .agent-row { padding: 0 2.5px } }
+  /* The model's name gives way to the workspace's: its mark and the effort still say it. The first line and the projects' icons close up, to hold on one line each. */
+  @container board (width <= 480px) {
+    .top { column-gap: 6px } .corner { gap: 0 } #workspace { gap: 9px; padding-right: 4px }
+    #pace { gap: 6px; padding: 0 6px } #pace:empty { width: 108px } #pace b, .local i { display: none } #pace .week { margin-left: -2px; color: var(--ink); font-weight: 560 }
+    #apps { gap: 0; margin-inline: -2.5px } #apps .agent-row { padding: 0 2.5px }
+  }
   @container (width <= 760px) {
     .heads { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 12px }
     .heads h2 { grid-column: 1 }
@@ -632,7 +630,6 @@
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
     <nav aria-label="Views"><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a></nav>
     <p class="fresh" id="fresh" role="status"></p>
-    <ul id="limits" aria-label="What is left of the week's limits"></ul>
     <div class="corner"><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
     <ul id="apps" aria-label="Start a task in a project"></ul>
     <div class="lives"><ul id="agents" aria-label="Local models in memory, agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
@@ -2517,13 +2514,14 @@ function mark(model, of = family(model)) {
 const choice = (name, value, checked, cls, ...kids) => { const input = el('input'); Object.assign(input, { type: 'radio', name, value, checked }); return el('label', cls, input, ...kids); };
 const choicesOf = (title, cls, ...kids) => { const g = el('div', cls, ...kids); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', title); return [el('p', '', title), g]; };
 const isLoaded = (s, id) => s.loaded.some((one) => `ollama/${one.name}` === id);
-// What runs a model, with the memory a local one takes, or that it is loaded there already.
+// What runs a model, with what is left of the week on its plan, or the memory a local one takes, or that it is loaded there already.
 const runs = (s, id) => {
-  const { off, via, memory } = s.choices;
+  const { off, via, memory, left } = s.choices;
   if (off[id]) return `Set up ${off[id]}`;
   if (id.startsWith('ollama/') && loading.has(id.slice(7))) return `${via[id]}, loading…`;
   if (isLoaded(s, id)) return `${via[id]}, loaded`;
-  return memory[id] ? `${via[id]}, ${gigabytes(memory[id])}` : via[id] || FAMILIES[family(id)][0];
+  if (memory[id]) return `${via[id]}, ${gigabytes(memory[id])}`;
+  return via[id] || `${FAMILIES[family(id)][0]}${left[id] ? `, ${left[id].left}% left` : ''}`;
 };
 // The models, one of them chosen. One whose tool is not set up opens the setup, once `leave` has closed its menu; with `play`, a local one
 // out of memory has its play.
@@ -2551,10 +2549,10 @@ function choose(s) {
   const { model, effort } = s.pace;
   const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
   down.classList.add('down');
-  $('pace').replaceChildren(mark(model), el('b', '', s.choices.model[model]), el('span', '', s.choices.efforts[model][effort] || ''), down);
-  tip($('pace'), 'Model and effort proposed for the next agents');
-  $('limits').replaceChildren(...Object.entries(s.choices.limits).map(([of, { left, resets }]) => tip(el('li', '', mark('', of), `${left}%`),
-    `${left}% of ${FAMILIES[of][0]}'s weekly limit left${resets ? `, until ${day.format(resets * 1000)} at ${hour.format(resets * 1000)}` : ''}`)));
+  const week = s.choices.left[model];
+  $('pace').replaceChildren(mark(model), week ? el('span', 'week', `${week.left}%`) : '', el('b', '', s.choices.model[model]), el('span', '', s.choices.efforts[model][effort] || ''), down);
+  const until = week?.resets ? ` until ${day.format(week.resets * 1000)} at ${hour.format(week.resets * 1000)}` : '';
+  tip($('pace'), `Model and effort proposed for the next agents${week ? `, ${week.left}% of its weekly limit left${until}` : ''}`);
   const at = document.activeElement?.closest('#pace-menu') && document.activeElement.name;
   const add = el('button', 'option add', plusTile(), 'Add custom provider');
   add.onclick = () => { $('pace-menu').hidePopover(); openSetup(true); };
