@@ -609,7 +609,10 @@
   @container board (700px < width <= 780px) { .top { column-gap: 8px } #workspace { padding-right: 4px } nav::before { display: none } }
   @container board (width <= 700px) {
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
-    nav { margin-top: 12px } nav::before { display: none } nav a { flex: 1; justify-content: center }
+    /* The views go from one edge of the lines above and under them to the other: the current one by its background, the others by their words. A finger may fall beside them. */
+    nav { justify-content: space-between; margin-top: 12px } nav::before { display: none }
+    nav a { position: relative } nav a::after { content: ""; position: absolute; inset: -4px -16px }
+    nav a:first-child:not([aria-current]) { margin-left: -12px } nav a:last-child:not([aria-current]) { margin-right: -12px }
   }
   /* The model's name gives way to the workspace's: its mark and the effort still say it. The first line and the projects' icons close up, to hold on one line each. */
   @container board (width <= 480px) {
