@@ -28,6 +28,11 @@ IN_PLACE = json.dumps({"worktree": {"bgIsolation": "none"}})
 LOCAL_SETTINGS = Path(".claude") / "settings.local.json"
 # What a view keeps of its agent's drawing while no page reads it, for the page that comes back.
 KEPT_BYTES = 4 << 20
+# Safari holds the end of a stream back until more comes: an empty byte this long after a drawing brings it, which the page drops.
+NUDGE, NUDGE_S = b"\0", 0.04
+PASTE = "\x1b[200~"  # What opens one, for an agent.
+# The view that sized each agent last, for which Claude Code draws it, and how long it takes to see a change.
+_sized, RESIZED_S = {}, 0.1
 # `preexec_fn` may deadlock in a threaded server, so the child takes its terminal itself.
 TAKE_TERMINAL = "import os, sys; os.login_tty(0); os.execv(sys.argv[1], sys.argv[1:])"
 
@@ -145,6 +150,7 @@ class Screen:
         self.drawn, self.dropped, self.ended = bytearray(), 0, False
         self.changed = threading.Condition()
         self.readers, self.left = 0, time.time()
+        self.sizing, self.fitted = threading.Lock(), None
         self.fd, end = pty.openpty()
         self.resize(cols, rows)
         self.process = subprocess.Popen([sys.executable, "-c", TAKE_TERMINAL, *command], stdin=end, stdout=end, stderr=end, env=ENV, cwd=folder)
@@ -168,7 +174,7 @@ class Screen:
                     self.ended = True
                     self.changed.notify_all()
                     return
-                self.drawn += data
+                self.drawn += data.replace(NUDGE, b"")
                 if len(self.drawn) > KEPT_BYTES:
                     cut = len(self.drawn) - KEPT_BYTES
                     del self.drawn[:cut]
@@ -181,12 +187,29 @@ class Screen:
             return self.dropped <= at <= self.size
 
     def resize(self, cols, rows):
-        size = struct.pack("HHHH", min(max(int(rows), 5), 500), min(max(int(cols), 20), 500), 0, 0)
-        with self.lock:
-            if self.open:
-                fcntl.ioctl(self.fd, termios.TIOCSWINSZ, size)
+        self.shape = min(max(int(cols), 20), 500), min(max(int(rows), 5), 500)
+        with self.sizing:
+            self.fit(*self.shape)
 
-    def type(self, text):
+    def fit(self, cols, rows):
+        with self.lock:
+            if self.open and self.fitted != (cols, rows):  # The agent hears of a change alone.
+                fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+                self.fitted, _sized[self.agent] = (cols, rows), self.id
+
+    def take(self):
+        """Sizes the agent for this view, which the owner uses, after another has sized it, as on their phone: a change it hears of, then the size."""
+        with self.sizing:
+            if _sized.get(self.agent) != self.id:
+                cols, rows = self.shape
+                self.fit(cols, rows - 1)
+                time.sleep(RESIZED_S)
+                self.fit(*self.shape)
+
+    def type(self, text, used=False):
+        """Types a text, of the owner's hand when the view is `used`, or of the terminal's own when it answers the agent."""
+        if used:
+            self.take()
         data = text.encode()
         with self.lock:
             while data and self.open:
@@ -196,18 +219,23 @@ class Screen:
         """Sends what the agent draws from byte `at` on, until the page leaves or the view ends."""
         with self.changed:
             self.readers += 1
+        nudged = True
         try:
             while True:
                 with self.changed:
-                    self.changed.wait_for(lambda: self.size > at or self.ended, timeout=1)
+                    self.changed.wait_for(lambda: self.size > at or self.ended, timeout=1 if nudged else NUDGE_S)
                     data = bytes(self.drawn[max(at - self.dropped, 0):])
                     at, ended = self.size, self.ended
                 if select.select([client], [], [], 0)[0]:  # The page sends nothing more on this connection: it has left.
                     return
                 if data:
                     send(data)
+                    nudged = False
                 elif ended:
                     return
+                elif not nudged:
+                    send(NUDGE)
+                    nudged = True
         finally:
             with self.changed:
                 self.readers -= 1

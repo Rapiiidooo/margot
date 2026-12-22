@@ -19,6 +19,8 @@ description: Change Margot itself, its page, its server or its setup, and check 
 - Agents outlive a restart and a test: compare `claude agents --json` before and after, and stop only the ones the test started.
 - To test an agent, use a folder Claude Code already trusts: it refuses any other (`terminal.Untrusted`), and a trust prompt is never yours to answer.
 - Check the page in a browser, in a window of 1440 px and in one of 2560 px, where CI or Releases sits beside Tasks, and with an agent's panel dragged to its widest, which leaves the page 340 px. For the dictation, Chromium plays a file as its microphone with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<wav>%noloop`.
+- Check it as a phone shows it too, 390 px wide with a touch screen, in Chromium and in WebKit. Safari spends the first tap on what `:hover` reveals, so a control stays in sight under `(hover: none)`; `(pointer: coarse)` brings the message and the keys under an agent.
+- `margot phone` has Tailscale pass the page on: a request with `X-Forwarded-Host` counts only with the host and the `Tailscale-User-Login` of `phone.json`, beside the register. Try both with `curl` on the test server, never with `margot phone`, which changes the real one.
 - Lay the page out by the width the panel leaves it, with `@container board` or the container of `#tasks`, `#themes` or `#ci`, never by the window's: a panel dragged wide would push the page's content under it.
 - The README's screenshots show a made-up workspace that `docs/screenshots/take.mjs` draws: run it again after a change they show.
 - Grep `index.html` for a class before naming one, as its styles reach the whole page.

@@ -143,6 +143,8 @@ const SHOTS = {
   ci: { view: 'ci', height: 1180 },
   launch: { height: 860, clip: { x: 0, y: 0, width: 800, height: 620 }, act: (page) => page.click('#apps .agent-row:has-text("API")') },
   models: { height: 860, loaded: true, clip: { x: 1024, y: 0, width: 576, height: 485 }, act: (page) => page.click('#pace') },
+  phone: { phone: true, height: 780 },
+  'phone-agent': { phone: true, height: 780, act: (page) => page.click('.column.wip .card').then(() => page.waitForTimeout(1500)) },
   releases: { view: 'releases', height: 1160, act: (page) => page.click('[data-id=api]') },
   setup: { height: 1240, loaded: true, act: (page) => page.evaluate(() => openSetup()).then(() => page.waitForTimeout(600)) },
   tasks: { height: 860, loaded: true },
@@ -154,15 +156,15 @@ await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 const base = `http://localhost:${server.address().port}/acme`;
 const browser = await chromium.launch({ executablePath: process.env.BROWSER || undefined });
 for (const name of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(SHOTS)) {
-  const { view = 'tasks', width = 1600, height, scale = 2, clip, act } = SHOTS[name];
+  const { phone = false, view = 'tasks', width = phone ? 390 : 1600, height, scale = 2, clip, act } = SHOTS[name];
   loaded = !!SHOTS[name].loaded;
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: 'dark', locale: 'en-US' });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: 'dark', locale: 'en-US', isMobile: phone, hasTouch: phone });
   await page.addInitScript(() => localStorage.setItem('margot:setup', '1'));
   await page.goto(`${base}/${view}`);
   await page.waitForFunction(() => !document.getElementById('board').hasAttribute('aria-busy') && document.querySelector('#ci .ended, #tasks .card:not(.ghost)'));
   await page.waitForTimeout(700);
   await act?.(page);
-  await page.mouse.move(width - 1, height - 1);
+  if (!phone) await page.mouse.move(width - 1, height - 1);
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(HERE, `${name}.png`), clip });
   console.log(`${name}.png`);

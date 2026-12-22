@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Margot</title>
 <link rel="icon" href="/logo.svg">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.json">
 <link rel="stylesheet" href="/xterm.css">
 <style>
   :root {
@@ -21,7 +23,7 @@
     --widest: calc(100vw - 388px);  /* The board keeps 340 px beside an agent. */
   }
   * { box-sizing: border-box; margin: 0 }
-  body { background: var(--page); color: var(--ink); font: 15px/1.45 -apple-system, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; padding: 16px }
+  body { background: var(--page); color: var(--ink); font: 15px/1.45 -apple-system, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) }
   h1 { font: inherit }
   /* The board is laid out by its own width, which an agent's panel narrows in any window. */
   #room { container: board / inline-size }
@@ -216,7 +218,7 @@
   #pace .down { margin-left: -3px }
   .mark { flex: none; width: 15px; height: 15px }
   .mark.claude { color: #d97757 } .mark.gemini { color: #7ba6ff }
-  .menu { inset: auto; width: 300px; margin: 0; padding: 8px; border: 0; border-radius: 18px; background: #242427; color: var(--ink); font: inherit; box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 18px 56px rgb(0 0 0 / .65); transition: opacity .14s, translate .14s }
+  .menu { inset: auto; width: 300px; height: auto; margin: 0; padding: 8px; border: 0; border-radius: 18px; background: #242427; color: var(--ink); font: inherit; box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 18px 56px rgb(0 0 0 / .65); transition: opacity .14s, translate .14s }
   @starting-style { .menu:popover-open { opacity: 0; translate: 0 -6px } }
   .menu:popover-open, .menu [role=radiogroup]:not(.steps) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px }
   .menu p { padding: 6px 10px 2px; color: var(--ink-3); font-size: 12.5px }
@@ -455,9 +457,9 @@
   .column h2:has(input) :is(.dots, .count, .plus, .fold) { display: none }
   body:has(#column-menu:popover-open) .column h2 .dots.open { background: var(--top); color: var(--ink); opacity: 1 }
   .column button:focus-visible { outline: 2px solid var(--you) }
-  @media (hover: none) { .column button { opacity: 1 } }
+  @media (hover: none) { .column h2 button { opacity: 1 } }
 
-  #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
+  #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
   #panel[hidden] { display: none }
   #panel header { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--hair) }
   @container (width < 520px) { #panel header { gap: 5px } #panel header > .tile { margin-right: 6px } }
@@ -480,7 +482,8 @@
   .view .mic:disabled { cursor: progress; opacity: .6 }
   .view .mic.listening { background: var(--margot); color: #fff; animation: breathe 1.8s ease-in-out infinite }
   .view .heard { position: absolute; z-index: 2; max-width: min(520px, 80%); padding: 0 10px; border-radius: 7px; background: var(--top); color: var(--ink); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-  .view .heard[hidden], .view .mic[hidden] { display: none }
+  .view .cut { position: absolute; z-index: 2; bottom: 8px; left: 50%; translate: -50%; padding: 4px 12px; border-radius: 10px; background: var(--top); color: var(--wait); font-size: 13px; white-space: nowrap }
+  .view :is(.heard, .mic, .cut)[hidden] { display: none }
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
   #panel header .naming { flex: 1 1 200px; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
   #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
@@ -510,6 +513,37 @@
   :is(#grip, #gutter):is(:hover, .held)::before { height: 72px; background: var(--ink-2) }
   :is(#grip, #gutter):focus-visible::before { height: 72px; background: var(--you) }
   @media (width < 700px) { #grip { display: none } }
+  /* What a finger has instead of a keyboard and a wheel: a message to write, and the keys that answer an agent. */
+  #reply { display: none; gap: 8px; padding: 8px 10px max(10px, var(--edge, env(safe-area-inset-bottom))); border-top: 1px solid var(--hair) }
+  #reply .keys { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px }
+  #reply button { display: grid; place-items: center; height: 38px; padding: 0; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 13px; font-weight: 560; user-select: none; -webkit-user-select: none }
+  #reply button:active { background: var(--top) }
+  #reply button svg { width: 18px }
+  #reply .line { display: flex; align-items: flex-end; gap: 8px }
+  #reply textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 132px; padding: 8px 12px; border: 0; border-radius: 12px; outline: 0; resize: none; field-sizing: content; background: rgb(255 255 255 / .07); color: inherit; font: inherit; line-height: 1.4 }
+  #reply textarea::placeholder { color: var(--ink-3) }
+  #reply .line button { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--margot); color: #fff }
+  #reply .line button:disabled { opacity: .45 }
+  #reply p { padding: 0 2px; color: var(--wait); font-size: 13px; line-height: 1.4 }
+  #reply p:empty { display: none }
+  @media (pointer: coarse) {
+    #panel:has(#screen > .view:not([hidden])) #reply { display: grid }
+    /* It stays above the keyboard, and a finger on it never moves the page behind. */
+    #panel { top: calc(var(--seen-top, 0px) + 16px); bottom: auto; height: calc(var(--seen, 100dvh) - 32px); touch-action: none }
+    #reply textarea { touch-action: pan-y; overscroll-behavior: contain }
+    /* iOS zooms into a smaller field. */
+    input:not([type=radio], [type=checkbox]), textarea { font-size: 16px !important }
+  }
+  /* A first tap only shows a card's tools: a card with an agent opens it instead, whose panel has them. */
+  @media (hover: none) { .card:not(:hover, :focus-within) .tools { pointer-events: none } .card.linked .tools { display: none } }
+  /* On a phone the panel takes the screen, less what its keyboard covers. */
+  @media (pointer: coarse) and ((width < 700px) or (height < 500px)) {
+    #panel { inset: var(--seen-top, 0px) 0 auto; width: auto; height: var(--seen, 100dvh); padding-top: env(safe-area-inset-top); border-radius: 0; box-shadow: 0 0 0 100vmax var(--page) }
+    #panel header { padding: 10px 8px 9px 12px }
+    #panel h2 { flex: 1 1 0 }
+    #panel .mood { flex: none; width: 11px; margin: 0 4px 0 0 }
+    #screen { margin: 6px 0 0 10px; padding-bottom: 6px }
+  }
 
   #tip { position: fixed; inset: auto; margin: 0; border: 0; color: var(--ink); width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
 
@@ -596,6 +630,11 @@
   <div id="grip" role="separator" aria-orientation="vertical" aria-controls="panel" tabindex="0"></div>
   <header><span class="tile"></span><h2 id="panel-title"></h2><button id="panel-rename"></button><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
   <div id="screen"></div>
+  <form id="reply" aria-label="Reply to the agent">
+    <p id="reply-said" role="status"></p>
+    <div class="keys"></div>
+    <div class="line"><textarea id="reply-text" rows="1" placeholder="Message" aria-label="Message to the agent"></textarea><button id="reply-send" aria-label="Send"></button></div>
+  </form>
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
 <div id="pace-menu" class="menu" popover role="dialog" aria-label="Model and effort of the agents to open"></div>
@@ -640,6 +679,7 @@
 <script src="/addon-unicode11.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids.filter((k) => k !== null && k !== '')); return n; };
 const svg = (path, color) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 18 18" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`; return t.content.firstChild; };
 // The browser's own tooltip is slow, and would show a card's text over its buttons.
@@ -667,7 +707,7 @@ function point(node) {
 let pressed = '';
 const spot = (e) => `${e.clientX},${e.clientY}`;
 addEventListener('pointerdown', (e) => { pressed = spot(e); }, true);
-addEventListener('pointerover', (e) => { if (spot(e) !== pressed) point(e.target.closest('[data-tip]')); });
+addEventListener('pointerover', (e) => { if (e.pointerType !== 'touch' && spot(e) !== pressed) point(e.target.closest('[data-tip]')); });
 addEventListener('focusin', (e) => { if (e.target.matches('[data-tip]:focus-visible')) point(e.target); });
 document.documentElement.addEventListener('pointerleave', () => point(null));
 for (const gone of ['pointerdown', 'focusout', 'keydown', 'wheel']) addEventListener(gone, () => point(null), { capture: true, passive: true });
@@ -1642,7 +1682,7 @@ function launch(button, { key, project, renew }) {
   form.showPopover();
   const at = button.getBoundingClientRect();
   Object.assign(form.style, { left: `${Math.max(8, Math.min(at.left, innerWidth - form.offsetWidth - 8))}px`, top: `${Math.max(8, Math.min(at.bottom + 8, innerHeight - form.offsetHeight - 8))}px` });
-  (title || form.querySelector('[name=model]:checked') || start).focus();
+  (TOUCH ? start : title || form.querySelector('[name=model]:checked') || start).focus();  // A phone's keyboard would cover the form.
 }
 const UNNAMED = 'General';
 const keyOf = (project, text) => `${project || 'all'}: ${text}`;
@@ -1663,6 +1703,8 @@ function hide() {
   desk = null;
   sessionStorage.removeItem(url('/agent'));
   $('panel').hidden = true;
+  if (history.state?.agent) history.back();
+  onScreen = null;
   listening?.abort();
   delete document.body.dataset.agent;
   redraw();
@@ -1673,6 +1715,7 @@ async function show({ key, id, renew, pace }) {
   const mine = desk = { key, id, leave() {} };
   sessionStorage.setItem(url('/agent'), JSON.stringify({ key, id }));
   $('panel').hidden = false;
+  if (TOUCH && !history.state?.agent) history.pushState({ agent: true }, '');  // Going back closes it.
   document.body.dataset.agent = '';
   note('');
   const kept = key && !renew && now?.linked[key];
@@ -1706,6 +1749,7 @@ function trust(mine, folder, renew, pace) {
     box.replaceChildren(el('p', '', 'Answer its question below: the agent starts as soon as you accept.'));
     const v = makeView({ folder, pace });
     v.holder.hidden = false;
+    onScreen = v;
     v.resume();
     v.term.focus();
     let waiting = true;
@@ -1730,6 +1774,10 @@ function trust(mine, folder, renew, pace) {
     })();
   };
 }
+// The agent takes the size of the view the owner uses, as another device may show it too: a terminal also answers by itself, which is no use of it.
+let used = 0;
+for (const act of ['pointerdown', 'keydown', 'wheel']) $('panel').addEventListener(act, () => { used = Date.now(); }, { capture: true, passive: true });
+addEventListener('focus', () => onScreen?.again());
 // The views opened last stay drawn and keep their place on the server, so that coming back to one is instant.
 const views = new Map();
 const KEPT_VIEWS = 6;
@@ -1749,11 +1797,18 @@ function attach(mine) {
   note('');
   v.holder.hidden = false;
   onScreen = v;
-  mine.leave = v.pause;
+  $('reply-text').value = v.draft();
+  $('reply-said').textContent = '';
+  $('reply-send').disabled = !!v.sending;
+  // A message on its way is sent first.
+  mine.leave = () => { if (v.sending) v.sending.finally(() => { if (onScreen !== v) v.pause(); }); else v.pause(); };
   v.resume();
   requestAnimationFrame(() => { v.fit(); v.term.refresh(0, v.term.rows - 1); });
   v.term.focus();
 }
+// How the line of a prompt starts in Claude Code, Codex and Antigravity.
+const PROMPT = /^\s*[❯›>]\s/;
+const tight = (text) => text.replace(/\s+/g, '');
 // A view of an agent, of Claude Code opened in a folder to accept its trust prompt, or of a command of the setup, which runs once.
 function makeView(ask, into = $('screen')) {
   const css = getComputedStyle(document.documentElement);
@@ -1770,45 +1825,67 @@ function makeView(ask, into = $('screen')) {
   holder.hidden = true;
   into.append(holder);
   term.open(holder);
+  // Over the terminal, whose size the agent keeps.
+  const cut = el('p', 'cut', 'Reconnecting to Margot…');
+  cut.hidden = true;
+  holder.append(cut);
   // Claude draws itself again at each new size, so a drag counts once it slows down.
   let resizing = 0;
-  const size = new ResizeObserver(() => { clearTimeout(resizing); resizing = setTimeout(() => { if (!holder.hidden) fit.fit(); }, 60); });
+  const size = new ResizeObserver(() => { clearTimeout(resizing); resizing = setTimeout(() => { if (holder.offsetHeight) fit.fit(); }, 60); });
   size.observe(holder);
   // `screen` names the view on the server, `got` counts the bytes it sent, and `live` is the reading under way.
   let screen = '';
   let got = 0;
   let live = null;
+  let retrying = 0;
   let typed = '';
-  let sending = false;
-  // One request at a time keeps the keys in order.
-  async function type(text) {
-    if (!live) { if (text === '\r' && !ask.tool) watch(); return; }
+  let posting = null;
+  let unsent = null;
+  // One request at a time keeps the keys in order. Says whether Margot took the last one.
+  function type(text) {
+    if (!live) { if (text === '\r' && !ask.tool) watch(); return false; }
     typed += text;
-    if (sending) return;
-    sending = true;
-    while (typed) { const text = typed; typed = ''; await post('/screen/type', { screen, text }).catch(() => {}); }
-    sending = false;
+    return posting ||= (async () => {
+      let taken = false;
+      while (typed) { const text = typed; typed = ''; taken = await post('/screen/type', { screen, text, used: Date.now() - used < 1000 }).then((r) => r.ok, () => false); }
+      posting = null;
+      return taken;
+    })();
   }
-  async function watch() {
+  // `used` says that the owner is the one who asks, and not a page that reconnects by itself.
+  async function watch(used = true) {
     const mine = live = new AbortController();
     if (!screen) term.reset();
     fit.fit();
     let ended = false;
+    let lost = false;
     let refusal = '';
     try {
       const { cols, rows } = term;
-      const r = await post(ask.tool ? '/setup/run' : ask.folder ? '/trust' : '/screen', { ...ask, cols, rows, screen, at: got }, mine.signal);
+      const r = await post(ask.tool ? '/setup/run' : ask.folder ? '/trust' : '/screen', { ...ask, cols, rows, screen, at: got, used }, mine.signal);
       if (!r.ok) { if (ask.tool && r.status === 409) refusal = await r.text(); throw new Error(r.status); }
       // A view the server no longer holds starts again, on a blank terminal.
       if (r.headers.get('X-Screen') !== screen || Number(r.headers.get('X-Screen-From')) !== got) { term.reset(); got = 0; }
       screen = r.headers.get('X-Screen');
+      cut.hidden = true;
       if (term.cols !== cols || term.rows !== rows) post('/screen/size', { screen, cols: term.cols, rows: term.rows }).catch(() => {});
       const reader = r.body.getReader();
-      for (let part = await reader.read(); !part.done; part = await reader.read()) { term.write(part.value); got += part.value.length; }
+      for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        const drawn = part.value.includes(0) ? part.value.filter((byte) => byte) : part.value;  // Margot's nudge is no drawing.
+        if (TOUCH) unemoji(drawn);
+        term.write(drawn);
+        got += drawn.length;
+      }
       ended = true;
-    } catch { ended = !mine.signal.aborted; }
+    } catch (e) { ended = !mine.signal.aborted; lost = ended && e instanceof TypeError; }
     if (live === mine) live = null;
     if (!ended) return;
+    // The network went, not the view, which goes on from there once Margot answers.
+    if (lost && ask.agent) {
+      cut.hidden = false;
+      retrying = setTimeout(() => { retrying = 0; view.resume(false); }, 1000);
+      return;
+    }
     screen = '';
     got = 0;
     if (ask.tool) return ask.ended?.(refusal);
@@ -1828,11 +1905,49 @@ function makeView(ask, into = $('screen')) {
     if (e.type === 'keydown') type('\x1b\r');  // Claude's new line.
     return false;
   });
-  const pause = () => { live?.abort(); live = null; clearTimeout(resizing); };
+  const pause = () => { live?.abort(); live = null; clearTimeout(resizing); clearTimeout(retrying); retrying = 0; };
   const view = {
     holder, term, pause, type,
     fit: () => fit.fit(),
-    resume: () => { if (!live) watch(); },
+    resume: (used) => { if (!live) watch(used); },
+    // Read again from where it was, as a phone cuts what a page out of sight was reading, at times without a word.
+    again: (used) => { if (ask.agent && (live || retrying)) { pause(); watch(used); } },
+    // What the prompt holds, without its sign and its spaces. Its dim words are not the owner's: an example, or a suggestion.
+    prompt() {
+      const { active } = term.buffer;
+      const lines = Array.from({ length: term.rows }, (_, i) => active.getLine(active.baseY + i));
+      const rows = lines.map((line) => line?.translateToString() ?? '');
+      const at = rows.findLastIndex((row) => PROMPT.test(row));
+      const end = rows.findIndex((row, i) => i > at && /^\s*─{8,}/.test(row));
+      const written = (line) => Array.from({ length: line?.length ?? 0 }, (_, x) => line.getCell(x)).map((cell) => (cell.isDim() ? '' : cell.getChars())).join('');
+      return at < 0 ? '' : tight(lines.slice(at, end < 0 ? undefined : end).map(written).join('')).replace(/^[❯›>]/, '');
+    },
+    // Pastes a message, and sends it once the prompt holds it: a question that came meanwhile would take Enter for its answer. Says whether it went.
+    async send(text) {
+      const said = tight(text);
+      let before = unsent?.before;
+      const arrived = () => {
+        const now = view.prompt();
+        // Claude and Codex show a mark for a long paste, and the end of one that fills the prompt. A command opens its menu under it.
+        return now !== before && (now === said || now === before + said || now.includes('[Pasted') || said.length > 16 && now.endsWith(said.slice(-16)) || said[0] === '/' && now.startsWith(said));
+      };
+      // One given up on may have come through since.
+      let there = unsent?.said === said && arrived();
+      if (!there) {
+        before = view.prompt();
+        if (live) term.paste(text);
+      }
+      for (let k = 0; k < 40 && live && !there; k++) {
+        await new Promise((go) => setTimeout(go, 75));
+        there = arrived();
+      }
+      const sent = there && !!live && await type('\r');
+      unsent = sent ? null : { said, before };
+      return sent;
+    },
+    // The message under the terminal, which a page that reloads finds again.
+    draft: () => sessionStorage.getItem(url(`/draft/${ask.agent}`)) || '',
+    keep: (text) => (text ? sessionStorage.setItem(url(`/draft/${ask.agent}`), text) : sessionStorage.removeItem(url(`/draft/${ask.agent}`))),
     drop: () => { pause(); size.disconnect(); term.dispose(); holder.remove(); if (screen) fetch(url('/screen/close'), { method: 'POST', body: JSON.stringify({ screen }), keepalive: true }).catch(() => {}); },
   };
   // A terminal hands a pasted or dropped file over by its path: Margot keeps a copy, whose path goes to the prompt.
@@ -1846,6 +1961,10 @@ function makeView(ask, into = $('screen')) {
     if (paths.length < files.length) say(files.length > 1 ? 'some files could not reach the agent' : 'the file could not reach the agent');
     term.focus();
   };
+  if (TOUCH) {
+    if (ask.agent) term.textarea.inputMode = 'none';  // The message under the terminal takes the keyboard.
+    swipe(term, holder);
+  }
   holder.addEventListener('paste', (e) => {
     const files = [...(e.clipboardData?.files || [])];
     // Office apps add a picture of what they copy beside its text, which stays text.
@@ -1856,7 +1975,7 @@ function makeView(ask, into = $('screen')) {
   }, true);
   holder.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   holder.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); hand([...e.dataTransfer.files]); } });
-  if (WS.dictation && ask.agent && navigator.mediaDevices) {
+  if (WS.dictation && ask.agent && navigator.mediaDevices && !TOUCH) {  // A phone's keyboard dictates by itself.
     view.mic = el('button', 'mic', svg('<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>', 'currentColor'));
     view.mic.firstChild.setAttribute('width', 16);
     tip(view.mic, DICTATE);
@@ -1866,8 +1985,7 @@ function makeView(ask, into = $('screen')) {
     view.heard = el('p', 'heard');
     view.heard.hidden = true;
     holder.append(view.mic, view.heard);
-    // From the bottom, the first line that starts as Claude's, Codex's or Gemini's prompt does; the corner when none shows.
-    const PROMPT = /^\s*[❯›>]\s/;
+    // From the bottom, the first line that starts as a prompt does; the corner when none shows.
     let placing = 0;
     // It sits on the line under the prompt's box, the modes', ending where the box's lines end,
     // 3px clear of the line above; the screen's bottom margin is padding, so it may spill below the last line.
@@ -1890,6 +2008,91 @@ function makeView(ask, into = $('screen')) {
   }
   return view;
 }
+// A phone draws ⏺ and ⏸, which Claude uses, as emoji: ● and ‖ take their place, in as many bytes.
+function unemoji(bytes) {
+  for (let i = bytes.indexOf(0xe2); i >= 0; i = bytes.indexOf(0xe2, i + 1)) {
+    if (bytes[i + 1] === 0x8f && bytes[i + 2] === 0xba) bytes.set([0x97, 0x8f], i + 1);
+    if (bytes[i + 1] === 0x8f && bytes[i + 2] === 0xb8) bytes.set([0x80, 0x96], i + 1);
+  }
+}
+// A finger scrolls a terminal, which reads no touch, as a wheel does, and a flick goes on by itself.
+function swipe(term, holder) {
+  let at = null, speed = 0, rest = 0, gliding = 0, then = 0;
+  const roll = (px) => {
+    const box = holder.querySelector('.xterm-screen');
+    if (!box?.clientHeight) return void (speed = 0);  // The view went while the flick ran.
+    const step = term.modes.mouseTrackingMode === 'drag' ? 5 : 1;  // The lines a wheel turns at once: five in tmux, one in Claude Code.
+    rest += px / (box.clientHeight / term.rows) / step;
+    const lines = Math.trunc(rest);
+    rest -= lines;
+    if (term.modes.mouseTrackingMode === 'none' && term.buffer.active.type === 'normal') return term.scrollLines(lines);
+    for (let k = Math.abs(lines); k; k--) box.dispatchEvent(new WheelEvent('wheel', { deltaY: Math.sign(lines), deltaMode: 1, clientX: at.x, clientY: at.y, bubbles: true, cancelable: true }));
+  };
+  const glide = (now) => {
+    const took = Math.min(now - then, 50);
+    then = now;
+    speed *= Math.exp(-took / 325);
+    if (Math.abs(speed) < .04) return;
+    roll(speed * took);
+    gliding = requestAnimationFrame(glide);
+  };
+  holder.addEventListener('touchstart', (e) => {
+    cancelAnimationFrame(gliding);
+    const { clientX: x, clientY: y } = e.touches[0];
+    [at, speed, rest] = [{ x, y, time: e.timeStamp }, 0, 0];
+  }, { passive: true });
+  holder.addEventListener('touchmove', (e) => {
+    const { clientX: x, clientY: y } = e.touches[0];
+    const by = at.y - y;
+    speed = .7 * by / Math.max(e.timeStamp - at.time, 1) + .3 * speed;
+    at = { x, y, time: e.timeStamp };
+    roll(by);
+  }, { passive: true });
+  holder.addEventListener('touchend', (e) => {
+    if (e.touches.length || e.timeStamp - at.time > 80) return;
+    then = performance.now();
+    gliding = requestAnimationFrame(glide);
+  });
+}
+// The keys a phone's keyboard lacks, and a message written with its own help, then sent whole.
+const ARROW = '<path d="M9 14V4M4.8 8.2 9 4l4.2 4.2"/>';
+const turned = (deg) => { const one = svg(ARROW, 'currentColor'); one.style.rotate = `${deg}deg`; return one; };
+$('reply').querySelector('.keys').append(...[
+  ['esc', 'Escape', '\x1b'], ['⇧tab', 'Shift and Tab', '\x1b[Z'], ['tab', 'Tab', '\t'],
+  [turned(-90), 'Left', 'D'], [turned(0), 'Up', 'A'], [turned(180), 'Down', 'B'], [turned(90), 'Right', 'C'],
+  [svg('<path d="M14 4v4.5H4M7 5.5l-3 3 3 3"/>', 'currentColor'), 'Enter', '\r'],
+].map(([face, name, key]) => {
+  const b = el('button', '', face);
+  b.type = 'button';
+  b.setAttribute('aria-label', name);
+  b.onclick = () => onScreen?.type(/^[A-D]$/.test(key) ? `${onScreen.term.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b['}${key}` : key);
+  return b;
+}));
+$('reply-send').append(turned(0));
+$('reply').onmousedown = (e) => { if (e.target !== $('reply-text')) e.preventDefault(); };  // The message keeps the keyboard.
+$('reply-text').oninput = () => onScreen?.keep($('reply-text').value);
+$('reply').onsubmit = async (e) => {
+  e.preventDefault();
+  const v = onScreen, text = $('reply-text').value.trim();
+  if (!v || !text || v.sending) return;
+  $('reply-send').disabled = true;
+  const sent = await (v.sending = v.send(text));
+  v.sending = null;
+  if (sent) v.keep(v.draft().replace(text, '').trimStart());
+  if (onScreen !== v) return sent || say('the message was not sent, and waits under its agent');
+  $('reply-send').disabled = false;
+  if (sent) $('reply-text').value = v.draft();
+  $('reply-said').textContent = sent ? '' : 'The agent did not take it: answer what it asks with the keys, then send.';
+};
+// A phone's keyboard covers the page without resizing it: the panel keeps to what is still in sight.
+function sight() {
+  const { height, offsetTop, scale } = visualViewport;
+  const { style, clientHeight } = document.documentElement;
+  style.setProperty('--seen', `${height * scale}px`);
+  style.setProperty('--seen-top', `${scale > 1 ? 0 : offsetTop}px`);
+  style.setProperty('--edge', clientHeight - height * scale > 100 ? '0px' : '');  // The keyboard covers the phone's bottom edge.
+}
+if (TOUCH) { visualViewport.onresize = visualViewport.onscroll = sight; sight(); }
 // A page that goes frees the views it kept, but the setup's command, which the server runs to its end; one that comes back from the cache reads again.
 addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); views.clear(); setupOf.view?.pause(); });
 addEventListener('pageshow', (e) => { if (e.persisted && setupOf.running) location.reload(); });
@@ -2612,7 +2815,7 @@ let failed = false;
 async function read() {
   clearTimeout(timer);
   if (document.hidden) return;
-  try { const r = await fetch(url('/state.json')); if (!r.ok) throw new Error(r.status); const s = await r.json(); if (page && s.page !== page && !busy()) return location.reload(); page ||= s.page; last = Date.now(); draw(s); gleam(); } catch { failed = true; /* the header says when the board is stopped */ }
+  try { const r = await fetch(url('/state.json')); if (!r.ok) throw new Error(r.status); const s = await r.json(); if (page && s.page !== page && !busy()) return location.reload(); page ||= s.page; last = Date.now(); draw(s); gleam(); if (failed) onScreen?.again(false); failed = false; } catch { failed = true; /* the header says when the board is stopped */ }
   fresh();
   clearTimeout(timer);
   timer = setTimeout(read, 10000);
@@ -2621,16 +2824,19 @@ async function read() {
 function view() {
   const asked = location.pathname.split('/').pop();
   const id = !WS.themes.length ? 'tasks' : ['ci', 'releases', 'tasks'].includes(asked) ? asked : memo.get('view', 'releases');
-  if (location.pathname !== url(`/${id}`) || location.hash) history.replaceState(null, '', url(`/${id}`));
+  if (location.pathname !== url(`/${id}`) || location.hash) history.replaceState(history.state, '', url(`/${id}`));
   memo.set('view', id);
   if (id !== 'tasks') memo.set('left', id);
   Object.assign($('board').dataset, { view: id, left: memo.get('left', 'releases') });
   for (const a of document.querySelectorAll('nav a')) a.dataset.view === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   readCi();
 }
-function go(id) { if (location.pathname !== url(`/${id}`)) history.pushState(null, '', url(`/${id}`)); view(); }
+function go(id) {
+  if (location.pathname !== url(`/${id}`)) history[history.state?.agent ? 'replaceState' : 'pushState'](history.state, '', url(`/${id}`));
+  view();
+}
 for (const a of document.querySelectorAll('nav a')) a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a.dataset.view); };
-view(); addEventListener('popstate', view);
+view(); addEventListener('popstate', () => { view(); if (desk && TOUCH && !history.state?.agent) hide(); });
 // The columns of Tasks end where the agent's panel does, under however many lines the strip takes.
 const above = new ResizeObserver(() => { fold(); document.documentElement.style.setProperty('--above', `${document.querySelector('.top').getBoundingClientRect().bottom + scrollY}px`); });
 above.observe(document.querySelector('.top'));
@@ -2638,9 +2844,9 @@ above.observe(document.querySelector('.top'));
 read().then(async () => {
   const was = sessionStorage.getItem(url('/agent'));
   if (was) await show(JSON.parse(was));
-  if (now && (!localStorage.getItem('margot:setup') || Object.keys(now.choices.model).every((id) => now.choices.off[id]))) openSetup();
+  if (now && (!TOUCH && !localStorage.getItem('margot:setup') || Object.keys(now.choices.model).every((id) => now.choices.off[id]))) openSetup();
 }); setInterval(() => { fresh(); aging(); timing(); }, 1000);
-document.addEventListener('visibilitychange', () => { read(); readCi(); });
+document.addEventListener('visibilitychange', () => { read(); readCi(); if (!document.hidden) onScreen?.again(); });
 </script>
 </body>
 </html>

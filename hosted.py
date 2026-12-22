@@ -120,6 +120,12 @@ def view(agent):
     return [terminal.find("tmux"), *TMUX, "attach", "-t", f"={agent}"]
 
 
+def leave_history(agent):
+    """Brings an agent back to its prompt from its history, where tmux drops a paste."""
+    if agent in saved():
+        tmux("if", "-F", "-t", f"={agent}:", "#{pane_in_mode}", f"send -X -t ={agent}: cancel")
+
+
 def stop(agent):
     sessions()
     tmux("kill-session", "-t", f"={agent}")

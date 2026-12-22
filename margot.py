@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Margot: one local page per workspace, with its releases, its tasks and the agents that work on them."""
+import gzip
 import json
 import os
 import re
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import dictation
 import hosted
+import phone
 import register
 import setup
 import terminal
@@ -25,6 +27,8 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4790
 PAGE = (HERE / "index.html").read_text()
 FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kind in {"xterm.css": "text/css", "xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "addon-unicode11.js": "text/javascript"}.items()}
 FILES["/logo.svg"] = ("image/svg+xml", (HERE / "logo.svg").read_bytes())
+FILES["/icon.png"] = ("image/png", (HERE / "icon.png").read_bytes())
+FILES["/manifest.json"] = ("application/manifest+json", (HERE / "manifest.json").read_bytes())
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("ci", "releases", "tasks")
 NAME_MAX = 40
@@ -130,9 +134,17 @@ def on_screen(name, act):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def is_local(self):
+    def origin(self):
+        """The origin of the owner's own page, on this computer or on their phone, or None when the request is anyone else's."""
+        host = self.headers.get("Host")
+        # Tailscale marks what it passes, whatever host the request names: only its word on who asks counts then.
+        if self.is_passed():
+            return phone.origin(host, self.headers.get("Tailscale-User-Login"))
         # Another site's page could otherwise reach this server under its own name.
-        return self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+        return f"http://{host}" if host in (f"127.0.0.1:{PORT}", f"localhost:{PORT}") else None
+
+    def is_passed(self):
+        return "X-Forwarded-Host" in self.headers or "X-Forwarded-For" in self.headers
 
     def route(self):
         """The workspace an address names, or None, and the rest of the address."""
@@ -141,7 +153,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         # Any site may post here: only Margot's own page names this origin.
-        if not self.is_local() or self.headers.get("Origin") != f"http://{self.headers['Host']}":
+        origin = self.origin()
+        if not origin or self.headers.get("Origin") != origin:
             return self.send_error(403)
         at, path = self.route()
         if not at:
@@ -165,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
             "local/play": lambda a: setup.load(a["model"]),
         }
         screens = {
-            "screen/type": lambda a: on_screen(a["screen"], lambda s: s.type(a["text"])),
+            "screen/type": lambda a: on_screen(a["screen"], lambda s: (terminal.PASTE in a["text"] and hosted.leave_history(s.agent), s.type(a["text"], a.get("used")))),
             "screen/size": lambda a: on_screen(a["screen"], lambda s: s.resize(a["cols"], a["rows"])),
             "screen/close": lambda a: prune(a["screen"]),
             "dictate/stop": lambda a: dictation.stop(a["dictation"]),
@@ -185,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
                 made = create(asked["name"])
                 return self.answer(json.dumps({"id": made}).encode(), "application/json") if made else self.answer(b"A workspace already has that name, or it has no letter or digit.", "text/plain; charset=utf-8", 409)
             if path == "screen":
-                return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0))
+                return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0), asked.get("used"))
             if path == "trust":
                 return self.trust(at, asked["folder"], asked["cols"], asked["rows"], asked.get("pace"))
             if path == "setup/run":
@@ -213,12 +226,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(400)
         return self.answer(state(at), "application/json") if done else self.send_error(409)
 
-    def show(self, at, agent, cols, rows, name=None, start=0):
+    def show(self, at, agent, cols, rows, name=None, start=0, used=False):
         """Streams an agent's terminal for as long as the page reads it: the view it names from byte `start` on, while the view holds it, or a new one."""
         prune()
         screen = _screens.get(name or "")
         if screen and screen.agent == agent and not screen.ended and screen.has(int(start)):
             screen.resize(cols, rows)
+            if used:
+                screen.take()
         elif at.knows(agent):
             screen, start = terminal.Screen(agent, (hosted if hosted.owns(agent) else terminal).view(agent), cols, rows), 0
             with _screening:
@@ -274,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):
-        if not self.is_local():
+        if not self.origin():
             return self.send_error(403)
         if self.path in FILES:
             kind, body = FILES[self.path]
@@ -296,6 +311,10 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, body, kind, status=200):
         self.send_response(status)
         self.send_header("Content-Type", kind)
+        # A phone's network is slower than this computer.
+        if self.is_passed() and len(body) > 1000 and "gzip" in self.headers.get("Accept-Encoding", ""):
+            body = gzip.compress(body, 6)
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")  # A framed page would lend its clicks to another site.

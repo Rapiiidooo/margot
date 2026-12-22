@@ -12,9 +12,10 @@ margot new "Work"            # makes a workspace in workspaces/, or in the folde
 margot add <folder>          # takes a folder that has a workspace.json
 margot restart               # after an edit of Margot or of a workspace.json: the open pages reload by themselves
 margot stop                  # stops it, the agents going on
+margot phone [name]          # puts the page on your phone, through Tailscale, and margot phone off takes it back
 ```
 
-`margot.py` serves the pages on this Mac alone, `workspace.py` holds the tasks and the agents of one, `setup.py` knows what the agents need on this computer and `catalog.py` the local models worth one, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
+`margot.py` serves the pages on this computer alone, `phone.py` takes them to the owner's phone, `workspace.py` holds the tasks and the agents of one, `setup.py` knows what the agents need on this computer and `catalog.py` the local models worth one, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
 
 ## Install
 
@@ -69,7 +70,7 @@ A task comes from four places, and starts in the column its source gives it unti
 
 ## Setup
 
-The setup shows what the agents need on this computer. It opens by itself on a browser's first visit and while no model can open an agent; a model of the menu whose tool is not set up opens it, greyed out, and the plus at the end of the menu opens it at its providers, the card of a new one folded until its button is pressed.
+The setup shows what the agents need on this computer. It opens by itself on a browser's first visit, except a phone's, and while no model can open an agent; a model of the menu whose tool is not set up opens it, greyed out, and the plus at the end of the menu opens it at its providers, the card of a new one folded until its button is pressed.
 
 - Tools: Claude Code, Codex and Antigravity, installed or not, and signed in or not as `claude auth status`, `codex login status` and `agy login --status` say, read again each minute, and every few seconds while the setup shows. Install runs the tool's official installer, after a question, and Sign in its own sign-in, in a terminal under the lists; an installer or a download runs to its end even once the page has gone. Codex and Antigravity also need tmux, which Homebrew installs.
 - Local models: Ollama, at `OLLAMA_HOST` or 127.0.0.1:11434. Its models that call tools join the menu as `ollama/<name>`, and Install on a model installs Ollama first when it is missing, or opens it when it does not answer. The setup offers the three best scored models that this computer holds beside 8 GB for the rest: a Mac's GPU takes three quarters of its memory unless `iogpu.wired_limit_mb` says otherwise, and an NVIDIA card its own. `catalog.py` finds them: from each of its `FAMILIES` on Hugging Face, it follows the `new_version` links to the newest version that Ollama's library holds, the newest with a score when one has it, reads the memory it takes with an agent's context of 64k tokens from the head of its GGUF file (weights, vision and context, plus 1 GB of buffers), and takes its score, SWE-bench Verified as its makers report it, from its page. Folded under them, uncensored versions of such models, which huihui_ai publishes in Ollama's registry with their refusals taken out, show the score of the model each comes from. It looks again each day, in the background, and keeps what it found in Margot's cache folder. An agent needs that context, which Ollama's settings set. Ollama is an app, not a container: it loads a model at an agent's first message and lets it go five minutes after the last one, unless its settings say otherwise. A model in memory comes first in the line of agents, with the memory Ollama says it takes and a Stop, which the setup has too: after a question, it frees that memory at once, and stops the agents at work on the model, in any workspace, as their next step would load it again, their conversations kept. A model out of memory has a play in the menu of models, and Play in the setup: it loads the model at once, so that its agent's first message does not wait for it, and Ollama lets it go as it would after an answer.
@@ -95,11 +96,28 @@ The square with a plus in the panel makes a task of the conversation shown: its 
 - Antigravity takes no system prompt, so a Gemini agent on a task of `tasks.json` starts in its project's folder, whose AGENTS.md gives the role.
 - The panel is the real terminal, drawn by xterm.js: questions and permission prompts are answered there. An image or a file pasted or dropped on it reaches the agent by its path, as a terminal hands it over: Margot keeps a copy for a day, in a temporary folder of the owner's alone. The bar on its left sets its width, kept for each workspace as a share of the window, and a double click gives back the automatic one, which grows as columns fold. The page fits the width left beside it, down to 340 px: the columns of Tasks that no longer fit take another row, then pile up, a folded one as a bar. Hiding it, or restarting Margot, leaves the agent running; closing the task or the conversation stops the agent, takes it off `claude agents` and hides the panel, the conversation staying in `claude --resume`. The page keeps its last six views drawn, and the server their `claude attach` with what it drew meanwhile, so coming back to one is instant; a view no page reads closes after ten minutes.
 - The microphone at the end of the line under the prompt, or ⌘⇧D (Ctrl+Shift+D off the Mac), types what the owner says into the prompt, unsent, in the browser's language, and stops after 30 seconds without a word. The page sends its sound to Margot, which transcribes it on this computer, whatever the browser: with Apple's speech model on macOS 26 or later, through `dictate.swift`, compiled at its first use with Apple's command line tools, and elsewhere with Vosk's, through `dictate.py`, on Linux and Windows. A missing model is offered for download, once: macOS fetches Apple's, and Margot fetches Vosk's library from PyPI and its model, each checked against its digest, into its cache folder. On ARM Linux, Vosk needs `libatomic1`.
-- Permissions are the owner's own settings. The page answers only to `localhost`, and takes orders only from itself.
+- Permissions are the owner's own settings. The page answers only to `localhost` and, once `margot phone` has run, to the owner's own devices, and takes orders only from itself.
 
 <img src="docs/screenshots/models.png" width="420" alt="The menu of models and efforts"> <img src="docs/screenshots/workspaces.png" width="420" alt="The menu of workspaces">
 
 <img src="docs/screenshots/dictation.png" width="600" alt="A prompt dictated to the agent">
+
+## Phone
+
+```bash
+brew install --cask tailscale-app   # on a Mac; https://tailscale.com/download has the others
+margot phone mac                    # mac: the name this computer takes in Tailscale
+margot phone off                    # back to this computer alone
+```
+
+Tailscale runs on the computer and on the phone, signed in to one account. `margot phone` prints the page's address, with its QR code on a Mac: open it on the phone, then add it to the home screen. The computer stays on, awake and running Margot.
+
+- Tailscale carries the page between the owner's devices, encrypted, and names who asks for it. Margot answers only the login that ran `margot phone`, at the address it was given, both kept in `phone.json` beside the list of workspaces: anyone else gets a 403, and nothing is on the internet.
+- The address has a certificate, and certificates are public: give the computer a name that says nothing. Run `margot phone` again once its name or its account changes.
+- An agent fills the screen, a finger scrolls it, and going back closes it. Under it, a message is written with the phone's own keyboard and dictation, beside the keys that keyboard lacks. The message goes to the prompt as a paste, and Enter follows only once the prompt shows it, so that a question never takes it for its answer.
+- An agent open on two devices is drawn for the one used last.
+
+<img src="docs/screenshots/phone.png" width="280" alt="The tasks of a workspace on a phone"> <img src="docs/screenshots/phone-agent.png" width="280" alt="An agent on a phone, with the keys and the message under it">
 
 ## License
 
