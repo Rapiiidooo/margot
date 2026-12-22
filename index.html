@@ -464,7 +464,6 @@
   #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
   #panel[hidden] { display: none }
   #panel header { display: flex; align-items: center; gap: 12px; padding: 10px 14px 9px 18px; border-bottom: 1px solid var(--hair) }
-  @container (width < 520px) { #panel header { gap: 3px } }
   /* The title gives its room first, the state last. */
   #panel h2 { flex: 0 99999 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   #panel .mood { margin-left: auto; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
@@ -473,10 +472,10 @@
   #panel header button:focus-visible { outline: 2px solid var(--you) }
   #panel header button[hidden] { display: none }
   /* The icon opens the list of the agents, each on its line as at the top. */
-  #panel header #panel-switch { grid-auto-flow: column; gap: 2px; width: auto; margin-left: -2px; padding: 0 3px 0 2px }
+  #panel header #panel-switch { margin: 0 -2px; padding: 0 }
+  @container (width < 520px) { #panel header { gap: 5px } #panel header #panel-switch { margin-right: 4px } }
   #panel-switch .tile { width: 28px; height: 28px; border-radius: 9px }
   #panel-switch .tile svg { width: 16px; height: 16px }
-  #panel-switch .down { width: 13px; color: var(--ink-3) }
   #panel-menu { width: min(380px, 100vw - 24px) }
   #panel-menu .agent-row { width: 100%; height: 42px; padding: 0 12px 0 10px; font-size: 14.5px }
   #panel-menu .agent-row i { margin-left: auto }
@@ -500,7 +499,7 @@
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
   #panel header .naming { flex: 1 1 200px; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
   #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
-  #panel header.naming-on > :is(.mood, button:not(.act, #panel-switch)), .naming-on .down { display: none }
+  #panel header.naming-on > :is(.mood, button:not(.act, #panel-switch)) { display: none }
   #panel .rewording { --ring: var(--card); flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0 }
   #panel header button.act { width: auto; height: 32px; padding: 0 14px; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600 }
   #panel header button.act.go { background: var(--margot); color: #fff }
@@ -2189,12 +2188,7 @@ for (const [id, path, text, act] of [
   tip(b, text);
   b.onclick = act;
 }
-{
-  const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
-  down.classList.add('down');
-  $('panel-switch').append(down);
-  tip($('panel-switch'), 'Go to another agent');
-}
+tip($('panel-switch'), 'Go to another agent');
 // The owner's width, as a share of the window, or the page's own when there is none.
 let share = memo.get('panel', 0);
 function widen(to) {
