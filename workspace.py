@@ -217,7 +217,7 @@ class Workspace:
             choices = self.choices()
             pace = self.read_pace(choices)
             pending = {key: {"text": one["text"], "agent": one["agent"], "at": one["at"]} for key, one in renaming.items() if not one.get("done") and key in cards}
-            renamed = {key: one["to"] for key, one in renaming.items() if one.get("done")}
+            renamed = {key: one["to"] for key, one in renaming.items() if one.get("done") and key not in cards}
             return {**self.fresh, "agents": live, "closing": closing, "renaming": pending, "renamed": renamed, "linked": self.read("agents.json"), "pace": pace, "paces": self.read("pace.json").get("tasks", {}), "choices": choices, "kanban": self.kanban(cards), "labels": self.read_labels()}
 
     def ci(self):
@@ -301,24 +301,27 @@ class Workspace:
             self.fresh["at"] = 0
             return True
 
-    def rename_task(self, key, text):
-        """Rewords a task, which keeps its column, its estimate and its agent: a line of `notes.json` or `tasks.json` at once, a tracker's entry by an agent that commits it. False when the card has gone or is closing, or the title is empty or another card's."""
-        text = " ".join(str(text).split())[:TEXT_MAX]
+    def rename_task(self, key, text=None, project=None):
+        """Gives a task another title or another project, None keeping its own, and leaves it its column, its estimate and its agent: a line of `notes.json` or `tasks.json` at once, a tracker's entry, which stays in its repository, by an agent that commits it. False when the card has gone or is closing, the title is empty or another card's, or the project is not one it can take."""
         with self.staffing:
             cards = self.fresh["cards"]
             card, renaming = cards.get(key), self.read("renaming.json")
-            to = card and f"{card['project'] or 'all'}: {text}"
-            if not card or not text or key in self.read("closing.json") or to != key and to in cards:
+            if not card or key in self.read("closing.json"):
+                return False
+            text = card["text"] if text is None else " ".join(str(text).split())[:TEXT_MAX]
+            project = card["project"] if project is None else project
+            mine = next(((name, lines) for name, lines in (("notes.json", "you"), ("tasks.json", "tasks")) if card["file"] == self.named(name)), None)
+            to = f"{project or 'all'}: {text}"
+            if not text or to != key and to in cards or project != card["project"] and not (mine and (not project or project in self.specs)):
                 return False
             if to == key:
                 return True
-            mine = next(((name, lines) for name, lines in (("notes.json", "you"), ("tasks.json", "tasks")) if card["file"] == self.named(name)), None)
             if mine:
                 kept = json.loads((self.folder / mine[0]).read_text())
                 line = next((one for one in kept[mine[1]] if (one.get("project", ""), one.get("text", "")) == (card["project"], card["text"])), None)
                 if not line:
                     return False
-                line["text"] = text
+                line.update(project=project, text=text)
                 self.save(mine[0], kept)
                 self.rekey(key, to)
                 renaming[key] = {"to": to, "text": text, "agent": None, "at": int(time.time()), "done": True}
@@ -482,7 +485,7 @@ The owner renames this task of the {self.name} board: "{card["text"]}", from {ca
             return
         try:
             closing, linked = self.read("closing.json"), self.read("agents.json")
-            status = {one["id"]: one["status"] for one in live}
+            status = {one["id"]: one["status"] for one in live if one["id"]}
             for key, one in list(closing.items()):
                 if key in cards or status.get(one["agent"]) in ("busy", "shell", "waiting") or time.time() - one["at"] < CLOSE_STARTS_S:
                     continue

@@ -154,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
             "column/add": lambda a: at.add_column(a["label"], a.get("restore"), a.get("after")),
             "column/remove": lambda a: at.remove_column(a["column"]),
             "close": lambda a: ended(at.read("agents.json").get(a["key"]), at.close(a["key"])),
-            "task/rename": lambda a: at.rename_task(a["key"], a["text"]),
+            "task/rename": lambda a: at.rename_task(a["key"], a.get("text"), a.get("project")),
             "agent/open": lambda a: at.open_agent(a["key"], asked=a.get("pace")),
             "agent/renew": lambda a: at.open_agent(a["key"], renew=True, asked=a.get("pace")),
             "agent/pace": lambda a: at.set_pace(a["name"], a["value"]),

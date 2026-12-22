@@ -403,7 +403,7 @@
   .card.closing { opacity: .55 }
   .card.compose { grid-template-columns: minmax(0, 1fr); gap: 9px; box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
   .compose textarea, .card .wording { width: 100%; min-height: 42px; padding: 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; color: inherit; font: inherit }
-  .compose { --ring: var(--high) }
+  .compose, .rewording { --ring: var(--high) }
   .compose .acts { margin-top: 0 }
   .compose .acts button { height: 28px; padding: 0 11px; border-radius: 8px; font-size: 12.5px }
   .compose .acts button.go:hover { background: var(--margot); color: #fff }
@@ -423,6 +423,10 @@
   .card.held { opacity: .4 }
   .card.editing { box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
   .card.editing .tools { display: none }
+  /* The projects take the place of the line under the title. */
+  .card .rewording { display: grid; gap: 9px }
+  .rewording .wording:has(+ .picks) { min-height: 0 }
+  .rewording .picks { gap: 5px; outline: 0 }
   .card .agent + .agent { margin-left: 0 }
   .card.linked { cursor: pointer }
   .card .tile { width: 26px; height: 26px; border-radius: 8px }
@@ -456,7 +460,7 @@
   #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
   #panel[hidden] { display: none }
   #panel header { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--hair) }
-  @container (width < 520px) { #panel header { gap: 5px } #panel header .tile { margin-right: 6px } }
+  @container (width < 520px) { #panel header { gap: 5px } #panel header > .tile { margin-right: 6px } }
   /* The title gives its room first, the state last. */
   #panel h2 { flex: 0 99999 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   #panel .mood { margin-left: auto; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
@@ -478,9 +482,10 @@
   .view .heard { position: absolute; z-index: 2; max-width: min(520px, 80%); padding: 0 10px; border-radius: 7px; background: var(--top); color: var(--ink); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .view .heard[hidden], .view .mic[hidden] { display: none }
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
-  #panel header .naming { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
+  #panel header .naming { flex: 1 1 200px; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
   #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
   #panel header.naming-on > :is(.mood, button:not(.act)) { display: none }
+  #panel .rewording { --ring: var(--card); flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0 }
   #panel header button.act { width: auto; height: 34px; padding: 0 14px; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600 }
   #panel header button.act.go { background: var(--margot); color: #fff }
   #panel header button.act.go:hover { background: var(--margot); color: #fff; filter: brightness(1.1) }
@@ -1110,12 +1115,13 @@ function more(p) {
 let held = null;
 let composing = null;
 let editing = null;
-// The project of a new task, the one chosen last to start with: a choice hands the keyboard back to `field`, the task's title.
-function projects(field) {
-  return el('div', 'picks', ...[...WS.projects, ''].map((id) => {
+// The projects a task may take, from `own`, the one it has, or for a new task from the one chosen last: a choice hands the keyboard back to `field`, the task's title.
+function projects(field, own) {
+  const first = own ?? memo.get('project', WS.projects[0] ?? '');
+  return el('div', 'picks', ...[...new Set([...WS.projects, own ?? '', ''])].map((id) => {
     const input = el('input');
-    Object.assign(input, { type: 'radio', name: 'project', value: id, checked: id === memo.get('project', WS.projects[0] ?? '') });
-    input.onchange = () => { memo.set('project', id); field.focus(); };
+    Object.assign(input, { type: 'radio', name: 'project', value: id, checked: id === first });
+    input.onchange = () => { if (own === undefined) memo.set('project', id); field.focus(); };
     const label = el('label', '', input, tile(app(id)));
     input.setAttribute('aria-label', app(id).name);
     label.dataset.tip = app(id).name;
@@ -1414,7 +1420,7 @@ function kanban(s) {
     tip(pen, renameTip(c));
     const tools = closer === 'busy' || renamerOf(s, key) === 'busy' ? '' : el('span', 'tools', pen, done, up);
     const li = el('li', 'card', tile(app(c.project)), el('span', 'words', words.replace(/« | »| :/g, (m) => m.replace(' ', '\u00a0')), el('small', '', app(c.project).name, c.time ? time(c.time) : '', renamer(s, key), agent(s, key, first))), tools);
-    pen.onclick = () => reword(li, key, c.text);
+    pen.onclick = () => reword(li, c);
     if (closer === 'busy') li.classList.add('closing');
     if (desk?.key === key) li.classList.add('open');
     li.dataset.key = key;
@@ -1422,7 +1428,7 @@ function kanban(s) {
     const seen = closer ? s.closing[key]?.agent : s.linked[key];
     if (seen) {
       li.classList.add('linked');
-      li.onclick = (e) => { if (!e.target.closest('button, textarea')) { go('tasks'); show(closer ? { id: seen } : { key }); } };
+      li.onclick = (e) => { if (!e.target.closest('button, .rewording')) { go('tasks'); show(closer ? { id: seen } : { key }); } };
     }
     li.draggable = true;
     li.ondragstart = (e) => { held = li; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.text); requestAnimationFrame(() => li.classList.add('held')); };
@@ -1442,7 +1448,9 @@ const CHECK = '<path d="m4 9.5 3.4 3.4L14 6"/>';
 const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>';
 // Closing a task that comes from a repository's files takes an agent.
 const clears = (c) => !c.own && app(c.project).repository;
-const renameTip = (c) => (c.own || c.file.endsWith('notes.json') ? 'Rename the task' : 'Rename the task, an agent rewords its tracker');
+// A line of tasks.json or notes.json, which the page changes itself.
+const written = (c) => c.own || c.file.endsWith('notes.json');
+const renameTip = (c) => (written(c) ? 'Rename the task or change its project' : 'Rename the task, an agent rewords its tracker');
 // Closing a task or a conversation ends it for good: the panel goes, and the view the page kept of it.
 function unview(agent) {
   views.get(agent)?.drop();
@@ -1496,69 +1504,65 @@ function renamer(s, key) {
   b.onclick = () => { go('tasks'); show({ id: s.renaming[key].agent }); };
   return b;
 }
-// A card's title turns into a field: Enter or leaving it renames the task, Escape keeps it.
-function reword(li, key, was) {
-  const field = el('textarea', 'wording');
-  Object.assign(field, { value: was, maxLength: 300 });
-  field.setAttribute('aria-label', 'Task');
-  editing = li;
-  li.draggable = false;
-  li.classList.add('editing');
-  li.querySelector(':scope > .words').replaceWith(field);
-  field.focus();
-  field.select();
+// Edits the card `was` in place of its `title`, with the projects when the page may change its line, the tile beside it showing the one chosen.
+// Enter or leaving them keeps both, Escape neither. A form of its own keeps its choice apart from that of a task being added.
+function rewording(was, title, field, cls, done) {
+  const holder = title.parentElement;
+  const picks = written(was) ? projects(field, was.project) : '';
+  const form = el('form', 'rewording', field, picks);
+  Object.assign(field, { value: was.text, maxLength: 300, autocomplete: 'off', ariaLabel: 'Title of the task' });
   let open = true;
   const close = async (save) => {
     if (!open) return;
     open = false;
-    editing = null;
-    shown = '';
-    if (!save || !(await rename(key, was, field.value))) redraw();
-  };
-  field.onkeydown = (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); close(true); } if (e.key === 'Escape') close(false); };
-  field.onblur = () => close(true);
-}
-// Renames a task, from its card or the panel's title. False when there was nothing to rename, or it failed.
-async function rename(key, was, typed) {
-  const text = typed.trim().split(/\s+/).join(' ');
-  if (!text || text === was) return false;
-  const r = await post('/task/rename', { key, text }).catch(() => null);
-  if (r?.ok) { draw(await r.json()); return true; }
-  say(r?.status === 409 ? 'another task has that title, or this one has left the board' : await refused(r, 'the task could not be renamed'));
-  read();
-  return false;
-}
-// The panel's title turns into a field, as a card's does.
-function retitle() {
-  const key = desk?.key;
-  if (!now?.cards[key] || naming) return;
-  const header = $('panel').querySelector('header');
-  const title = $('panel-title');
-  const was = title.textContent;
-  const input = el('input', 'naming');
-  Object.assign(input, { value: was, maxLength: 300, ariaLabel: 'Title of the task' });
-  naming = true;
-  title.hidden = true;
-  header.classList.add('naming-on');
-  title.after(input);
-  input.focus();
-  input.select();
-  let over = false;
-  const end = (save) => {
-    if (over) return;
-    over = true;
-    naming = false;
-    header.classList.remove('naming-on');
-    input.remove();
+    done();
+    if (save) await rename(was, field.value, picks ? picks.querySelector(':checked').value : was.project);
+    form.remove();
     title.hidden = false;
-    if (save) rename(key, was, input.value); else redraw();
+    holder.classList.remove(cls);
+    redraw();
   };
-  input.onblur = () => end(true);
-  input.onkeydown = (e) => {
-    if (e.isComposing) return;
-    if (e.key === 'Escape') { e.preventDefault(); end(false); }
-    if (e.key === 'Enter') { e.preventDefault(); end(true); }
-  };
+  form.onkeydown = (e) => { if (!e.isComposing && ['Enter', 'Escape'].includes(e.key)) { e.preventDefault(); close(e.key === 'Enter'); } };
+  form.addEventListener('focusout', (e) => { if (!form.contains(e.relatedTarget)) close(true); });
+  if (picks) {
+    picks.tabIndex = -1;  // A press on a project then keeps the focus in the form, whose loss ends the edit.
+    picks.onchange = (e) => holder.querySelector(':scope > .tile').replaceWith(tile(app(e.target.value)));
+  }
+  holder.classList.add(cls);
+  title.hidden = true;
+  title.after(form);
+  field.focus();
+  field.select();
+}
+function reword(li, c) {
+  editing = li;
+  li.draggable = false;
+  rewording(c, li.querySelector(':scope > .words'), el('textarea', 'wording'), 'editing', () => { editing = null; shown = ''; });
+}
+function retitle() {
+  const c = now?.cards[desk?.key];
+  if (!c || naming) return;
+  naming = true;
+  rewording(c, $('panel-title'), el('input', 'naming'), 'naming-on', () => { naming = false; });
+}
+// Gives the card `was` the title typed and the project chosen, unless it has them already.
+async function rename(was, typed, project) {
+  const key = keyOf(was.project, was.text);
+  const plain = (text) => text.trim().split(/\s+/).join(' ');
+  const text = plain(typed);
+  const reworded = text && text !== plain(was.text);
+  const moved = project !== was.project;
+  if (!reworded && !moved) return;
+  // One not named yet takes the number free in its new project.
+  const title = reworded ? text : moved && isUnnamed(was.text) ? unnamed(project) : undefined;
+  const r = await post('/task/rename', { key, text: title, project }).catch(() => null);
+  if (!r?.ok) {
+    say(r?.status === 409 ? 'that project has a task of this title, or this one has left the board' : await refused(r, 'the task could not be renamed'));
+    return read();
+  }
+  const s = await r.json();
+  draw(s);
+  if (moved && s.linked[s.renamed[key]]) say('its agent keeps the role it started with until you start it over');
 }
 // Starting one takes seconds, and the column is drawn again meanwhile.
 let starting = null;
@@ -1966,7 +1970,7 @@ function panel(s) {
   const feel = starting ? 'busy' : mood(s, desk.id);
   const own = desk.key === WS.own;
   const on = app(c ? c.project : own ? desk.key : one?.app);
-  $('panel').querySelector('.tile').replaceWith(face(on));
+  if (!naming) $('panel').querySelector('.tile').replaceWith(face(on));
   const pending = ['busy', 'asks'].includes(renamerOf(s, desk.key)) && s.renaming[desk.key].text;
   $('panel-title').textContent = pending || c?.text || (own && on.name) || one?.name || 'Agent';
   if ($('panel-title').scrollWidth > $('panel-title').clientWidth) tip($('panel-title'), $('panel-title').textContent);
