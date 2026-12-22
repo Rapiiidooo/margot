@@ -463,10 +463,9 @@
 
   #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
   #panel[hidden] { display: none }
-  #panel header { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--hair) }
-  /* As tall as the buttons, in the line's own height. */
-  #panel header > .tile { width: 32px; height: 32px; margin-block: 3px; border-radius: 10px }
-  #panel header > .tile svg { width: 18px; height: 18px }
+  #panel header { display: flex; align-items: center; gap: 12px; padding: 10px 14px 9px 18px; border-bottom: 1px solid var(--hair) }
+  #panel header > .tile { width: 28px; height: 28px; border-radius: 9px }
+  #panel header > .tile svg { width: 16px; height: 16px }
   @container (width < 520px) { #panel header { gap: 5px } #panel header > .tile { margin-right: 6px } }
   /* The title gives its room first, the state last. */
   #panel h2 { flex: 0 99999 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -490,11 +489,11 @@
   .view .cut { position: absolute; z-index: 2; bottom: 8px; left: 50%; translate: -50%; padding: 4px 12px; border-radius: 10px; background: var(--top); color: var(--wait); font-size: 13px; white-space: nowrap }
   .view :is(.heard, .mic, .cut)[hidden] { display: none }
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
-  #panel header .naming { flex: 1 1 200px; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
+  #panel header .naming { flex: 1 1 200px; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
   #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
   #panel header.naming-on > :is(.mood, button:not(.act)) { display: none }
   #panel .rewording { --ring: var(--card); flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0 }
-  #panel header button.act { width: auto; height: 34px; padding: 0 14px; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600 }
+  #panel header button.act { width: auto; height: 32px; padding: 0 14px; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600 }
   #panel header button.act.go { background: var(--margot); color: #fff }
   #panel header button.act.go:hover { background: var(--margot); color: #fff; filter: brightness(1.1) }
   /* Claude takes the mouse, for which xterm.js shows an arrow: the text is still there to select. */
@@ -550,7 +549,7 @@
   /* On a phone the panel takes the screen, less what its keyboard covers. */
   @media (pointer: coarse) and ((width < 700px) or (height < 500px)) {
     #panel { inset: var(--seen-top, 0px) 0 auto; width: auto; height: var(--seen, 100dvh); padding-top: env(safe-area-inset-top); border-radius: 0; box-shadow: 0 0 0 100vmax var(--page) }
-    #panel header { padding: 10px 8px 9px 12px }
+    #panel header { padding: 8px 8px 7px 12px }
     #panel h2 { flex: 1 1 0 }
     #panel .mood { flex: none; width: 11px; margin: 0 4px 0 0 }
     #screen { margin: 6px 0 0 10px; padding-bottom: 6px }
