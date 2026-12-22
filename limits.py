@@ -14,6 +14,7 @@ import terminal
 # A reading takes seconds and changes little in minutes. One that fails leaves the last one in place, unless it is an hour old.
 READ_S, ANSWER_S, KEPT_S = 300, 30, 3600
 WEEK_MIN = 7 * 24 * 60
+WHOLE_TRIES = 3
 _found, _read, _reading = {}, 0, threading.Lock()
 
 
@@ -61,9 +62,13 @@ def codex():
 
 
 def agy():
-    groups = json.loads(run("agy", "usage", "--json"))["command"]["data"]["groups"]
-    week = next(one for group in groups for one in group["buckets"] if one["id"] == "gemini-weekly")
-    return [limit(round(100 * week["remaining_fraction"]), moment(week.get("reset_time")))]
+    """Asks again when Antigravity says that the week is whole: now and then it does by mistake, and its next answer is right."""
+    for _ in range(WHOLE_TRIES):
+        groups = json.loads(run("agy", "usage", "--json"))["command"]["data"]["groups"]
+        week = next(one for group in groups for one in group["buckets"] if one["id"] == "gemini-weekly")
+        if (share := round(100 * week["remaining_fraction"])) < 100:
+            break
+    return [limit(share, moment(week.get("reset_time")))]
 
 
 READERS = {"claude": claude, "codex": codex, "agy": agy}
