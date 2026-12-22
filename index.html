@@ -464,9 +464,7 @@
   #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
   #panel[hidden] { display: none }
   #panel header { display: flex; align-items: center; gap: 12px; padding: 10px 14px 9px 18px; border-bottom: 1px solid var(--hair) }
-  #panel header > .tile { width: 28px; height: 28px; border-radius: 9px }
-  #panel header > .tile svg { width: 16px; height: 16px }
-  @container (width < 520px) { #panel header { gap: 5px } #panel header > .tile { margin-right: 6px } }
+  @container (width < 520px) { #panel header { gap: 3px } }
   /* The title gives its room first, the state last. */
   #panel h2 { flex: 0 99999 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   #panel .mood { margin-left: auto; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
@@ -474,6 +472,17 @@
   #panel header button:hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
   #panel header button[hidden] { display: none }
+  /* The icon opens the list of the agents, each on its line as at the top. */
+  #panel header #panel-switch { grid-auto-flow: column; gap: 2px; width: auto; margin-left: -2px; padding: 0 3px 0 2px }
+  #panel-switch .tile { width: 28px; height: 28px; border-radius: 9px }
+  #panel-switch .tile svg { width: 16px; height: 16px }
+  #panel-switch .down { width: 13px; color: var(--ink-3) }
+  #panel-menu { width: min(380px, 100vw - 24px) }
+  #panel-menu .agent-row { width: 100%; height: 42px; padding: 0 12px 0 10px; font-size: 14.5px }
+  #panel-menu .agent-row i { margin-left: auto }
+  #panel-menu .agent-row .tile::after { border-color: #242427 }
+  #panel-menu .agent-row.shown { background: rgb(255 255 255 / .09) }
+  #panel-menu .agent-row:focus-visible { outline: 2px solid var(--you); outline-offset: -2px }
   /* The pencil shows once the title is hovered, or while the task has none of its own. */
   #panel-rename { margin-left: -8px; opacity: 0 }
   #panel header:has(#panel-title:hover) #panel-rename, #panel header.unnamed #panel-rename, #panel-rename:is(:hover, :focus-visible) { opacity: 1 }
@@ -491,7 +500,7 @@
   /* Its title asked in place: the field takes the title's room, and two plain buttons the icons'. */
   #panel header .naming { flex: 1 1 200px; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--you); color: var(--ink); font: inherit; font-size: 15px; font-weight: 560 }
   #panel header .naming::placeholder { color: var(--ink-3); font-weight: 450 }
-  #panel header.naming-on > :is(.mood, button:not(.act)) { display: none }
+  #panel header.naming-on > :is(.mood, button:not(.act, #panel-switch)), .naming-on .down { display: none }
   #panel .rewording { --ring: var(--card); flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0 }
   #panel header button.act { width: auto; height: 32px; padding: 0 14px; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600 }
   #panel header button.act.go { background: var(--margot); color: #fff }
@@ -644,7 +653,7 @@
 </div>
 <aside id="panel" aria-label="Agent" hidden>
   <div id="grip" role="separator" aria-orientation="vertical" aria-controls="panel" tabindex="0"></div>
-  <header><span class="tile"></span><h2 id="panel-title"></h2><button id="panel-rename"></button><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
+  <header><button id="panel-switch" popovertarget="panel-menu" aria-haspopup="dialog"><span class="tile"></span></button><h2 id="panel-title"></h2><button id="panel-rename"></button><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
   <div id="screen"></div>
   <form id="reply" aria-label="Reply to the agent">
     <p id="reply-said" role="status"></p>
@@ -689,6 +698,7 @@
   <div class="setup-acts"><button id="setup-done" class="setup-act" type="button">Done</button></div>
 </div>
 <div id="column-menu" class="menu" popover role="menu" aria-label="Column"></div>
+<div id="panel-menu" class="menu" popover role="dialog" aria-label="Agents"></div>
 <div id="tip" role="tooltip" popover="manual"></div>
 <script src="/xterm.js"></script>
 <script src="/addon-fit.js"></script>
@@ -847,13 +857,13 @@ $('workspace-menu').addEventListener('toggle', (e) => {
 });
 workspaces({ waiting: {} });
 // A menu opens under its button, its choice under the keyboard.
-for (const [button, menu, chosen] of [['workspace', 'workspace-menu', '.here'], ['pace', 'pace-menu', '[name=model]:checked']]) {
-  $(menu).onbeforetoggle = (e) => {
-    if (e.newState !== 'open') return;
-    const { left, right, bottom } = $(button).getBoundingClientRect();
-    Object.assign($(menu).style, { left: `${button === 'pace' ? Math.max(8, right - 340) : left}px`, top: `${bottom + 8}px`, maxHeight: `calc(100dvh - ${bottom + 24}px)` });
-  };
-  $(menu).ontoggle = (e) => { if (e.newState === 'open') $(menu).querySelector(chosen).focus(); };
+function under(button, menu) {
+  const { left, right, bottom } = $(button).getBoundingClientRect();
+  Object.assign($(menu).style, { left: `${button === 'pace' ? Math.max(8, right - 340) : left}px`, top: `${bottom + 8}px`, maxHeight: `calc(100dvh - ${bottom + 24}px)` });
+}
+for (const [button, menu, chosen] of [['workspace', 'workspace-menu', '.here'], ['pace', 'pace-menu', '[name=model]:checked'], ['panel-switch', 'panel-menu', '.shown']]) {
+  $(menu).onbeforetoggle = (e) => { if (e.newState === 'open') under(button, menu); };
+  $(menu).ontoggle = (e) => { if (e.newState === 'open') $(menu).querySelector(chosen)?.focus(); };
 }
 const LOCK = '<rect width="18" height="11" x="3" y="11" rx="2"/>';
 function repo(open) {
@@ -1582,7 +1592,7 @@ function rewording(was, title, field, cls, done) {
   form.addEventListener('focusout', (e) => { if (!form.contains(e.relatedTarget)) close(true); });
   if (picks) {
     picks.tabIndex = -1;  // A press on a project then keeps the focus in the form, whose loss ends the edit.
-    picks.onchange = (e) => holder.querySelector(':scope > .tile').replaceWith(tile(app(e.target.value)));
+    picks.onchange = (e) => holder.querySelector('.tile').replaceWith(tile(app(e.target.value)));
   }
   holder.classList.add(cls);
   title.hidden = true;
@@ -1598,8 +1608,8 @@ function reword(li, c) {
 function retitle() {
   const c = now?.cards[desk?.key];
   if (!c || naming) return;
-  naming = true;
-  rewording(c, $('panel-title'), el('input', 'naming'), 'naming-on', () => { naming = false; });
+  asking(true);
+  rewording(c, $('panel-title'), el('input', 'naming'), 'naming-on', () => asking(false));
 }
 // Gives the card `was` the title typed and the project chosen, unless it has them already.
 async function rename(was, typed, project) {
@@ -1719,6 +1729,7 @@ function hide() {
   desk = null;
   sessionStorage.removeItem(url('/agent'));
   $('panel').hidden = true;
+  $('panel-menu').hidePopover();
   if (history.state?.agent) history.back();
   onScreen = null;
   listening?.abort();
@@ -2158,6 +2169,7 @@ function sight() {
   style.setProperty('--seen', `${height * scale}px`);
   style.setProperty('--seen-top', `${scale > 1 ? 0 : offsetTop}px`);
   style.setProperty('--edge', clientHeight - height * scale > 100 ? '0px' : '');  // The keyboard covers the phone's bottom edge.
+  if ($('panel-menu').matches(':popover-open')) under('panel-switch', 'panel-menu');
 }
 if (TOUCH) { visualViewport.onresize = visualViewport.onscroll = sight; sight(); }
 // A page that goes frees the views it kept, but the setup's command, which the server runs to its end; one that comes back from the cache reads again.
@@ -2176,6 +2188,12 @@ for (const [id, path, text, act] of [
   b.firstChild.setAttribute('width', 18);
   tip(b, text);
   b.onclick = act;
+}
+{
+  const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
+  down.classList.add('down');
+  $('panel-switch').append(down);
+  tip($('panel-switch'), 'Go to another agent');
 }
 // The owner's width, as a share of the window, or the page's own when there is none.
 let share = memo.get('panel', 0);
@@ -2261,6 +2279,7 @@ function panel(s) {
   $('panel-done').hidden = closing || !!starting || !desk.id;
   tip($('panel-done'), c ? 'Close the task' : own ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
   $('panel-renew').hidden = !desk.key || starting === desk.key;
+  switches(s);
 }
 // Dictation runs on this computer: the page sends the microphone's sound to Margot, whose speech model answers with the words.
 const MAC = /Mac/.test(navigator.platform);
@@ -2452,6 +2471,7 @@ addEventListener('keydown', (e) => {
 }, true);
 // A conversation becomes a task: its title is asked in place of the panel's, and the card it makes shows this agent.
 let naming = false;
+const asking = (on) => { naming = $('panel-switch').disabled = on; };
 function adopt() {
   const mine = desk;
   const header = $('panel').querySelector('header');
@@ -2461,7 +2481,7 @@ function adopt() {
   const add = el('button', 'act go', 'Add the task');
   const cancel = el('button', 'act', 'Cancel');
   let over = false;
-  const end = () => { if (over) return; over = true; naming = false; header.classList.remove('naming-on'); input.remove(); add.remove(); cancel.remove(); title.hidden = false; redraw(); };
+  const end = () => { if (over) return; over = true; asking(false); header.classList.remove('naming-on'); input.remove(); add.remove(); cancel.remove(); title.hidden = false; redraw(); };
   const save = async () => {
     if (!input.value.trim() || input.disabled) return input.focus();
     input.disabled = add.disabled = true;
@@ -2478,7 +2498,7 @@ function adopt() {
     draw(s);
     document.querySelector('.card.open')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
-  naming = true;
+  asking(true);
   title.hidden = true;
   header.classList.add('naming-on');
   title.after(input, add, cancel);
@@ -2821,18 +2841,33 @@ function ownRow(s) {
 function strip(s) {
   choose(s);
   $('margot').replaceWith(ownRow(s));
-  $('agents').replaceChildren(...s.loaded.map(localRow), ...s.agents.filter((a) => !a.id || a.id !== s.linked[WS.own]).map((a) => {
-    const feel = temper(a);
-    // An agent goes by its card, whose title may have changed since it started.
-    const key = a.id && Object.keys(s.linked).find((key) => s.linked[key] === a.id && s.cards[key]);
-    const c = s.cards[key];
-    const b = row(feel, app(c ? c.project : a.app), c ? c.text : a.name, said(a, feel), a.id);
-    if (a.id && desk?.id === a.id) b.classList.add('shown');
-    tip(b, a.id ? HINTS[feel] : 'Open in its own terminal window, not here');
-    if (a.id) b.onclick = () => show({ key, id: a.id });
-    return el('li', '', b);
-  }));
+  $('agents').replaceChildren(...s.loaded.map(localRow), ...s.agents.filter((a) => !a.id || a.id !== s.linked[WS.own]).map((a) => el('li', '', agentRow(s, keyOn(s, a), a, a.id))));
 }
+// What an agent works on: a card, or Margot itself for its own.
+const keyOn = (s, a) => Object.keys(s.linked).find((key) => s.linked[key] === a.id && (s.cards[key] || key === WS.own));
+// The line of an agent, by its card, whose title may have changed since it started, or else by its own name. One that is off has its key alone.
+function agentRow(s, key, a, id) {
+  const feel = temper(a);
+  const c = s.cards[key];
+  const on = app(c ? c.project : key || a.app);
+  const b = row(feel, on, c ? c.text : key ? on.name : a.name, a ? said(a, feel) : MOODS.off, id);
+  if (id && desk && (a ? desk.id === a.id : desk.key === key)) b.classList.add('shown');
+  tip(b, id ? HINTS[feel] : 'Open in its own terminal window, not here');
+  if (id) b.onclick = () => show({ key, id: a?.id });
+  return b;
+}
+// The menu of the panel's icon goes to another agent without the board: those that run, the ones that wait for the owner first, then those that are off.
+let listed = '';
+function switches(s) {
+  const off = Object.keys(s.linked).filter((key) => (s.cards[key] || key === WS.own) && !s.agents.some((a) => a.id === s.linked[key]));
+  const rows = [...s.agents.filter((a) => a.id).map((a) => agentRow(s, keyOn(s, a), a, `panel-${a.id}`)), ...off.map((key) => agentRow(s, key, null, `panel-${s.linked[key]}`))];
+  // Drawn again only when it changed, as a redraw under a press would lose its click.
+  const now = rows.map((b) => b.outerHTML).join('');
+  if (now === listed) return;
+  listed = now;
+  $('panel-menu').replaceChildren(el('p', '', 'Agents'), ...rows, rows.some((b) => !b.classList.contains('shown')) ? '' : el('p', 'hint', 'No other agent is open.'));
+}
+$('panel-menu').onclick = (e) => { if (e.target.closest('button')) $('panel-menu').hidePopover(); };
 // One line of agents, the rest behind the button, which itself takes room from the line.
 let unfolded = false;
 function fold() {
