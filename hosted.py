@@ -67,7 +67,7 @@ COMMANDS = {"codex": codex, "agy": agy}
 
 def run(agent, one, resume="", prompt=""):
     command = COMMANDS[agent.split("-")[0]](one, resume, prompt)
-    tmux("new-session", "-d", "-s", agent, "-x", "120", "-y", "40", "-c", one["folder"], *command)
+    tmux("new-session", "-d", "-s", agent, "-e", f"MARGOT_AGENT={agent}", "-x", "120", "-y", "40", "-c", one["folder"], *command)
 
 
 def start(cli, folder, name, pace, prompt="", role=""):

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import hosted
 import limits
+import register
 import repository
 import setup
 import terminal
@@ -60,6 +61,18 @@ def sessions():
         since = one.get("statusUpdatedAt") or one.get("startedAt") or 0
         found.append({"id": one.get("jobId"), "name": one.get("name") or "unnamed", "cwd": str(one.get("cwd", "")), "status": one.get("status", ""), "since": since // 1000})
     return found + hosted.sessions()
+
+
+def load():
+    """The workspaces of the register by their id, without those that do not open."""
+    found = {}
+    for folder in json.loads(register.REGISTER.read_text()) if register.REGISTER.exists() else []:
+        try:
+            one = Workspace(folder)
+            found[one.id] = one
+        except (OSError, ValueError, KeyError) as error:
+            print(f"{folder}: {error!r}", file=sys.stderr)
+    return found
 
 
 class Workspace:

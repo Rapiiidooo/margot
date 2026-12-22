@@ -14,11 +14,12 @@ from pathlib import Path
 
 import dictation
 import hosted
+import images
 import phone
 import register
 import setup
 import terminal
-from workspace import Workspace
+from workspace import Workspace, load
 
 HERE = Path(__file__).resolve().parent
 REGISTER = register.REGISTER
@@ -30,23 +31,12 @@ FILES["/logo.svg"] = ("image/svg+xml", (HERE / "logo.svg").read_bytes())
 FILES["/icon.png"] = ("image/png", (HERE / "icon.png").read_bytes())
 FILES["/manifest.json"] = ("application/manifest+json", (HERE / "manifest.json").read_bytes())
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
-VIEWS = ("ci", "releases", "tasks")
+VIEWS = ("ci", "releases", "tasks", "images")
 NAME_MAX = 40
 # The workspace a first start makes, so that the page opens on its setup.
 FIRST = "Home"
 # A view that no page reads is kept for a page that comes back to it, each costing a process of about 100 MB.
 KEPT_VIEWS, KEPT_S = 6, 600
-
-
-def load():
-    found = {}
-    for folder in json.loads(REGISTER.read_text()) if REGISTER.exists() else []:
-        try:
-            one = Workspace(folder)
-            found[one.id] = one
-        except (OSError, ValueError, KeyError) as error:
-            print(f"{folder}: {error!r}", file=sys.stderr)
-    return found
 
 
 WORKSPACES = load()
@@ -85,7 +75,7 @@ def state(workspace):
     """A workspace's state, and for each of them how many agents wait for the owner."""
     prune()
     waiting = {one.id: sum(a["status"] == "waiting" for a in one.agents()) for one in WORKSPACES.values()}
-    return json.dumps({**workspace.state(), "loaded": loaded(), "waiting": waiting, "all": every(), "page": PAGE_VERSION}).encode()
+    return json.dumps({**workspace.state(), "images": images.listed(workspace.id), "loaded": loaded(), "waiting": waiting, "all": every(), "page": PAGE_VERSION}).encode()
 
 
 def loaded():
@@ -174,6 +164,7 @@ class Handler(BaseHTTPRequestHandler):
             "agent/stop": lambda a: at.stop_agent(a["agent"]),
             "agent/close": lambda a: ended(a["agent"], at.close_agent(a["agent"])),
             "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
+            "images/remove": lambda a: images.remove(at.id, a["ids"]),
             "local/stop": lambda a: stop_model(a["model"], a["agents"]),
             "local/play": lambda a: setup.load(a["model"]),
         }
@@ -301,6 +292,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(json.dumps(setup.status()).encode(), "application/json")
         if at and path == "ci.json":
             return self.answer(json.dumps(at.ci()).encode(), "application/json")
+        if at and path.startswith("image/"):
+            found = images.find(at.id, path.removeprefix("image/"))
+            return self.send_image(*found) if found else self.send_error(404)
         if path in ("", *VIEWS):
             # Without a workspace in the address, the one opened last, which the page names in a cookie.
             last = re.search(r"workspace=([a-z0-9-]+)", self.headers.get("Cookie", ""))
@@ -320,6 +314,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")  # A framed page would lend its clicks to another site.
         self.end_headers()
         self.wfile.write(body)
+
+    def send_image(self, data, kind):
+        """Sends an image, which its address names for good, so that a browser asks for it once and no other site shows it."""
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.end_headers()
+        self.wfile.write(data)
 
     def log_message(self, *args):
         pass

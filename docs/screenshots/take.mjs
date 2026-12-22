@@ -82,8 +82,13 @@ const SETUP = {
     proposed: [model('inkling-2-mini:latest', '26B', 79.2, 26, 17), model('ornith-1.5:35b', '35B, 3B active', 79, 25, 21), model('qwen3.6:35b', '35B, 3B active', 73.4, 25, 22)], drawing: [model('x/z-image-turbo:latest', '6B, photographs and text, Apache 2.0', 0, 14, 12.8), model('x/flux2-klein:4b', '4B, the fastest, Apache 2.0', 0, 8, 5.7)] },
   providers: [{ id: 'team', name: 'Team gateway', url: 'https://llm.acme.example', models: ['large', 'small'], key: true }],
 };
+// What two of the agents show, drawn as they are asked for.
+const IMAGES = [['b1', 0, 'Signing in with a passkey', 4], ['b2', 0, 'The account page lists a person\'s passkeys', 11], ['b3', 1, 'An upload that waits for the network', 26]].map(([id, at, title, minutes]) => ({ id, title, agent: AGENTS[at].id, project: AGENTS[at].app, task: AGENTS[at].name, at: NOW - minutes * MIN }));
+const LINES = { b1: ['Welcome back', 'Email', 'Sign in with a passkey'], b2: ['Your passkeys', 'MacBook Pro, added on December 3', 'Add a passkey'], b3: ['Holiday photos', 'Waiting for the network, 12 of 40 sent', 'Retry now'] };
+const picture = ([title, line, act]) => `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" font-family="-apple-system, system-ui, sans-serif"><rect width="1280" height="800" fill="#f4f5f7"/><rect width="1280" height="72" fill="#fff"/><circle cx="56" cy="36" r="14" fill="#2f6bed"/><text x="84" y="44" font-size="22" font-weight="700" fill="#14161a">Acme</text><rect x="360" y="190" width="560" height="400" rx="20" fill="#fff"/><text x="408" y="272" font-size="34" font-weight="700" fill="#14161a">${title}</text><rect x="408" y="320" width="464" height="68" rx="12" fill="#f4f5f7"/><text x="432" y="361" font-size="20" fill="#5b616b">${line}</text><rect x="408" y="436" width="464" height="68" rx="12" fill="#2f6bed"/><text x="640" y="478" font-size="22" font-weight="600" fill="#fff" text-anchor="middle">${act}</text></svg>`;
 const state = (loaded) => ({
   at: NOW, page: 'made-up', waiting: { acme: 1, home: 0, side: 0 }, all: ALL, projects: RELEASES, closing: {}, renaming: {}, renamed: {}, labels: {}, paces: {}, loaded: loaded ? [LOADED] : [], pace: { model: 'claude-opus-5-6', effort: 'high' },
+  images: IMAGES,
   cards: Object.fromEntries(Object.entries(TASKS).flatMap(([column, tasks]) => tasks.map((task) => [keyOf(task), { project: task[0], text: task[1], time: task[2], state: column, file: `${task[0]}/tasks/todo.md`, own: false }]))),
   kanban: Object.fromEntries(Object.entries(TASKS).map(([column, tasks]) => [column, tasks.map(keyOf)])), agents: AGENTS, linked: Object.fromEntries(AGENTS.map((one) => [one.key, one.id])),
   choices: {
@@ -125,6 +130,7 @@ const server = createServer((asked, answer) => {
   const send = (type, body) => { answer.writeHead(200, { 'Content-Type': type }); answer.end(body); };
   if (TYPES[path]) return send(TYPES[path], readFileSync(join(HOME, 'vendor', path)));
   if (path === 'logo.svg') return send('image/svg+xml', readFileSync(join(HOME, 'logo.svg')));
+  if (path.startsWith('image/')) return send('image/svg+xml', picture(LINES[path.slice(6)]));
   if (path === 'ci.json') return send('application/json', JSON.stringify(CI));
   if (path === 'setup.json') return send('application/json', JSON.stringify(SETUP));
   if (asked.method === 'POST' && path === 'screen') {
@@ -142,6 +148,7 @@ const server = createServer((asked, answer) => {
 const SHOTS = {
   agent: { height: 880, act: (page) => page.click('.column.wip .card').then(() => page.waitForTimeout(1500)) },
   ci: { view: 'ci', height: 1180 },
+  images: { view: 'images', height: 860 },
   launch: { height: 860, clip: { x: 0, y: 0, width: 800, height: 620 }, act: (page) => page.click('#apps .agent-row:has-text("API")') },
   models: { height: 860, loaded: true, clip: { x: 1024, y: 0, width: 576, height: 485 }, act: (page) => page.click('#pace') },
   phone: { phone: true, height: 780 },

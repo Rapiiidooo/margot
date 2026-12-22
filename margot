@@ -4,6 +4,7 @@
 # margot stop                  stops it, the agents going on
 # margot new <name> [folder]   makes a workspace, in workspaces/ without a folder
 # margot add <folder>          takes a folder that has a workspace.json
+# margot show <image> [title]  puts an image in the page's Images tab, for the owner to see
 # margot phone [name]          puts the page on your phone, through Tailscale, which may give this computer another name
 # margot phone off             takes it back to this computer alone
 set -uo pipefail
@@ -40,6 +41,9 @@ case "${1:-}" in
     stop
     start
     ;;
+  show)
+    python3 "$dir/images.py" "${@:2}"
+    ;;
   phone)
     verb=on
     [ "${2:-}" = off ] && verb=off && shift
@@ -50,7 +54,7 @@ case "${1:-}" in
     [ "$verb" = off ] || python3 "$dir/phone.py" serve "$port"
     ;;
   -*)
-    sed -n '2,8s/^# //p' "$0"
+    sed -n '2,9s/^# //p' "$0"
     exit 1
     ;;
   *)
