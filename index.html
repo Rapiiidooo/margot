@@ -618,7 +618,9 @@
   @container board (width <= 480px) {
     .top { column-gap: 6px } .corner { gap: 0 } #workspace { gap: 9px; padding-right: 4px }
     #pace { gap: 6px; padding: 0 6px } #pace:empty { width: 108px } #pace b, .local i { display: none } #pace .week { margin-left: -2px; color: var(--ink); font-weight: 560 }
-    #apps { gap: 0; margin-inline: -2.5px } #apps .agent-row { padding: 0 2.5px }
+    #apps { gap: 0 5px; margin-left: 0 } #apps .agent-row { margin: 0 -2.5px; padding: 0 2.5px }
+    /* Enough of them to fill the line go from one edge to the other, and those of a second line stand under them. */
+    #apps:has(> :nth-child(8)) { display: grid; grid-template-columns: repeat(auto-fit, 26px); justify-content: space-between }
   }
   @container (width <= 760px) {
     .heads { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 12px }
