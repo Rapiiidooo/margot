@@ -464,6 +464,9 @@
   #panel { position: fixed; z-index: 1; inset: 16px 16px 16px auto; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); width: var(--panel); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 48px rgb(0 0 0 / .5) }
   #panel[hidden] { display: none }
   #panel header { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--hair) }
+  /* As tall as the buttons, in the line's own height. */
+  #panel header > .tile { width: 32px; height: 32px; margin-block: 3px; border-radius: 10px }
+  #panel header > .tile svg { width: 18px; height: 18px }
   @container (width < 520px) { #panel header { gap: 5px } #panel header > .tile { margin-right: 6px } }
   /* The title gives its room first, the state last. */
   #panel h2 { flex: 0 99999 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
