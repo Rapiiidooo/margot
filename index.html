@@ -597,8 +597,8 @@
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
     nav { margin-top: 12px } nav::before { display: none } nav a { flex: 1; justify-content: center }
   }
-  /* The model's name gives way to the workspace's: its mark and the effort still say it. */
-  @container board (width <= 480px) { #pace b { display: none } #pace:empty { width: 94px } .local i { display: none } }
+  /* The model's name gives way to the workspace's: its mark and the effort still say it. The projects' icons close up, to hold on one line. */
+  @container board (width <= 480px) { #pace b { display: none } #pace:empty { width: 94px } .local i { display: none } #apps { gap: 0; margin-inline: -2.5px } #apps .agent-row { padding: 0 2.5px } }
   @container (width <= 760px) {
     .heads { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 12px }
     .heads h2 { grid-column: 1 }
