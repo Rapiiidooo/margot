@@ -519,11 +519,15 @@
   #reply button { display: grid; place-items: center; height: 38px; padding: 0; border: 0; border-radius: 10px; background: var(--high); color: var(--ink); font: inherit; font-size: 13px; font-weight: 560; user-select: none; -webkit-user-select: none }
   #reply button:active { background: var(--top) }
   #reply button svg { width: 18px }
-  #reply .line { display: flex; align-items: flex-end; gap: 8px }
+  #reply .line { position: relative; display: flex; align-items: flex-end; gap: 8px }
   #reply textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 132px; padding: 8px 12px; border: 0; border-radius: 12px; outline: 0; resize: none; field-sizing: content; background: rgb(255 255 255 / .07); color: inherit; font: inherit; line-height: 1.4 }
   #reply textarea::placeholder { color: var(--ink-3) }
   #reply .line button { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--margot); color: #fff }
   #reply .line button:disabled { opacity: .45 }
+  #reply .line #reply-mic { position: absolute; right: 53px; bottom: 5px; width: 30px; height: 30px; border-radius: 9px; background: none; color: var(--ink-2) }
+  #reply .line #reply-mic.listening { background: var(--margot); color: #fff; animation: breathe 1.8s ease-in-out infinite }
+  #reply .line #reply-mic[hidden] { display: none }
+  #reply textarea:not(:has(+ [hidden])) { padding-right: 42px }
   #reply p { padding: 0 2px; color: var(--wait); font-size: 13px; line-height: 1.4 }
   #reply p:empty { display: none }
   @media (pointer: coarse) {
@@ -633,7 +637,7 @@
   <form id="reply" aria-label="Reply to the agent">
     <p id="reply-said" role="status"></p>
     <div class="keys"></div>
-    <div class="line"><textarea id="reply-text" rows="1" placeholder="Message" aria-label="Message to the agent"></textarea><button id="reply-send" aria-label="Send"></button></div>
+    <div class="line"><textarea id="reply-text" rows="1" placeholder="Message" aria-label="Message to the agent"></textarea><button type="button" id="reply-mic" aria-label="Dictate the message" hidden></button><button id="reply-send" aria-label="Send"></button></div>
   </form>
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
@@ -1750,6 +1754,7 @@ function trust(mine, folder, renew, pace) {
     const v = makeView({ folder, pace });
     v.holder.hidden = false;
     onScreen = v;
+    $('reply-mic').hidden = true;
     v.resume();
     v.term.focus();
     let waiting = true;
@@ -1800,6 +1805,7 @@ function attach(mine) {
   $('reply-text').value = v.draft();
   $('reply-said').textContent = '';
   $('reply-send').disabled = !!v.sending;
+  $('reply-mic').hidden = !v.mic;
   // A message on its way is sent first.
   mine.leave = () => { if (v.sending) v.sending.finally(() => { if (onScreen !== v) v.pause(); }); else v.pause(); };
   v.resume();
@@ -1809,6 +1815,7 @@ function attach(mine) {
 // How the line of a prompt starts in Claude Code, Codex and Antigravity.
 const PROMPT = /^\s*[❯›>]\s/;
 const tight = (text) => text.replace(/\s+/g, '');
+const MICROPHONE = '<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>';
 // A view of an agent, of Claude Code opened in a folder to accept its trust prompt, or of a command of the setup, which runs once.
 function makeView(ask, into = $('screen')) {
   const css = getComputedStyle(document.documentElement);
@@ -1975,8 +1982,10 @@ function makeView(ask, into = $('screen')) {
   }, true);
   holder.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   holder.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); hand([...e.dataTransfer.files]); } });
-  if (WS.dictation && ask.agent && navigator.mediaDevices && !TOUCH) {  // A phone's keyboard dictates by itself.
-    view.mic = el('button', 'mic', svg('<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>', 'currentColor'));
+  const dictates = WS.dictation && ask.agent && navigator.mediaDevices;
+  if (dictates && TOUCH) view.mic = $('reply-mic');
+  else if (dictates) {
+    view.mic = el('button', 'mic', svg(MICROPHONE, 'currentColor'));
     view.mic.firstChild.setAttribute('width', 16);
     tip(view.mic, DICTATE);
     view.mic.setAttribute('aria-keyshortcuts', MAC ? 'Meta+Shift+D' : 'Control+Shift+D');
@@ -2071,18 +2080,28 @@ $('reply').querySelector('.keys').append(...[
 $('reply-send').append(turned(0));
 $('reply').onmousedown = (e) => { if (e.target !== $('reply-text')) e.preventDefault(); };  // The message keeps the keyboard.
 $('reply-text').oninput = () => onScreen?.keep($('reply-text').value);
+$('reply-mic').append(svg(MICROPHONE, 'currentColor'));
+$('reply-mic').onclick = () => { if (onScreen?.mic) dictate(onScreen); };
+$('reply-text').onpointerdown = () => listening?.stop();  // To write by hand.
 $('reply').onsubmit = async (e) => {
   e.preventDefault();
-  const v = onScreen, text = $('reply-text').value.trim();
-  if (!v || !text || v.sending) return;
+  const v = onScreen, last = speaking;
+  if (!v || v.sending || !last && !v.draft().trim()) return;
   $('reply-send').disabled = true;
-  const sent = await (v.sending = v.send(text));
+  let text = '';
+  const sent = await (v.sending = (async () => {
+    // The words just said come first.
+    last?.stop();
+    await Promise.race([last?.over, new Promise((go) => setTimeout(go, 3000))]);
+    text = v.draft().trim();
+    return !!text && v.send(text);
+  })());
   v.sending = null;
   if (sent) v.keep(v.draft().replace(text, '').trimStart());
-  if (onScreen !== v) return sent || say('the message was not sent, and waits under its agent');
+  if (onScreen !== v) return sent || !text || say('the message was not sent, and waits under its agent');
   $('reply-send').disabled = false;
   if (sent) $('reply-text').value = v.draft();
-  $('reply-said').textContent = sent ? '' : 'The agent did not take it: answer what it asks with the keys, then send.';
+  if (text) $('reply-said').textContent = sent ? '' : 'The agent did not take it: answer what it asks with the keys, then send.';
 };
 // A phone's keyboard covers the page without resizing it: the panel keeps to what is still in sight.
 function sight() {
@@ -2198,14 +2217,15 @@ function panel(s) {
 // Dictation runs on this computer: the page sends the microphone's sound to Margot, whose speech model answers with the words.
 const MAC = /Mac/.test(navigator.platform);
 const SHORTCUT = MAC ? '⌘⇧D' : 'Ctrl+Shift+D';
-const DICTATE = `Dictate (${SHORTCUT}): what you say goes to the prompt, unsent`;
-const HEARING = 'Listening, transcribed on this computer';
+const DICTATE = TOUCH ? 'Dictate the message' : `Dictate (${SHORTCUT}): what you say goes to the prompt, unsent`;
+const HEARING = TOUCH ? 'Listening…' : 'Listening, transcribed on this computer';
 const QUIET_MS = 30000;  // A microphone left open stops after this long without a word.
 const PCM = `registerProcessor('pcm', class extends AudioWorkletProcessor {
   process([input]) { if (input[0]) this.port.postMessage(Int16Array.from(input[0], (x) => Math.max(-1, Math.min(1, x)) * 32767)); return true; }
 });`;
 let pcm = '';
 let listening = null;
+let speaking = null;  // The same, until its last words have come.
 // Margot streams a dictation, or a download, as one JSON event per line.
 async function events(r, on) {
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -2216,22 +2236,41 @@ async function events(r, on) {
     for (const line of lines) if (line) await on(JSON.parse(line));
   }
 }
-// The line beside the microphone, which an error keeps for a few seconds.
+// The line beside the microphone, which an error keeps for a few seconds. On a phone, the empty message says it, and an error goes above the keys.
 function label(view, text, hold = 0) {
   clearTimeout(view.labelled);
-  view.heard.textContent = text;
-  view.heard.hidden = !text;
-  view.place();
+  if (TOUCH) {
+    $('reply-text').placeholder = !hold && text || 'Message';
+    $('reply-said').textContent = hold ? text : '';
+  } else {
+    view.heard.textContent = text;
+    view.heard.hidden = !text;
+    view.place();
+  }
   if (hold) view.labelled = setTimeout(() => label(view, ''), hold);
 }
 function dictate(view) {
   const was = listening;
   if (was) { was.stop(); if (was.view === view) return; }
   const lang = navigator.language || 'en-US';
-  const sound = new AudioContext();  // Made in the click, which lets it run.
+  // Made in the click, which lets it run. The speech models hear at 16 kHz, a third of what a phone would send.
+  const sound = new AudioContext(TOUCH ? { sampleRate: 16000 } : {});
   const reading = new AbortController();
   const queue = [];
-  let id = '', mic = null, pumping = 0, sending = null, quiet = 0, said = false, ended = false, missing = false;
+  let id = '', mic = null, pumping = 0, sending = null, quiet = 0, said = false, ended = false, missing = false, awake = null;
+  // On a phone the words go in the message as they come, after what it holds.
+  const field = $('reply-text');
+  let before = null;
+  const write = (words, final) => {
+    if (!TOUCH) { view.type(`${said ? ' ' : ''}${words}`); said = true; return; }
+    before ??= view.draft();
+    const text = `${before}${before && !/\s$/.test(before) ? ' ' : ''}${words}`;
+    if (final) before = text;
+    view.keep(text);
+    if (onScreen !== view) return;
+    field.value = text;
+    field.scrollTop = field.scrollHeight;
+  };
   const mute = () => mic?.getTracks().forEach((track) => track.stop());
   const flush = async () => {
     if (!queue.length || !id) return;
@@ -2248,6 +2287,7 @@ function dictate(view) {
     clearInterval(pumping);
     mute();
     sound.close().catch(() => {});
+    awake?.release();
     if (listening === run) listening = null;
     view.mic.classList.remove('listening');
     tip(view.mic, DICTATE);
@@ -2281,6 +2321,8 @@ function dictate(view) {
       return fail(e.name === 'NotAllowedError' ? 'The browser may not use the microphone: allow it for this page' : e.name === 'NotFoundError' ? 'No microphone found' : `The microphone did not open: ${e.message}`);
     }
     if (ended) return mute();
+    // A phone that nobody touches turns off, and stops the page.
+    if (TOUCH) navigator.wakeLock?.request('screen').then((lock) => { awake = lock; if (ended) lock.release(); }, () => {});
     pumping = setInterval(() => { sending ||= flush().finally(() => { sending = null; }); }, 100);
     label(view, HEARING);
     hush();
@@ -2288,20 +2330,30 @@ function dictate(view) {
   const on = async (e) => {
     if (reading.signal.aborted) return;
     if (e.state === 'preparing') label(view, 'Preparing dictation, once');
-    else if (e.state === 'listening') await open();
+    else if (e.state === 'listening') { if (!TOUCH) await open(); }
     else if (e.missing) missing = true;
     else if (e.error) fail(e.error);
     else if (typeof e.final === 'string') {
       const words = e.final.trim();
-      if (words) { view.type(`${said ? ' ' : ''}${words}`); said = true; }
+      if (words) write(words, true);
       if (!ended) { label(view, HEARING); hush(); }
-    } else if (typeof e.heard === 'string' && !ended) { label(view, e.heard.trim() || HEARING); hush(); }
+    } else if (typeof e.heard === 'string' && !ended) {
+      const words = e.heard.trim();
+      if (TOUCH && words) write(words);
+      else label(view, words || HEARING);
+      hush();
+    }
   };
   view.mic.classList.add('listening');
-  tip(view.mic, `Stop dictating (${SHORTCUT})`);
-  label(view, '');
-  view.term.focus();
-  (async () => {
+  tip(view.mic, TOUCH ? 'Stop dictating' : `Stop dictating (${SHORTCUT})`);
+  label(view, TOUCH ? 'Opening the microphone…' : '');
+  if (TOUCH) {
+    field.blur();
+    field.readOnly = true;
+    open();  // At once, as a network takes its time: the first words wait for Margot.
+  } else view.term.focus();
+  speaking = run;
+  run.over = (async () => {
     try {
       const r = await post('/dictate', { lang, rate: sound.sampleRate }, reading.signal);
       if (!r.ok) throw new Error(r.status);
@@ -2311,6 +2363,7 @@ function dictate(view) {
     } catch {
       if (!reading.signal.aborted) fail('Dictation stopped: Margot did not answer');
     }
+    if (speaking === run) { speaking = null; field.readOnly = false; }
     if (missing && !reading.signal.aborted) offer(view, lang);
   })();
 }
@@ -2318,8 +2371,8 @@ function dictate(view) {
 async function offer(view, lang) {
   const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || lang;
   const text = WS.dictation === 'apple'
-    ? 'Dictation runs on this Mac with Apple\'s speech model, which macOS downloads once. What you say never leaves the Mac.'
-    : 'Dictation runs on this computer with Vosk\'s speech model, which Margot downloads once, about 50 MB. What you say never leaves the computer.';
+    ? 'Dictation runs on your Mac with Apple\'s speech model, which macOS downloads once. What you say goes nowhere else.'
+    : 'Dictation runs on your computer with Vosk\'s speech model, which Margot downloads once, about 50 MB. What you say goes nowhere else.';
   if (!(await ask({ head: `Download the speech model for ${name}?`, text, yes: 'Download' }))) return;
   view.mic.disabled = true;
   label(view, 'Downloading the speech model');
@@ -2846,7 +2899,7 @@ read().then(async () => {
   if (was) await show(JSON.parse(was));
   if (now && (!TOUCH && !localStorage.getItem('margot:setup') || Object.keys(now.choices.model).every((id) => now.choices.off[id]))) openSetup();
 }); setInterval(() => { fresh(); aging(); timing(); }, 1000);
-document.addEventListener('visibilitychange', () => { read(); readCi(); if (!document.hidden) onScreen?.again(); });
+document.addEventListener('visibilitychange', () => { read(); readCi(); if (!document.hidden) onScreen?.again(); else if (TOUCH) listening?.stop(); });
 </script>
 </body>
 </html>
