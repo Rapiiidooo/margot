@@ -14,7 +14,7 @@ from pathlib import Path
 
 import dictation
 import hosted
-import images
+import media
 import phone
 import register
 import setup
@@ -31,7 +31,7 @@ FILES["/logo.svg"] = ("image/svg+xml", (HERE / "logo.svg").read_bytes())
 FILES["/icon.png"] = ("image/png", (HERE / "icon.png").read_bytes())
 FILES["/manifest.json"] = ("application/manifest+json", (HERE / "manifest.json").read_bytes())
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
-VIEWS = ("ci", "releases", "tasks", "images")
+VIEWS = ("ci", "releases", "tasks", "media")
 NAME_MAX = 40
 # The workspace a first start makes, so that the page opens on its setup.
 FIRST = "Home"
@@ -75,7 +75,7 @@ def state(workspace):
     """A workspace's state, and for each of them how many agents wait for the owner."""
     prune()
     waiting = {one.id: sum(a["status"] == "waiting" for a in one.agents()) for one in WORKSPACES.values()}
-    return json.dumps({**workspace.state(), "images": images.listed(workspace.id), "loaded": loaded(), "waiting": waiting, "all": every(), "page": PAGE_VERSION}).encode()
+    return json.dumps({**workspace.state(), "media": media.listed(workspace.id), "loaded": loaded(), "waiting": waiting, "all": every(), "page": PAGE_VERSION}).encode()
 
 
 def loaded():
@@ -165,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
             "agent/stop": lambda a: at.stop_agent(a["agent"]),
             "agent/close": lambda a: ended(a["agent"], at.close_agent(a["agent"])),
             "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
-            "images/remove": lambda a: images.remove(at.id, a["ids"]),
+            "media/remove": lambda a: media.remove(at.id, a["ids"]),
             "local/stop": lambda a: stop_model(a["model"], a["agents"]),
             "local/play": lambda a: setup.load(a["model"]),
         }
@@ -294,9 +294,15 @@ class Handler(BaseHTTPRequestHandler):
         if at and path == "ci.json":
             return self.answer(json.dumps(at.ci()).encode(), "application/json")
         if at and path.startswith("image/"):
-            found = images.find(at.id, path.removeprefix("image/"))
-            return self.send_image(*found) if found else self.send_error(404)
+            found = media.find(at.id, path.removeprefix("image/"))
+            return self.send_file(*found) if found else self.send_error(404)
         view, _, agent = path.partition("/")
+        if view == "images" and "/" not in agent:
+            # The first name of Media, which an open page or a bookmark may still ask for.
+            self.send_response(302)
+            self.send_header("Location", "/" + "/".join(filter(None, [at and at.id, "media", agent])))
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
         if not path or view in VIEWS and "/" not in agent:
             # The page reads the view and the agent of its address by itself. Without a workspace in the address, the one opened last, which the page names in a cookie.
             last = re.search(r"workspace=([a-z0-9-]+)", self.headers.get("Cookie", ""))
@@ -317,23 +323,41 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def send_image(self, data, kind):
-        """Sends an image, which its address names for good, so that a browser asks for it once and no other site shows it."""
-        self.send_response(200)
+    def send_file(self, file, kind):
+        """Sends an image or a video, whole or the part asked for, without which Safari plays no video. Its address names it for good, so that a browser asks for it once, and no other site shows it."""
+        size = file.stat().st_size
+        asked = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        first, last = asked.groups() if asked else ("", "")
+        start = int(first) if first else max(size - int(last), 0) if last else 0
+        end = min(int(last), size - 1) if first and last else size - 1
+        if start > end:
+            return self.send_error(416)
+        self.send_response(206 if first or last else 200)
         self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        if first or last:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.send_header("Cache-Control", "private, max-age=31536000, immutable")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            with file.open("rb") as source:
+                source.seek(start)
+                left = end - start + 1
+                while left and (part := source.read(min(left, 1 << 20))):
+                    self.wfile.write(part)
+                    left -= len(part)
+        except ConnectionError:  # A browser lets a video go as soon as it has enough of it.
+            pass
 
     def log_message(self, *args):
         pass
 
 
 class Server(ThreadingHTTPServer):
-    request_queue_size = 128  # The five of http.server let connections drop, and a tab of images opens more at once.
+    request_queue_size = 128  # The five of http.server let connections drop, and a tab of videos opens more at once.
 
 
 if __name__ == "__main__":

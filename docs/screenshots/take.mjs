@@ -39,7 +39,7 @@ const server = createServer((asked, answer) => {
 const SHOTS = {
   agent: { height: 880, act: (page) => page.click('.column.wip .card').then(() => page.waitForTimeout(1500)) },
   ci: { view: 'ci', height: 1180 },
-  images: { view: 'images', height: 860 },
+  images: { view: 'media', height: 860 },
   launch: { height: 860, clip: { x: 0, y: 0, width: 800, height: 620 }, act: (page) => page.click('#apps .agent-row:has-text("API")') },
   models: { height: 860, loaded: true, clip: { x: 1024, y: 0, width: 576, height: 485 }, act: (page) => page.click('#pace') },
   phone: { phone: true, height: 780 },

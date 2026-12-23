@@ -53,7 +53,7 @@
   /* A run under way lights the CI tab, in amber when it waits for an approval. */
   #ci-n:is(.going, .needs)::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 1px; border-radius: 50%; background: var(--live); animation: breathe 1.8s ease-in-out infinite }
   #ci-n.needs::before { background: var(--wait) }
-  @container board (width < 2488px) { main:not([data-view=ci]) #ci, main:not([data-view=releases]) #themes, main:not([data-view=tasks]) #tasks, main:not([data-view=images]) #images { display: none } }
+  @container board (width < 2488px) { main:not([data-view=ci]) #ci, main:not([data-view=releases]) #themes, main:not([data-view=tasks]) #tasks, main:not([data-view=media]) #media { display: none } }
   .fresh { grid-area: note; justify-self: end; min-width: 0; color: var(--ink-2); font-size: 13px; text-align: right }
   #logo { position: relative }
   /* Its edge closes in the ten seconds between two readings, and each reading lights it. */
@@ -203,22 +203,26 @@
     #ci .ended .took { display: none }
   }
 
-  /* Images: what the agents show, a section for each conversation, and one image at a time over the whole window. */
-  #images { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; container-type: inline-size }
-  #images header { display: flex; align-items: center; gap: 12px; padding: 13px 16px 11px 24px }
-  #images header .tile { width: 28px; height: 28px; border-radius: 9px }
-  #images header .tile svg { width: 16px; height: 16px }
-  #images h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  #images header p { flex: none; color: var(--ink-3); font-size: 13px }
-  #images .nothing { padding: 14px 24px 16px; color: var(--ink-3); font-size: 13.5px }
-  #images ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 18px 16px; padding: 0 24px 22px }
-  #images li { list-style: none; min-width: 0; border-radius: 12px }
-  #images a { display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 12px; background: var(--high); box-shadow: 0 0 0 1px var(--hair); cursor: zoom-in }
-  #images a:hover { box-shadow: 0 0 0 1px var(--top) }
-  #images a:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
-  #images img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 0 }
-  #images li p { margin: 8px 2px 0; font-size: 13.5px; overflow-wrap: anywhere }
-  #images .age { margin-left: 7px; color: var(--ink-3); font-size: 12.5px }
+  /* Media: what the agents show, a section for each conversation, and one at a time over the whole window. */
+  #media { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; container-type: inline-size }
+  #media header { display: flex; align-items: center; gap: 12px; padding: 13px 16px 11px 24px }
+  #media header .tile { width: 28px; height: 28px; border-radius: 9px }
+  #media header .tile svg { width: 16px; height: 16px }
+  #media h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #media header p { flex: none; color: var(--ink-3); font-size: 13px }
+  #media .nothing { padding: 14px 24px 16px; color: var(--ink-3); font-size: 13.5px }
+  #media ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 18px 16px; padding: 0 24px 22px }
+  #media li { list-style: none; min-width: 0; border-radius: 12px }
+  #media a { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 12px; background: var(--high); box-shadow: 0 0 0 1px var(--hair); cursor: zoom-in }
+  #media a:hover { box-shadow: 0 0 0 1px var(--top) }
+  #media a:focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
+  #media a.video { cursor: pointer }
+  #media :is(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 0 }
+  /* A video shows its first image, with how long it lasts. */
+  #media .lasts { position: absolute; left: 9px; bottom: 9px; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 7px; border-radius: 12px; background: rgb(0 0 0 / .7); color: #fff; font-size: 12.5px }
+  #media .lasts svg { width: 14px; height: 14px }
+  #media li p { margin: 8px 2px 0; font-size: 13.5px; overflow-wrap: anywhere }
+  #media .age { margin-left: 7px; color: var(--ink-3); font-size: 12.5px }
   /* Two quick taps on an arrow go two further, where Safari would zoom. */
   #viewer { inset: 0; width: auto; height: auto; max-width: none; max-height: none; padding: 0; border: 0; overflow: hidden; touch-action: manipulation; background: var(--page); color: var(--ink) }
   #viewer:popover-open { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) }
@@ -227,13 +231,16 @@
   #viewer header span { flex: none; margin: 0 8px; color: var(--ink-3); font-size: 13px }
   #viewer div { display: grid; grid-template-columns: minmax(0, 1fr); overflow: auto; outline: 0 }
   #viewer img { max-width: 100%; margin: auto }
+  #viewer div:has(video) { grid-template-rows: minmax(0, 1fr) }
+  #viewer video { max-width: 100%; max-height: 100%; margin: auto; outline: 0 }
+  #viewer div p { margin: auto; padding: 20px; color: var(--ink-2) }
   #viewer img.fitted { cursor: zoom-in }
   #viewer img.whole { max-width: none; cursor: zoom-out }
-  :is(#images, #viewer) header button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer }
-  :is(#images, #viewer) header button:hover { background: var(--high); color: var(--ink) }
-  :is(#images, #viewer) header button:focus-visible { outline: 2px solid var(--you) }
+  :is(#media, #viewer) header button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer }
+  :is(#media, #viewer) header button:hover { background: var(--high); color: var(--ink) }
+  :is(#media, #viewer) header button:focus-visible { outline: 2px solid var(--you) }
   #viewer header button:disabled { opacity: .3; cursor: default }
-  #images header button { margin-left: auto }
+  #media header button { margin-left: auto }
 
   .top ul { padding: 0 }
   .lives:has(#agents:empty) { display: none }
@@ -622,8 +629,8 @@
   .arrived :is(.card, .project, .lives .agent-row, #margot, #pace) { animation: arrive .3s ease-out }
   @keyframes arrive { from { opacity: 0 } }
 
-  /* A workspace without a repository has no CI and no releases. Without an image either, it is bare: nothing sits beside its tasks, in any window. */
-  .solo :is(nav a[data-view=ci], nav a[data-view=releases], #ci, #themes), .bare #gutter, .bare main[data-view=images] #tasks { display: none !important }
+  /* A workspace without a repository has no CI and no releases. Without anything to show either, it is bare: nothing sits beside its tasks, in any window. */
+  .solo :is(nav a[data-view=ci], nav a[data-view=releases], #ci, #themes), .bare #gutter, .bare main[data-view=media] #tasks { display: none !important }
 
   .changed { animation: flash 2.4s ease-out }
   @keyframes flash { from { background: rgb(54 113 254 / .22) } }
@@ -632,7 +639,7 @@
   @container (max-width: 700px) { #apps b { position: absolute; width: 1px; clip-path: inset(50%) } }
   @media (width >= 2520px) {
     body:not([data-agent]) .top { zoom: 1.2 }
-    @container board (width > 480px) { #ci, #themes, #images { zoom: 1.08; gap: calc(16px / 1.08); margin-top: calc(16px / 1.08) } }
+    @container board (width > 480px) { #ci, #themes, #media { zoom: 1.08; gap: calc(16px / 1.08); margin-top: calc(16px / 1.08) } }
   }
   /* Side by side, Tasks always shows and its tab goes: the view chosen last among the others fills the left.
      Without that tab the first line has room for the projects, and the rules stand up, after the workspace and after its views. */
@@ -640,8 +647,8 @@
     main { display: grid; grid-template-columns: var(--releases, clamp(1260px, 30%, 1500px)) 16px minmax(0, 1fr); align-items: start }
     .bare main { grid-template-columns: minmax(0, 1fr) }
     .top { grid-column: 1 / -1 }
-    main:not([data-left=ci]) #ci, main:not([data-left=releases]) #themes, main:not([data-left=images]) #images, body:not(.bare) nav a[data-view=tasks] { display: none }
-    main[data-view=tasks][data-left=ci] nav a[data-view=ci], main[data-view=tasks][data-left=releases] nav a[data-view=releases], main[data-view=tasks][data-left=images] nav a[data-view=images] { background: var(--high); color: var(--ink) }
+    main:not([data-left=ci]) #ci, main:not([data-left=releases]) #themes, main:not([data-left=media]) #media, body:not(.bare) nav a[data-view=tasks] { display: none }
+    main[data-view=tasks][data-left=ci] nav a[data-view=ci], main[data-view=tasks][data-left=releases] nav a[data-view=releases], main[data-view=tasks][data-left=media] nav a[data-view=media] { background: var(--high); color: var(--ink) }
     #tasks, #gutter { position: sticky; top: 16px }
     #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
     .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
@@ -688,7 +695,7 @@
     .track { --cols: 1fr 1fr 1.25fr 1fr 1.6fr }
     .pill { font-size: 12.5px; padding: 0 9px 0 8px; gap: 6px }
     .live { font-size: 12.5px; gap: 6px } .live small { font-size: 12px } .staging small { display: none }
-    #images header { padding-inline: 14px 8px } #images ul { padding-inline: 14px }
+    #media header { padding-inline: 14px 8px } #media ul { padding-inline: 14px }
   }
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 </style>
@@ -698,7 +705,7 @@
 <main id="board" aria-busy="true">
   <section class="top" aria-label="Workspace and agents">
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
-    <nav aria-label="Views"><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a><a data-view="images">Images <span id="images-n"></span></a></nav>
+    <nav aria-label="Views"><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a><a data-view="media">Media <span id="media-n"></span></a></nav>
     <p class="fresh" id="fresh" role="status"></p>
     <div class="corner"><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
     <ul id="apps" aria-label="Start a task in a project"></ul>
@@ -706,8 +713,8 @@
   </section>
   <div id="ci"></div>
   <div id="themes"></div>
-  <div id="images"></div>
-  <div id="gutter" role="separator" aria-orientation="vertical" aria-controls="ci themes images" tabindex="0"></div>
+  <div id="media"></div>
+  <div id="gutter" role="separator" aria-orientation="vertical" aria-controls="ci themes media" tabindex="0"></div>
   <div id="tasks"><div class="kanban" id="kanban"></div></div>
 </main>
 </div>
@@ -1455,7 +1462,7 @@ $('themes').append(...WS.themes.map(({ name, projects }) => ghost('section', '',
   ...projects.map((_, i) => el('div', 'project', el('div', 'row', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))), bone('72px', 22, 11), bone(`${88 - i * 9}%`, 10)))))));
 $('ci').append(ghost('section', '', el('header', '', el('h2', '', 'Under way')), ...[0, 1].map((i) => el('div', 'run', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))),
   el('span', '', bone(`${62 - i * 14}%`, 11), bone(`${78 - i * 20}%`, 26)), el('span', '', bone('100%', 14), bone('100%', 4))))));
-$('images').append(ghost('section', '', el('header', '', bone('28px', 28, 9), bone('150px', 12)), el('ul', '', ...[0, 1, 2].map(() => el('li', '', bone('100%', 165, 12), el('p', '', bone('70%', 11)))))));
+$('media').append(ghost('section', '', el('header', '', bone('28px', 28, 9), bone('150px', 12)), el('ul', '', ...[0, 1, 2].map(() => el('li', '', bone('100%', 165, 12), el('p', '', bone('70%', 11)))))));
 $('margot').append(face(app(WS.own)));
 // A project's button starts a task there.
 $('apps').append(...WS.starts.map((id) => {
@@ -1649,16 +1656,37 @@ function kanban(s) {
 const CROSS = '<path d="m5 5 8 8M13 5l-8 8"/>';
 const BIN = '<path d="M3.5 5.2h11M7 5V3.4h4V5M5 5.2l.6 9.4h6.8l.6-9.4M7.7 8v4M10.3 8v4"/>';
 let pictured = '';
-$('images').onanimationend = (e) => e.target.classList.remove('changed');  // Once is enough, whatever view the owner comes back from.
-// The images that agents show with `margot show`, by the conversation each comes from, the last one first. The tab counts those this browser has not shown yet.
+$('media').onanimationend = (e) => e.target.classList.remove('changed');  // Once is enough, whatever view the owner comes back from.
+const PLAY = '<path fill="currentColor" d="M6 4.2v9.6l7.6-4.8z"/>';
+const counted = (all) => {
+  const videos = all.filter((one) => one.kind === 'video').length;
+  return [all.length - videos && many(all.length - videos, 'image', 'images'), videos && many(videos, 'video', 'videos')].filter(Boolean).join(' and ');
+};
+// A video asks for its first image once it comes near the window, as an image does by itself.
+const coming = new IntersectionObserver((all) => { for (const { isIntersecting, target } of all) if (isIntersecting) { target.preload = 'metadata'; coming.unobserve(target); } }, { rootMargin: '300px' });
+function thumb(one) {
+  const src = url(`/image/${one.id}`);
+  const a = el('a', one.kind === 'video' ? 'video' : '');
+  Object.assign(a, { href: src, target: '_blank', ariaLabel: one.title });
+  if (one.kind === 'video') {
+    const video = Object.assign(el('video'), { src: `${src}#t=0.1`, muted: true, playsInline: true, preload: 'none' });
+    const lasts = el('span', 'lasts', svg(PLAY, 'none'));
+    video.onloadedmetadata = () => { if (video.duration && Number.isFinite(video.duration)) lasts.append(`${Math.floor(video.duration / 60)}:${String(Math.floor(video.duration % 60)).padStart(2, '0')}`); };
+    coming.observe(video);
+    a.append(video, lasts);
+  } else a.append(Object.assign(el('img'), { src, alt: '', loading: 'lazy' }));
+  a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); look(a); };
+  return a;
+}
+// What agents show with `margot show`, by the conversation it comes from, the last first. The tab counts what this browser has not shown yet.
 function gallery(s) {
-  const seen = memo.get('images', 0);
-  beside(s.images.length);
-  if (s.images.length && $('images').checkVisibility()) memo.set('images', s.images[0].at);
-  $('images-n').textContent = s.images.filter((one) => one.at > memo.get('images', 0)).length || '';
-  tip($('images-n'), 'Images you have not seen yet');
+  const seen = memo.get('media', 0);
+  beside(s.media.length);
+  if (s.media.length && $('media').checkVisibility()) memo.set('media', s.media[0].at);
+  $('media-n').textContent = s.media.filter((one) => one.at > memo.get('media', 0)).length || '';
+  tip($('media-n'), 'Not seen yet');
   const parts = new Map();
-  for (const one of s.images) {
+  for (const one of s.media) {
     const id = one.agent || keyOf(one.project, one.task);
     // Its card's title and project, which the owner may have changed since.
     const card = s.cards[one.agent && Object.keys(s.linked).find((key) => s.linked[key] === one.agent)];
@@ -1669,43 +1697,48 @@ function gallery(s) {
   const drawn = JSON.stringify([...parts.values()]);
   if (drawn === pictured) return;
   pictured = drawn;
-  $('images').replaceChildren(...[...parts.values()].map(({ on, name, all }) => {
+  $('media').replaceChildren(...[...parts.values()].map(({ on, name, all }) => {
     const bin = el('button', '', svg(BIN, 'currentColor'));
     bin.firstChild.setAttribute('width', 18);
-    tip(bin, all.length > 1 ? 'Remove these images' : 'Remove this image');
+    tip(bin, `Remove ${counted(all)}`);
     bin.onclick = async () => {
-      if (await ask({ head: `Remove ${many(all.length, 'image', 'images')}?`, text: `Those of “${name}” leave this page for good.`, yes: 'Remove' })) send('/images/remove', { ids: all.map((one) => one.id) });
+      if (await ask({ head: `Remove ${counted(all)}?`, text: `What “${name}” shows leaves this page for good.`, yes: 'Remove' })) send('/media/remove', { ids: all.map((one) => one.id) });
     };
-    return el('section', '', el('header', '', tile(app(on)), el('h2', '', name), el('p', '', many(all.length, 'image', 'images')), bin), el('ul', '', ...all.map((one) => {
-      const img = el('img');
-      Object.assign(img, { src: url(`/image/${one.id}`), alt: one.title, loading: 'lazy' });
-      const a = el('a', '', img);
-      Object.assign(a, { href: img.src, target: '_blank' });
-      a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); look(a); };
-      return el('li', seen && one.at > seen ? 'changed' : '', a, el('p', '', one.title, age(one.at)));
-    })));
+    return el('section', '', el('header', '', tile(app(on)), el('h2', '', name), el('p', '', counted(all)), bin), el('ul', '', ...all.map((one) => el('li', seen && one.at > seen ? 'changed' : '', thumb(one), el('p', '', one.title, age(one.at))))));
   }));
-  if (!parts.size) $('images').append(el('section', '', el('p', 'nothing', 'No image yet: an agent puts one here with margot show <image> "<title>".')));
+  if (!parts.size) $('media').append(el('section', '', el('p', 'nothing', 'Nothing yet: an agent puts an image or a video here with margot show <file> "<title>".')));
 }
-// One image over the whole window, at the size that fits, then at its own on a click.
+// One over the whole window: an image at the size that fits, then at its own on a click, or a video with its controls.
 function look(a) {
-  const all = [...$('images').querySelectorAll('a')];
+  const all = [...$('media').querySelectorAll('a')];
   const at = all.indexOf(a);
   const box = $('viewer');
-  const title = a.firstChild.alt;
-  const img = el('img');
-  Object.assign(img, { src: a.href, alt: title, onload: () => { if (img.naturalWidth > img.width) img.classList.add('fitted'); }, onclick: () => { if (img.matches('.fitted')) img.classList.toggle('whole'); } });
-  const stage = el('div', '', img);
+  const title = a.ariaLabel;
+  const video = a.matches('.video') && el('video');
+  const img = !video && el('img');
+  const cannot = () => stage.replaceChildren(el('p', '', 'This browser cannot play it: an MP4 in H.264 plays everywhere.'));
+  // Safari says no error of a video it cannot decode: its length falls to 0.
+  if (video) Object.assign(video, { src: a.href, controls: true, playsInline: true, onerror: cannot, ondurationchange: () => { if (video.duration === 0) cannot(); } });
+  else Object.assign(img, { src: a.href, alt: title, onload: () => { if (img.naturalWidth > img.width) img.classList.add('fitted'); }, onclick: () => { if (img.matches('.fitted')) img.classList.toggle('whole'); } });
+  const stage = el('div', '', video || img);
   stage.tabIndex = -1;  // The keyboard scrolls it.
   const button = (path, text, act) => { const b = el('button', '', svg(path, 'currentColor')); b.firstChild.setAttribute('width', 18); b.disabled = !act; b.onclick = act; return tip(b, text); };
   const to = (next) => next && (() => look(next));
   box.replaceChildren(el('header', '', el('b', '', title), el('span', '', `${at + 1} / ${all.length}`), button('<path d="M11 4.5 6.5 9l4.5 4.5"/>', 'The one before', to(all[at - 1])), button('<path d="M7 4.5 11.5 9 7 13.5"/>', 'The next one', to(all[at + 1])), button(CROSS, 'Close', () => box.hidePopover())), stage);
   box.setAttribute('aria-label', title);
   stage.onclick = (e) => { if (e.target === stage) box.hidePopover(); };
-  box.onkeydown = (e) => { const next = { ArrowLeft: all[at - 1], ArrowRight: all[at + 1] }[e.key]; if (next) { e.preventDefault(); look(next); } };
+  // A video that has the keyboard takes the arrows and the space for itself.
+  box.onkeydown = (e) => {
+    if (e.target === video) return;
+    const next = { ArrowLeft: all[at - 1], ArrowRight: all[at + 1] }[e.key];
+    if (next) { e.preventDefault(); look(next); }
+    if (e.key === ' ' && video && e.target === stage) { e.preventDefault(); if (video.paused) video.play(); else video.pause(); }
+  };
   if (!box.matches(':popover-open')) box.showPopover();
   stage.focus();
+  if (video) video.play().catch(() => {});
 }
+$('viewer').ontoggle = (e) => { if (e.newState === 'closed') $('viewer').replaceChildren(); };  // A video would go on out of sight.
 const CHECK = '<path d="m4 9.5 3.4 3.4L14 6"/>';
 const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>';
 // Closing a task that comes from a repository's files takes an agent.
@@ -3136,7 +3169,7 @@ function fresh() {
   const text = late ? 'Margot is stopped: run margot' : notice;
   if ($('fresh').textContent !== text) $('fresh').textContent = text;
 }
-const busy = () => held || heldColumn || composing || editing || setupOf.running || $('launch').matches(':popover-open') || document.querySelector('.column input');
+const busy = () => held || heldColumn || composing || editing || setupOf.running || $('launch').matches(':popover-open') || $('viewer').matches(':popover-open') || document.querySelector('.column input');
 function gleam() {
   for (const a of logo.getAnimations({ subtree: true })) { a.currentTime = 0; a.play(); }
   if (!$('workspace').querySelector('.elsewhere')) tip($('workspace'), `Change workspace, last read at ${new Date(last).toLocaleTimeString('en-GB')}`);
@@ -3153,7 +3186,7 @@ async function read() {
   timer = setTimeout(read, 10000);
 }
 // The address names the view, then the agent open in it by its id, which a task keeps when it is renamed.
-const VIEWS = WS.themes.length ? ['releases', 'ci', 'tasks', 'images'] : ['tasks', 'images'];
+const VIEWS = WS.themes.length ? ['releases', 'ci', 'tasks', 'media'] : ['tasks', 'media'];
 const address = (view, agent) => url(`/${view}${agent ? `/${agent}` : ''}`);
 const addressed = () => location.pathname.match(new RegExp(`^(?:/${WS.id})?/(${VIEWS.join('|')})(?:/([\\w-]*))?$`))?.slice(1) || [];
 // Each address is a step of the browser's history. On a phone the agents share one, whichever is shown, so that going back closes it.
@@ -3169,11 +3202,11 @@ function reopen(id) {
   hide();
   say('that agent has gone: its task was closed, or started over');
 }
-// What a wide window shows beside Tasks: the view chosen last among the others, or without a repository its images, once it has `some`.
+// What a wide window shows beside Tasks: the view chosen last among the others, or without a repository its media, once it has `some`.
 function beside(some) {
   const bare = !WS.themes.length && !some;
   document.body.classList.toggle('bare', bare);
-  $('board').dataset.left = bare ? $('board').dataset.view : WS.themes.length ? memo.get('left', 'releases') : 'images';
+  $('board').dataset.left = bare ? $('board').dataset.view : WS.themes.length ? [memo.get('left'), 'releases'].find((one) => VIEWS.includes(one)) : 'media';
 }
 // A workspace's root opens the view seen last, under its own address.
 function view() {
@@ -3183,7 +3216,7 @@ function view() {
   memo.set('view', id);
   if (id !== 'tasks') memo.set('left', id);
   $('board').dataset.view = id;
-  beside(now ? now.images.length : memo.get('images', 0));  // Until the first reading, as the last visit saw it.
+  beside(now ? now.media.length : memo.get('media', 0));  // Until the first reading, as the last visit saw it.
   for (const a of document.querySelectorAll('nav a')) a.dataset.view === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   readCi();
   if (now) gallery(now);

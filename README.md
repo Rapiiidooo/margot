@@ -10,13 +10,13 @@ The colleague who knows where everything stands: one local page per workspace, w
 margot                       # opens http://localhost:4790, and starts it when it isn't running: the first time, with a workspace, Home
 margot new "Work"            # makes a workspace in workspaces/, or in the folder given after the name
 margot add <folder>          # takes a folder that has a workspace.json
-margot show <image> "Title"  # puts an image in the page's Images tab, for an agent that has one to show
+margot show <file> "Title"   # puts an image or a video in the page's Media tab, for an agent that has one to show
 margot restart               # after an edit of Margot or of a workspace.json: the open pages reload by themselves
 margot stop                  # stops it, the agents going on
 margot phone [name]          # puts the page on your phone, through Tailscale, and margot phone off takes it back
 ```
 
-`margot.py` serves the pages on this computer alone, `phone.py` takes them to the owner's phone, `workspace.py` holds the tasks and the agents of one, `setup.py` knows what the agents need on this computer, `catalog.py` the local models worth one and `limits.py` what is left of the week on each plan, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, `images.py` keeps the images that agents show, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
+`margot.py` serves the pages on this computer alone, `phone.py` takes them to the owner's phone, `workspace.py` holds the tasks and the agents of one, `setup.py` knows what the agents need on this computer, `catalog.py` the local models worth one and `limits.py` what is left of the week on each plan, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, `media.py` keeps the images and the videos that agents show, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
 
 ## Install
 
@@ -39,7 +39,7 @@ A folder with a `workspace.json`. Only `name` is required. The last line of the 
 - `take_role`: the words that give an agent its project, with `{id}`. Without it, the agent is told to read its folder's AGENTS.md. `role` says it for one project.
 - `language`: the one its agents answer in. `mark`: its logo, as a `viewBox` and a `path`, or an `icon` and a `color` of the same names as a project's.
 
-A project with a `base` branch is a repository: it takes a line in Releases, under its `theme`, and its trackers feed the board. `live` is the branch or `live_tag` the tag that its users have, `deploy` the workflow that releases it, `version` the file that names its version or `run_version` a form with `{number}`, `staging` the site that `base` deploys, `prose` a repository whose Markdown is the product, and `to_release` the words for what waits after `base`. A workflow run under way on GitHub hangs under the stop it works for: Live for `live`, Staging or To release for `base`, To merge for any other branch. It shows its time so far against the median of the last five successes of its workflow, the line unfolded links to it, and a click on it opens CI. A workspace without a repository has Tasks and Images alone. A page wide enough, the agent's panel left out, shows Tasks beside CI, Releases or Images, whichever tab was chosen last, or beside Images in a workspace without a repository, once it has an image: the bar between them sets the width of the left one, kept for each workspace as a share of the board, and a double click gives back the automatic one.
+A project with a `base` branch is a repository: it takes a line in Releases, under its `theme`, and its trackers feed the board. `live` is the branch or `live_tag` the tag that its users have, `deploy` the workflow that releases it, `version` the file that names its version or `run_version` a form with `{number}`, `staging` the site that `base` deploys, `prose` a repository whose Markdown is the product, and `to_release` the words for what waits after `base`. A workflow run under way on GitHub hangs under the stop it works for: Live for `live`, Staging or To release for `base`, To merge for any other branch. It shows its time so far against the median of the last five successes of its workflow, the line unfolded links to it, and a click on it opens CI. A workspace without a repository has Tasks and Media alone. A page wide enough, the agent's panel left out, shows Tasks beside CI, Releases or Media, whichever tab was chosen last, or beside Media in a workspace without a repository, once it holds something: the bar between them sets the width of the left one, kept for each workspace as a share of the board, and a double click gives back the automatic one.
 
 ![Releases: each repository from the work in progress to what its users have](docs/screenshots/releases.png)
 
@@ -69,15 +69,15 @@ A task comes from four places, and starts in the column its source gives it unti
 
 ![The board of tasks, with their estimates and their agents](docs/screenshots/tasks.png)
 
-## Images
+## Media
 
 ```bash
-margot show <image> "Title"   # run by an agent, or from a folder of the workspace
+margot show <file> "Title"   # run by an agent, or from a folder of the workspace
 ```
 
-The Images tab holds what the agents show, screenshots most often, so that none of them opens a window over the owner's work. Each conversation has its section, under the title of its card, its last image first, and the tab counts those this browser has not shown yet. A click shows an image over the whole window, where the arrows go to the others and a second click gives a large one its own size; with ⌘ or Ctrl, it opens in a tab of the browser.
+The Media tab holds what the agents show, screenshots most often, so that none of them opens a window over the owner's work. Each conversation has its section, under the title of its card, its last file first, and the tab counts those this browser has not shown yet. A click shows one over the whole window, where the arrows go to the others: a second click gives a large image its own size, and a video plays with its controls. With ⌘ or Ctrl, it opens in a tab of the browser.
 
-Margot keeps a copy of each, a PNG, a JPEG, a WebP or a GIF, in `images/` beside the list of workspaces, where only the owner reads it: the last 200 of a workspace, for 30 days, unless the bin of a conversation removes its own before. An agent does it once its instructions say so, as the AGENTS.md of a new workspace does.
+Margot keeps a copy of each in `media/`, beside the list of workspaces, where only the owner reads it: a PNG, a JPEG, a WebP or a GIF of 50 MB at most, an MP4, a MOV or a WebM of 500 MB at most. It holds the last 200 of a workspace, up to 3 GB, for 30 days, unless the bin of a conversation removes its own before. An agent does it once its instructions say so, as the AGENTS.md of a new workspace does.
 
 ![The images two agents show](docs/screenshots/images.png)
 
