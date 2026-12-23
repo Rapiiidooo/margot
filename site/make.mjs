@@ -51,6 +51,7 @@ const PICTURES = {
   'phone-small': { width: 390, height: 780, at: ['?agent=a1'], phone: true, bezel: true },
 };
 const GAP = 40, BEZEL = 10;  // Between two phones, and around each.
+const SHOTS = { dictation: [], models: [], workspaces: [], images: ['-resize', '1600', '0'] };  // The README's own, which docs/screenshots/take.mjs takes.
 if (process.argv[2] === 'pictures') {
   const { chromium } = createRequire(join(process.env.PLAYWRIGHT || HOME, 'package.json'))('playwright');
   const webp = (png, name, ...how) => new Promise((done, fail) => { const run = spawn('cwebp', ['-quiet', ...how, '-o', join(SITE, 'img', `${name}.webp`), '--', '-'], { stdio: ['pipe', 'inherit', 'inherit'] }); run.on('error', fail); run.on('close', (code) => (code ? fail(new Error(`cwebp left ${name} with ${code}`)) : done())); run.stdin.end(png); });
@@ -66,6 +67,7 @@ if (process.argv[2] === 'pictures') {
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ executablePath: process.env.BROWSER || undefined, args: ['--ignore-gpu-blocklist'] });
   mkdirSync(join(SITE, 'img'), { recursive: true });
+  await Promise.all(Object.entries(SHOTS).map(([name, how]) => webp(readFileSync(join(HOME, 'docs/screenshots', `${name}.png`)), name, '-q', '86', ...how)));
   await Promise.all(Object.entries(PICTURES).map(async ([name, { width, height, at, phone = false, bezel = false, scale = 2, act, part, room = 0 }]) => {
     const around = bezel ? 2 * BEZEL : 0;
     const page = await browser.newPage({ viewport: { width: (width + around) * at.length + GAP * (at.length - 1), height: height + around }, deviceScaleFactor: scale, colorScheme: 'dark', locale: 'en-US', isMobile: phone, hasTouch: phone });
