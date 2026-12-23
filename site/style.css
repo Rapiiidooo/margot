@@ -4,8 +4,8 @@
 :root {
   color-scheme: dark;
   --page: #090909; --card: #19191b; --high: #29292c; --top: #4a4a50;
-  --ink: rgb(250 250 250 / .95); --ink-2: rgb(255 255 255 / .7); --ink-3: rgb(255 255 255 / .55);
-  --hair: rgb(255 255 255 / .07);
+  --ink: rgb(250 250 250 / .95); --ink-2: rgb(255 255 255 / .74); --ink-3: rgb(255 255 255 / .56);
+  --hair: rgb(255 255 255 / .09);
   --margot: linear-gradient(135deg, #ff9a5a, #e5487f);
   --wait: #f59e0b; --you: #f2716c; --live: #3ef6a6;
   --edge: clamp(20px, 3.6vw, 72px);
@@ -19,11 +19,13 @@ a { color: inherit; text-decoration: none }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer }
 ul, ol { list-style: none; padding: 0 }
 img { display: block; max-width: 100%; height: auto }
-:focus-visible { outline: 2px solid var(--you); outline-offset: 4px; border-radius: 8px }
+section:focus { outline: 0 }
+:focus-visible:not(section) { outline: 2px solid var(--you); outline-offset: 4px; border-radius: 8px }
 h1, h2, h3 { font-family: var(--big); font-weight: 400; letter-spacing: -.012em; text-wrap: balance }
 h1 { font-size: clamp(34px, 5.5vw, 118px); line-height: .99 }
 h2 { font-size: clamp(34px, 4vw, 80px); line-height: 1.02 }
-.lead { max-width: 33em; color: var(--ink-2); font-size: clamp(17px, 1.3vw, 28px); text-wrap: pretty }
+.lead { max-width: 31em; color: var(--ink-2); font-size: clamp(18px, 1.42vw, 30px); line-height: 1.45; text-wrap: pretty }
+.kept { position: absolute }
 .skip { position: fixed; z-index: 9; top: 12px; left: 12px; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: #111 }
 .skip:not(:focus) { transform: translateY(-80px) }
 #scene { position: fixed; z-index: -1; inset: 0; width: 100%; height: 100lvh; opacity: 0; transition: opacity .9s }
@@ -34,14 +36,14 @@ html:not(.live) #scene { display: none }
 .act:hover { filter: brightness(1.08) }
 .plain { display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 12px; color: var(--ink-2); font-size: 15px; font-weight: 560; white-space: nowrap }
 .plain:hover { background: rgb(255 255 255 / .07); color: var(--ink) }
-.big { height: clamp(50px, 3.1vw, 68px); padding: 0 1.3em; border-radius: 15px; font-size: clamp(17px, 1.1vw, 24px) }
+.big { height: clamp(52px, 3.2vw, 70px); padding: 0 1.35em; border-radius: 15px; font-size: clamp(17px, 1.15vw, 24px) }
 .plain.big { background: var(--high); color: var(--ink) }
 .plain.big:hover { background: #343438 }
 
-/* The bar tells the visitor's state as Margot tells an agent's. */
+/* The bar. Once Tasks has shown what the colours say, it tells the visitor's state as Margot tells an agent's. */
 .bar { position: fixed; z-index: 5; inset: 0 0 auto; display: flex; align-items: center; gap: 6px; height: var(--bar); padding: env(safe-area-inset-top) max(var(--edge), env(safe-area-inset-right)) 0 max(var(--edge), env(safe-area-inset-left)); pointer-events: none }
 .bar > * { pointer-events: auto }
-.bar::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(rgb(9 9 9 / .9) 45%, rgb(9 9 9 / 0)); pointer-events: none }
+.bar::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(rgb(9 9 9 / .94) 50%, rgb(9 9 9 / 0)); pointer-events: none }
 .bar nav { position: relative; display: flex; align-items: center; margin: 0 auto 0 -9px }
 .bar nav p { margin-left: 82px; font-size: 18px; font-weight: 620; letter-spacing: -.01em; line-height: 1.2; white-space: nowrap }
 #stand { margin-left: 7px; color: var(--ink-3); font-weight: 500 }
@@ -50,7 +52,8 @@ html:not(.live) #scene { display: none }
 .dial .way { stroke: rgb(255 255 255 / .16) }
 .dial .gone { stroke: var(--you); stroke-dasharray: var(--at, 0) 6 }
 .home { position: absolute; left: 22px; top: 50%; width: 28px; height: 28px; margin-top: -14px }
-.home svg { display: block; width: 28px; height: 28px; padding: 5px; border-radius: 8px; background: var(--margot); fill: #fff; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round }
+.home svg { display: block; width: 28px; height: 28px; padding: 5px; border-radius: 8px; background: var(--margot) }
+.home svg, .card svg, #eye { fill: #fff; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round }
 .bar ol { position: absolute; left: 36px; top: 50% }
 .bar li { position: absolute; left: calc(var(--x) * 30.6px); top: calc(var(--y) * 30.6px) }
 .bar li:nth-child(1) { --x: 0; --y: -1 } .bar li:nth-child(2) { --x: .866; --y: -.5 } .bar li:nth-child(3) { --x: .866; --y: .5 }
@@ -60,7 +63,8 @@ html:not(.live) #scene { display: none }
 .bar li a:hover::after { scale: 1.4; background: #fff }
 .bar .passed a::after { background: var(--you) }
 .bar li [aria-current]::after { scale: 1.4; background: #fff }
-.you { margin-right: 10px; color: var(--ink-3); font-size: 14px; white-space: nowrap }
+.you { margin-right: 10px; color: var(--ink-3); font-size: 14px; white-space: nowrap; opacity: 0; transition: opacity .6s }
+.told .you { opacity: 1 }
 .you b { margin-right: 5px; color: var(--ink-2); font-weight: 560 }
 .you i, .needs i { display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 50%; background: var(--live); transition: background .3s }
 .you[data-mood=Idle] i { background: var(--top) }
@@ -70,119 +74,164 @@ html:not(.live) #scene { display: none }
 /* A chapter. Without the scene, they follow one another as any page does, with what the scene would have drawn. */
 .stop { position: relative }
 .pin { position: relative; display: grid; gap: 28px; padding: max(13vh, var(--bar) + 14px) var(--edge) 13vh }
+.said { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; justify-items: start }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px }
+.free { margin-top: -8px; color: var(--ink-3); font-size: clamp(14px, .98vw, 19px); text-wrap: balance }
+.only-live, .mark { display: none }
+.coarse { display: none }
+@media (pointer: coarse) { .coarse { display: inline } .fine { display: none } }
+code { padding: .1em .4em; border-radius: 6px; background: var(--high); font: .88em ui-monospace, Menlo, monospace }
+
+/* A picture, in a glass that cuts what comes near. */
+.frame { position: relative; width: 100%; aspect-ratio: var(--of); container-type: inline-size }
+.glass { position: absolute; inset: 0 calc(-1 * var(--side, 0px)); overflow: clip; border-radius: 16px }
+.near { position: absolute; left: var(--side, 0px); top: 0; width: calc(100% - 2 * var(--side, 0px)); height: 100%; transform-origin: 0 0 }
+.near img { width: 100%; height: 100% }
+.frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; opacity: 0; pointer-events: none; transition: opacity .3s }
+.used iframe { pointer-events: auto }
+.spot { position: absolute; border-radius: 16px; box-shadow: 0 0 0 calc(2px / var(--s, 1)) var(--you), 0 0 0 200vmax rgb(9 9 9 / .3); opacity: 0; pointer-events: none }
+.hand { position: absolute; z-index: 1; left: 50%; bottom: -24px; display: none; gap: 16px; align-items: center; width: max-content; max-width: 100%; translate: -50% 0 }
+.hand button { height: 48px; padding: 0 22px; border-radius: 15px; background: rgb(250 250 250 / .97); color: #141414; font-size: 16px; font-weight: 600; white-space: nowrap; box-shadow: 0 10px 40px rgb(0 0 0 / .6) }
+.hand button:hover { background: #fff }
+.hand p { display: none; color: var(--ink-2); font-size: 15px; line-height: 1.35 }
+/* In use, the button leaves the page whole: it goes under it, with what to try. */
+.used .hand { bottom: -44px }
+.used .hand button { height: 36px; padding: 0 16px; border-radius: 12px; background: var(--high); color: var(--ink); font-size: 15px; box-shadow: none }
+.used .hand p { display: block }
+.facts { display: grid; gap: 18px; margin-top: 14px; color: var(--ink-2) }
+.facts strong { display: block; color: var(--ink); font-weight: 620 }
+
+/* A task, drawn as a card of the board. */
+.token { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 11px; width: 270px; padding: 11px 12px; border-radius: 13px; background: var(--high); color: var(--ink); font-size: 14px; line-height: 1.4 }
+.token i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--tint); color: #fff }
+.token svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.token small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; color: var(--ink-3); font-size: 12.5px }
+.token time { padding: 0 7px; border-radius: 9px; background: rgb(255 255 255 / .08); color: var(--ink-2); font-size: 12px; line-height: 18px }
+.token b { display: flex; align-items: center; gap: 6px; height: 22px; margin-left: auto; padding: 0 9px 0 8px; border-radius: 11px; background: rgb(245 158 11 / .16); color: var(--wait); font-size: 12px; font-weight: 400 }
+.token b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+.bits { display: grid; gap: 12px }
+.bits li { display: grid; gap: 12px; justify-items: start; width: min(100%, 330px); padding: 14px 16px 16px; border-radius: 20px; background: rgb(25 25 27 / .94); font-size: 17px; line-height: 1.35 }
+#tokens { position: fixed; z-index: 1; inset: 0; overflow: clip; pointer-events: none }
+#tokens .token { position: absolute; left: 0; top: 0; width: auto; transform-origin: 0 0; opacity: 0; box-shadow: 0 0 0 calc(var(--lit, 0) * 3px) var(--you), 0 14px 40px rgb(0 0 0 / .5); will-change: transform }
+#tokens.landed .token { opacity: 0 !important; transition: opacity .7s .35s }
+
+/* The page without its scene. */
 .still { -webkit-mask: radial-gradient(closest-side, #000 62%, #0000); mask: radial-gradient(closest-side, #000 62%, #0000) }
-.live .still { display: none }
 #scatter .still, #place .still { width: 100% }
 #top .still { width: min(100%, 78vh); height: auto; justify-self: center }
+html:not(.live) .hand { display: flex }
+html:not(.live) .alive iframe { opacity: 1 }
+#more ol { display: grid; gap: 72px }
+#more li { display: grid; gap: 20px }
+#more h2, #more h3 { font-size: clamp(34px, 4vw, 78px); line-height: 1.05 }
+#more .tell { display: grid; gap: 16px; align-content: start }
+#more .tell p { max-width: 27em; color: var(--ink-2); font-size: clamp(16px, 1.25vw, 26px); text-wrap: pretty }
+#more .glass { border-radius: 18px; box-shadow: 0 0 0 1px var(--hair) }
+.files { height: 100%; padding: 4cqw 4.4cqw; overflow: hidden; background: var(--card); color: var(--ink-3); font: 2.9cqw/2.1 ui-monospace, Menlo, monospace }
+.files b { color: var(--ink); font-weight: 500 }
 @media (min-width: 861px) {
   html:not(.live) :is(#top, #scatter, #place) .pin { min-height: 100vh; align-content: center }
   html:not(.live) #top .pin { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center }
   html:not(.live) :is(#scatter, #place) .still { position: absolute; z-index: -1; inset: 0; height: 100%; object-fit: cover; opacity: .8 }
+  html:not(.live) .bits { grid-template-columns: repeat(auto-fit, 310px) }
   html:not(.live) #place .said { justify-self: end; justify-items: end; align-self: end; max-width: 46vw; margin-top: 40vh; text-align: right }
   html:not(.live) .aside .pin { grid-template: "title frame" auto "facts frame" 1fr / minmax(0, 1fr) minmax(0, 62vw); column-gap: clamp(32px, 4.4vw, 88px) }
   html:not(.live) .aside .frame { grid-area: frame }
   html:not(.live) .aside .facts { align-content: start }
   html:not(.live) .other .pin { grid-template: "frame title" auto "frame facts" 1fr / minmax(0, 62vw) minmax(0, 1fr) }
   html:not(.live) #tasks .facts { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  html:not(.live) #more .pin { grid-template-columns: auto minmax(0, 1fr); column-gap: 1.1vw }
+  html:not(.live) #more h2 { position: sticky; top: 18vh; align-self: start }
+  html:not(.live) #more li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(28px, 4vw, 80px) }
 }
-.said { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; justify-items: start }
-.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px }
-.only-live, .mark { display: none }
-.coarse { display: none }
-@media (pointer: coarse) { .coarse { display: inline } .fine { display: none } }
-.frame { position: relative; width: 100%; aspect-ratio: var(--of) }
-.frame img { width: 100%; height: 100%; border-radius: 14px }
-.facts { display: grid; gap: 18px; margin-top: 14px; color: var(--ink-2) }
-.facts strong { display: block; color: var(--ink); font-weight: 620 }
-code { padding: .1em .4em; border-radius: 6px; background: var(--high); font: .88em ui-monospace, Menlo, monospace }
-.bits { display: grid; gap: 12px; font-size: 22px; color: var(--ink-2) }
 
+/* With it, a chapter holds while it is read, and the next one is on its way before it has gone: only what it shows takes the pointer. */
+.live .still { display: none }
 .live .only-live { display: block }
-.live .stop { height: calc(100svh + var(--hold, 40svh)); margin-bottom: 18svh }
+.live .stop { height: calc(100svh + var(--hold, 40svh)); margin-bottom: -26svh; pointer-events: none }
 .live .stop:last-child { margin-bottom: 0 }
 .live .pin { position: sticky; top: 0; height: 100svh; padding: calc(var(--bar) + 12px) var(--edge) 40px; overflow: clip }
-.live .mark { display: block; aspect-ratio: 1 }
-/* The words of a title stand at depths of their own as well, and Tilt Warp turns their letters: they line up when the picture does. */
-.live .words span { display: inline-block; white-space: nowrap; text-align: center; translate: calc(var(--off, 0) * var(--dx) * 1px + var(--px, 0) * var(--dx) * .022px) calc(var(--off, 0) * var(--dy) * 1px + var(--py, 0) * var(--dx) * .018px); opacity: calc(1 - var(--far, 0) * var(--fade)); will-change: translate; font-variation-settings: "XROT" calc(var(--px, 0) * 24 + var(--off, 0) * 90), "YROT" calc(var(--py, 0) * 20) }
+.live .pin > * { pointer-events: auto }
+.live .mark { display: block; aspect-ratio: 1; pointer-events: none }
+/* Between two chapters, the lines of a title part, and Tilt Warp turns their letters: they line up when the picture does. */
+.live .words span { display: inline-block; white-space: nowrap; text-align: center; opacity: calc(1 - var(--far, 0) * 2.1); will-change: translate;
+  translate: calc((var(--off, 0) * var(--dx, 0) + var(--far, 0) * var(--sx, 0) + var(--px, 0) * var(--deep) * 7) * 1px) calc((var(--far, 0) * var(--dy, 0) - var(--off, 0) * 40 + var(--py, 0) * var(--deep) * 5) * 1px);
+  font-variation-settings: "XROT" calc(var(--px, 0) * 24 + var(--off, 0) * 90), "YROT" calc(var(--py, 0) * 20) }
 .live .pin > *, .live .said > * { will-change: opacity }
-.live .pin :is(.lead, .acts, .facts, .hint, .card, .code, footer) { opacity: calc(1 - var(--far, 0) * 5) }
+.live .pin :is(.lead, .acts, .free, .facts, .hint, .card, .code, footer) { opacity: calc(1 - var(--far, 0) * 5) }
+/* What the scene measures is what the page is at rest. */
+.measured :is(.words span, .tell, .bits li) { translate: none !important; font-variation-settings: normal !important }
+.measured .words span { width: auto !important }
 
 /* The first one. */
-.live #top { --hold: 24svh }
+.live #top { --hold: 20svh }
 .live #top .pin, .live #install .pin { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center }
 .live #top .mark, .live #install .mark { width: min(100%, 72svh); justify-self: center }
-.hint { position: absolute; right: calc(var(--edge) - 12px); bottom: 26px; color: var(--ink-3); font-size: 14px }
+.hint { position: absolute; left: var(--edge); bottom: 26px; color: var(--ink-3); font-size: 14px }
 .hold { padding: 8px 12px; border-radius: 10px; color: var(--ink-2); font-size: 14px; font-weight: 560 }
 .hold:hover { background: rgb(255 255 255 / .07); color: var(--ink) }
 
-.live #scatter { --hold: 130svh }
+.live #scatter { --hold: 80svh }
 .live #scatter .pin { align-content: center }
-.live #scatter h2 { max-width: 9em; font-size: clamp(40px, 5.8vw, 118px) }
+.live #scatter h2 { max-width: 9em; font-size: clamp(38px, 5.4vw, 112px) }
 .live .bits { position: absolute; inset: 0; pointer-events: none }
-.live .bits li { position: absolute; left: var(--l); top: var(--t); width: max-content; max-width: min(17em, 76vw); padding: 12px 18px; border-radius: 16px; background: rgb(25 25 27 / .92); color: var(--ink); font-size: clamp(16px, 1.35vw, 22px); line-height: 1.35; opacity: var(--o, 0); translate: calc(var(--slide, 0) * 1px) 0 }
-.live .bits li:nth-child(1) { --l: 58%; --t: 21% } .live .bits li:nth-child(2) { --l: 66%; --t: 66% } .live .bits li:nth-child(3) { --l: 24%; --t: 78% } .live .bits li:nth-child(4) { --l: 12%; --t: 19% }
+.live .bits li { position: absolute; left: var(--l); top: var(--t); width: auto; font-size: clamp(17px, 1.2vw, 28px); opacity: var(--o, 0); translate: calc(var(--slide, 0) * 1px) 0 }
+.live .bits .token { visibility: hidden; zoom: var(--zoom, 1.12) }
+.live .bits li:nth-child(1) { --l: 60%; --t: 15% } .live .bits li:nth-child(2) { --l: 69%; --t: 56% } .live .bits li:nth-child(3) { --l: 36%; --t: 70% } .live .bits li:nth-child(4) { --l: 6%; --t: 14% }
 
-.live #place { --hold: 50svh }
-.live #place .said { position: absolute; right: var(--edge); bottom: 9svh; width: min(43vw, 760px); justify-items: end; text-align: right }
-#eye { position: fixed; z-index: -1; left: 0; top: 0; width: 74px; height: 74px; margin: -37px; fill: #fff; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 0 18px #ff9a5a) drop-shadow(0 0 60px #e5487f) }
+.live #place { --hold: 30svh }
+.live #place .said { position: absolute; right: var(--edge); bottom: 8svh; width: min(43vw, 820px); justify-items: end; text-align: right }
+#eye { position: fixed; z-index: -1; left: 0; top: 0; width: 74px; height: 74px; margin: -37px; filter: drop-shadow(0 0 18px #ff9a5a) drop-shadow(0 0 60px #e5487f) }
 
-/* A picture that lines up. Its image takes over from the scene once it has, and then the page itself, alive. */
-.live .picture { --hold: 130svh }
-.live .picture .pin { --w: min(100vw - 2 * var(--edge), (100svh - 330px) * var(--of), 1680px); justify-content: center; align-content: center; justify-items: center; gap: 20px }
+/* A picture that lines up. Its image takes over from the scene once it has, then the page itself, and the eye comes near what is said. */
+.live .picture { --hold: 150svh }
+.live .picture .pin { --w: min(100vw - 2 * var(--edge), (100svh - 322px) * var(--of), 1760px); justify-content: center; align-content: center; justify-items: center; gap: 20px }
 .live #tasks h2 { font-size: clamp(32px, 3.4vw, 62px) }
-.live .frame { width: var(--w) }
-.live .frame picture, .live .frame iframe { opacity: 0 }
-.live .here picture, .live .here.alive iframe { opacity: 1 }
-.live .here.alive picture { transition: opacity .3s .3s }
-.frame iframe { position: absolute; left: 0; top: 0; border: 0; border-radius: 14px; transform-origin: 0 0; transition: opacity .3s; pointer-events: none }
-.used iframe { pointer-events: auto }
-.live .frame img { border-radius: 0 }
-.live .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; width: var(--w); margin-top: 16px; font-size: clamp(15.5px, .98vw, 21px); line-height: 1.45 }
+.live .frame { width: var(--w); pointer-events: none }
+.live .here { pointer-events: auto }
+.live .picture .near > picture { opacity: 0 }
+.live .here .near > picture, .live .here.alive iframe { opacity: 1 }
+.live .here.alive picture { transition: opacity .3s .3s; opacity: 0 }
+.here .near { transition: transform .85s cubic-bezier(.32, .72, .16, 1) }
+.here .spot { transition: left .5s cubic-bezier(.2, .8, .2, 1), top .5s cubic-bezier(.2, .8, .2, 1), width .5s cubic-bezier(.2, .8, .2, 1), height .5s cubic-bezier(.2, .8, .2, 1), opacity .3s; opacity: 1 }
+.glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13); opacity: 0; transition: opacity .4s; pointer-events: none }
+.close .glass::after { opacity: 1 }
+.used .spot { opacity: 0 }
+.here.alive .hand { display: flex }
+.live .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; width: var(--w); margin-top: 18px; font-size: clamp(15.5px, 1.04vw, 22px); line-height: 1.45 }
 .live .facts li { opacity: .7; transition: opacity .35s }
 .live .facts .on { opacity: 1 }
-.spot { position: absolute; border-radius: 16px; box-shadow: 0 0 0 1.5px var(--you), 0 0 0 200vmax rgb(9 9 9 / .42); opacity: 0; transition: left .5s cubic-bezier(.2, .8, .2, 1), top .5s cubic-bezier(.2, .8, .2, 1), width .5s cubic-bezier(.2, .8, .2, 1), height .5s cubic-bezier(.2, .8, .2, 1), opacity .3s; pointer-events: none }
-.glass { position: absolute; inset: 0; overflow: clip; border-radius: 14px; pointer-events: none }
-.here .spot { opacity: 1 }
-.used .spot { opacity: 0 }
-.use { position: absolute; z-index: 1; right: 50%; bottom: -23px; display: none; gap: 10px; align-items: center; height: 46px; padding: 0 20px; border-radius: 15px; background: rgb(250 250 250 / .96); color: #141414; font-size: 15px; font-weight: 600; white-space: nowrap; translate: 50% 0; box-shadow: 0 10px 40px rgb(0 0 0 / .6) }
-.here.alive .use { display: flex }
-html:not(.live) .use { display: flex }
-html:not(.live) .frame iframe { opacity: 0 }
-html:not(.live) .alive iframe { opacity: 1 }
-/* In use, the button leaves the page whole: it goes under it, where the facts were. */
-.used .use { bottom: -42px; height: 36px; padding: 0 16px; border-radius: 12px; background: var(--high); color: var(--ink) }
 .live #tasks .pin:has(.used) .facts { opacity: 0; transition: opacity .3s }
 
-.live .aside .pin { --w: min(61vw, (100svh - 150px) * var(--of), 1500px); grid-template: "title frame" auto "facts frame" auto / minmax(0, 1fr) auto; justify-content: stretch; justify-items: start; column-gap: clamp(32px, 4.4vw, 88px); row-gap: 34px }
+.live .aside { --hold: 110svh }
+.live .aside .pin { --w: min(63vw, (100svh - 156px) * var(--of), 1560px); grid-template: "title frame" auto "facts frame" auto / minmax(0, 1fr) auto; justify-content: stretch; justify-items: start; column-gap: clamp(32px, 4vw, 88px); row-gap: 34px }
 .live .aside h2 { grid-area: title; align-self: end }
 .live .aside .frame { grid-area: frame }
 .live .aside .facts { grid-area: facts; grid-template-columns: minmax(0, 1fr); gap: 20px; width: auto; margin-top: 0; max-width: 25em; align-self: start }
 .live .other .pin { grid-template: "frame title" auto "frame facts" auto / auto minmax(0, 1fr) }
-.live #phone .pin { --w: min(56vw, (100svh - 190px) * var(--of), 1300px) }
+.live #phone { --hold: 80svh }
+.live #phone .pin { --w: min(58vw, (100svh - 190px) * var(--of), 1500px) }
 
-/* What else it does: one name, and the sentences that finish it. */
-.more { position: relative; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); column-gap: .24em; padding: 20vh var(--edge) 34vh; font-size: clamp(34px, 4.5vw, 86px) }
-.more h2 { font-size: 1em; line-height: 1.05 }
-.more h2 span { position: sticky; top: calc(50svh - .6em); display: block }
-.more ol { display: grid; gap: 21svh }
-.more li { display: grid; grid-template: auto 1fr / minmax(0, 1.05fr) minmax(0, 1fr); column-gap: clamp(28px, 4vw, 80px); row-gap: 20px; align-items: start }
-.more h3 { font-size: 1em; line-height: 1.05 }
-.more li p { grid-column: 1; max-width: 27em; color: var(--ink-2); font-size: clamp(16px, 1.2vw, 26px); text-wrap: pretty }
-.more li :is(img, .files) { grid-column: 2; grid-row: 1 / span 2; border-radius: 18px; border: 1px solid var(--hair) }
-.files { padding: 24px 26px; overflow-x: auto; background: var(--card); color: var(--ink-3); font: clamp(14px, .95vw, 20px)/2.1 ui-monospace, Menlo, monospace }
-.files b { color: var(--ink); font-weight: 500 }
-.live .more { margin-bottom: 0 }
+/* What else it does: one name, the sentences that finish it, and the picture that each brings together. */
 @media (min-width: 861px) {
-  .live .more li > * { opacity: 0; transition: opacity .5s }
-  .live .more li h3 { opacity: .45 }
-  .live .more .on > * { opacity: 1 }
+  .live #more { --hold: calc(6.4 * 60svh) }
+  .live #more .pin { grid-template-columns: auto minmax(0, 1fr); column-gap: .27em; align-items: center; font-size: clamp(34px, 4vw, 78px) }
+  .live #more :is(h2, h3) { font-size: 1em }
+  .live #more h2 { opacity: calc(1 - var(--out, 1) * 3) }
+  .live #more ol { position: relative; display: block; height: 100%; pointer-events: none }
+  .live #more li { position: absolute; inset: 0; --far: 9 }
+  .live #more .tell { position: absolute; left: 0; top: 50%; width: calc(100% - min(47vw, 1100px)); margin-top: -.53em; translate: 0 calc(var(--off, 9) * -38svh) }
+  .live #more h3 { opacity: calc(max(0, 1 - var(--far) * .86) * max(0, 1 - var(--out, 1) * 3)) }
+  .live #more .tell p { max-width: 23em; opacity: calc(1 - var(--far) * 4) }
+  .live #more .frame:not(.here) .glass { box-shadow: none; opacity: 0 }
+  .live #more .frame { position: absolute; right: 0; top: 50%; width: min(44vw, (100svh - 230px) * var(--of), 1080px); translate: 0 -50% }
 }
 
 .live #install { height: auto }
 .live #install .pin { position: relative; height: auto; min-height: 100lvh }
-#install .said { gap: 24px }
+#install .said { gap: 22px }
 .card { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; align-items: center; width: min(100%, 27em); padding: 14px 16px 14px 14px; border-radius: 16px; background: var(--high); font-size: clamp(17px, 1.1vw, 22px); line-height: 1.35 }
-.card svg { grid-row: 1 / 3; width: 44px; height: 44px; padding: 8px; border-radius: 13px; background: var(--margot); fill: #fff; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round }
+.card svg { grid-row: 1 / 3; width: 44px; height: 44px; padding: 8px; border-radius: 13px; background: var(--margot) }
 .card > p { font-weight: 560 }
 .card > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px }
 .card .of { color: rgb(255 255 255 / .64); font-size: 14px }
@@ -191,8 +240,8 @@ html:not(.live) .alive iframe { opacity: 1 }
 .code { position: relative; width: min(100%, max(620px, 42vw)); border-radius: 16px; background: var(--card); overflow: clip }
 .code pre { padding: 18px 20px; overflow-x: auto; font: clamp(13px, .95vw, 19px)/1.7 ui-monospace, Menlo, monospace }
 .code code { padding: 0; background: none; font: inherit }
-.code button { position: absolute; bottom: 10px; right: 10px; height: 34px; padding: 0 14px; border-radius: 10px; background: var(--high); font-size: 14px; font-weight: 560 }
-.code button:hover { background: #39393e }
+.code button { position: absolute; bottom: 10px; right: 10px; height: 36px; padding: 0 16px; border-radius: 11px; background: var(--ink); color: #141414; font-size: 14.5px; font-weight: 600 }
+.code button:hover { background: #fff }
 footer { display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--ink-3); font-size: 14px }
 footer :is(a, button) { padding: 8px 0; font-size: 14px; font-weight: 400; color: var(--ink-3) }
 footer :is(a, button):hover { color: var(--ink) }
@@ -205,38 +254,46 @@ footer :is(a, button):hover { color: var(--ink) }
   .live #tasks .facts { width: max(var(--w), min(100vw - 2 * var(--edge), 980px)); margin-top: 12px }
 }
 @media (max-width: 860px) {
-  :root { --bar: 84px; --around: 330px }
+  :root { --bar: 84px; --around: 318px }
+  .bar::before { background: linear-gradient(rgb(9 9 9 / .97) 66%, rgb(9 9 9 / 0)) }
   .you, .bar .plain { display: none }
-  .big { padding: 0 16px; font-size: 16px } .acts { gap: 8px }
-  .frame { aspect-ratio: var(--small) }
+  .big { padding: 0 20px; font-size: 16px } .acts { gap: 8px }
+  .frame { aspect-ratio: var(--small, var(--of)) }
   .live .pin { padding: calc(var(--bar) + 4px) var(--edge) 22px }
   .live #top .pin, .live #install .pin { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); align-content: stretch; gap: 22px }
   .live #install .pin { grid-template-rows: minmax(210px, 1fr) auto auto }
   .live #top .mark, .live #install .mark { order: -1; width: auto; height: min(100%, 76vw, 40svh) }
   .live #top .said { gap: 18px } .live #top .pin { padding-bottom: 74px }
-  .hint { left: var(--edge); right: auto; bottom: 16px }
-  .live #place .said { right: auto; left: var(--edge); width: auto; justify-items: start; text-align: left; bottom: 9svh }
-  .live .bits li:nth-child(1) { --l: 6%; --t: 15% } .live .bits li:nth-child(2) { --l: 18%; --t: 26% } .live .bits li:nth-child(3) { --l: 8%; --t: 70% } .live .bits li:nth-child(4) { --l: 22%; --t: 82% }
+  .hint { bottom: 16px }
+  .live #place .said { left: var(--edge); width: auto; justify-items: start; text-align: left; bottom: 7svh; gap: 16px }
+  .live #scatter .pin { align-content: start; gap: 16px }
+  .live #scatter h2 { max-width: none; font-size: clamp(28px, 7.9vw, 44px) }
+  .live .bits { position: static; display: grid; gap: 9px }
+  .live .bits li { position: static; justify-self: start; gap: 8px; padding: 10px 12px 12px; border-radius: 18px; font-size: 15.5px } .live .bits .token { zoom: .84 }
+  .live .bits li:nth-child(even) { justify-self: end }
   .live .picture .pin, .live .aside .pin, .live .other .pin, .live #phone .pin { --w: min(100vw - 2 * var(--edge), (100svh - var(--around)) * var(--small)); grid-template: "title" auto "frame" auto "facts" auto / minmax(0, 1fr); justify-items: center; align-content: start; row-gap: 14px }
   h1 { font-size: 10.6vw }
-  .live .picture h2 { justify-self: start; font-size: clamp(28px, 7.9vw, 44px) }
-  .live .facts, .live .aside .facts { grid-template-columns: minmax(0, 1fr); width: 100%; margin-top: 18px; max-width: none; font-size: 15px }
+  .live .picture h2 { justify-self: start; font-size: clamp(28px, 7.9vw, 44px) } .live #phone h2 { font-size: clamp(25px, 7vw, 40px) }
+  .live .facts, .live .aside .facts { grid-template-columns: minmax(0, 1fr); width: 100%; margin-top: 18px; max-width: none; font-size: 16px }
   .live .facts li { grid-area: 1 / 1; opacity: 0 }
   .live .picture .pin:has(.used) .facts { opacity: 0; transition: opacity .3s }
-  .more { grid-template-columns: minmax(0, 1fr); font-size: clamp(38px, 11vw, 60px) } .more h2 span { position: static; margin-bottom: .2em } .more ol { gap: 72px }
-  .more li { grid-template: none / minmax(0, 1fr); row-gap: 14px } .more li :is(img, .files) { grid-column: 1; grid-row: auto }
+  .used .hand { top: calc(100% + 10px); bottom: auto; width: calc(100cqw + 2 * var(--side, 0px)); max-width: none; justify-content: center }
+  .live #more { height: auto; margin-bottom: 0; pointer-events: auto } .live #phone { margin-bottom: 0 }
+  .live #more .pin { position: relative; height: auto; padding: 16svh var(--edge) 22svh }
+  #more :is(h2, h3) { font-size: clamp(34px, 10vw, 56px) } #more .pin { gap: 4px }
+  .frame:has(.files) { aspect-ratio: auto } .frame .files { font-size: clamp(11px, 3.1vw, 14px); padding: 18px 20px } .frame:has(.files) :is(.glass, .near) { position: static; width: auto }
   .live #install footer { position: static }
-  .files { padding: 18px 20px; font-size: clamp(11px, 3.1vw, 14px) }
   .code pre { padding: 16px; font-size: clamp(10.5px, 2.75vw, 14px) }
 }
 /* A small phone. */
 @media (max-width: 860px) and (max-height: 640px) {
-  :root { --bar: 72px; --around: 264px }
+  :root { --bar: 72px; --around: 256px }
   h1 { font-size: min(36px, 10.6vw) }
   .live .hint { display: none }
   .live #top .pin { padding-bottom: 22px }
   .live .picture .pin, .live .aside .pin { row-gap: 10px }
-  .live .picture h2 { font-size: 26px }
-  .live .facts, .live .aside .facts { margin-top: 14px; font-size: 14px; line-height: 1.4 }
+  .live :is(.picture, #scatter, #phone) h2 { font-size: 25px }
+  .live .bits { gap: 6px } .live .bits li { gap: 6px; padding: 8px 10px 10px; font-size: 14px } .live .bits .token { zoom: .72 }
+  .live .facts, .live .aside .facts { margin-top: 14px; font-size: 14.5px; line-height: 1.4 }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } *, ::before, ::after { animation: none !important; transition: none !important } }

@@ -2,7 +2,7 @@
 // A fragment is moved along the ray that goes from one eye through it, and grows as it goes away, so that this eye alone sees the picture whole.
 import {
   AddEquation, BufferAttribute, CanvasTexture, Color, CustomBlending, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter,
-  LinearSRGBColorSpace, Matrix4, Mesh, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, Texture, Vector2, Vector3, Vector4, WebGLRenderer,
+  LinearSRGBColorSpace, LineSegments, Matrix4, Mesh, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Scene, ShaderMaterial, Texture, Vector2, Vector3, Vector4, WebGLRenderer,
 } from './vendor/three.js';
 
 export const DIST = 10;  // From an eye to the plane of its picture, in the units of the scene.
@@ -17,7 +17,7 @@ export const HIVE = 'M12 4.18L15.55 6.23L15.55 10.33L12 12.38L8.45 10.33L8.45 6.
 const HIVE_BOX = [3.2, 17.6];  // Where it starts in that square, and its size.
 
 // A hexagon of radius 1, point up: its front, a bevel, its side and its back. Its corners go from sharp, which leave no gap, to round.
-function plate(seg = 3, corner = 0.22, bevel = 0.055) {
+function plate(seg = 2, corner = 0.07, bevel = 0.026) {
   const inner = 1 - corner / Math.cos(Math.PI / 6);
   const rim = [];
   for (let i = 0; i < 6; i++) for (let j = 0; j <= seg; j++) {
@@ -45,16 +45,13 @@ function plate(seg = 3, corner = 0.22, bevel = 0.055) {
   }
   return g;
 }
-// The light of a fragment: a tube open at both ends.
-function tube(steps) {
+// The rays of a fragment, as a draughtsman would rule them: a line from three of its corners, or from its middle alone.
+function rules(corners) {
   const g = { round: [], sharp: [], deep: [], normal: [], part: [], index: [] };
-  for (let s = 0; s <= steps; s++) for (let i = 0; i < 6; i++) {
-    const a = Math.PI / 2 - (i * Math.PI) / 3, p = [Math.cos(a), Math.sin(a)];
-    g.round.push(...p); g.sharp.push(...p); g.deep.push(s / steps); g.normal.push(...p, 0); g.part.push(4);
-    if (s < steps) { const [b, c] = [s * 6 + i, s * 6 + ((i + 1) % 6)]; g.index.push(b, c, b + 6, b + 6, c, c + 6); }
-  }
+  corners.forEach((p, i) => { for (const deep of [0, 1]) { g.round.push(...p); g.sharp.push(...p); g.deep.push(deep); g.normal.push(0, 0, 1); g.part.push(4); } g.index.push(2 * i, 2 * i + 1); });
   return g;
 }
+const CORNERS = [[0, 1], [SQ3 / 2, -0.5], [-SQ3 / 2, -0.5]];
 
 const PLACE = /* glsl */ `
   uniform mat4 uFrom, uTo;
@@ -85,14 +82,13 @@ const PLACE = /* glsl */ `
   float flight() { return ease(clamp(uFly * 1.65 - aWayFrom.w * .65, 0., 1.)); }
   mat3 turning(float e) { return spin(normalize(vec3(aWayFrom.z - .5, aWayFrom.w - .5, (fract(aWayFrom.z * 7.31) - .5) * .4) + 1e-4), e * 6.2832); }
   vec3 gust(float e) { return sin(3.14159 * e) * uWind * vec3(sin(aWayFrom.z * 43.), sin(aWayFrom.w * 71.), sin(aWayFrom.z * 97. + 2.)); }
-  // One on its way burns more.
-  float glow(float e) { return min(1., mix(aWayFrom.y, aWayTo.y, e) + .4 * sin(3.14159 * e) * step(.05, aWayFrom.y + aWayTo.y)); }
+  float glow(float e) { return mix(aWayFrom.y, aWayTo.y, e); }
   // The logo's gradient, from the top left to the bottom right of the picture.
   float tone(float e) { vec2 m = mix(aCellFrom.zw / uExtFrom, aCellTo.zw / uExtTo, e); return clamp(.5 + (m.x - m.y) * .55 + (aWayFrom.z - .5) * .14, 0., 1.); }
 `;
 const SHADE = /* glsl */ `
   precision highp float;
-  uniform vec3 uWarm, uCool, uPage;
+  uniform vec3 uWarm, uCool, uPage, uLamp;
   uniform float uFog, uNear, uDim, uShade, uSoft;
   uniform vec4 uShadeAt;  // The box where words stand on the screen, in pixels: its centre and half its size.
   float clear() { return 1. - uShade * (1. - smoothstep(0., 1., length(max(abs(gl_FragCoord.xy - uShadeAt.xy) - uShadeAt.zw, 0.)) / uSoft)); }
@@ -124,7 +120,7 @@ const PLATE_VERTEX = /* glsl */ `
 const PLATE_FRAGMENT = /* glsl */ `
   ${SHADE}
   uniform sampler2D uMapFrom, uMapTo;
-  uniform float uEdge, uLock;
+  uniform float uEdge;
   in vec2 vFrom, vTo;
   in vec3 vWorld, vNormal;
   in float vPart, vDeep, vFly, vTone, vLight;
@@ -136,19 +132,22 @@ const PLATE_FRAGMENT = /* glsl */ `
   }
   void main() {
     vec3 face = mix(look(uMapFrom, vFrom), look(uMapTo, vTo), step(.5, vFly));
-    vec3 light = tint(vTone), eye = normalize(cameraPosition - vWorld), n = normalize(vNormal);
-    float facing = abs(dot(eye, n)), power = mix(.16, 1., vLight) * uDim;
-    vec3 c;
-    if (vPart < .5) c = face * mix(1., uDim, uEdge) + light * uEdge * uDim * (.05 + .9 * pow(1. - facing, 4.));
-    else if (vPart < 1.5) c = mix(face, light * power * (.55 + .9 * pow(max(0., dot(n, normalize(vec3(-.4, .8, .45)))), 3.)), max(uEdge * .92, uLock));
-    else if (vPart < 2.5) c = mix(face, light * power * mix(1.1, .22, vDeep), uEdge);
-    else c = vec3(.043) + light * power * .1;
+    vec3 eye = normalize(cameraPosition - vWorld), n = normalize(vNormal);
+    n *= dot(n, eye) < 0. ? -1. : 1.;
+    // Matt cards with a painted edge, graphite where the picture has no colour, under one lamp up on the left of whoever looks.
+    float lamp = max(0., dot(n, uLamp));
+    vec3 paint = mix(vec3(.2, .2, .215), tint(vTone), smoothstep(.34, .46, vLight));
+    vec3 c = vPart < .5 ? face * (.7 + .61 * lamp)
+      : vPart < 1.5 ? paint * (.62 + .5 * lamp)
+      : vPart < 2.5 ? paint * (.3 + .7 * lamp)
+      : paint * (.12 + .16 * lamp);
+    c = mix(face, c * uDim, uEdge);
     c = mix(uPage, c, mix(1., veil(vWorld), uEdge));
-    c = mix(uPage, c + grain(gl_FragCoord.xy) * .01 * uEdge, clear());
+    c = mix(uPage, c + grain(gl_FragCoord.xy) * .008 * uEdge, clear());
     color = vec4(c, 1.);
   }
 `;
-const TUBE_VERTEX = /* glsl */ `
+const LINE_VERTEX = /* glsl */ `
   ${PLACE}
   uniform float uLength, uToEye;
   out float vDeep, vTone, vLight;
@@ -156,29 +155,29 @@ const TUBE_VERTEX = /* glsl */ `
   void main() {
     float e = flight();
     mat3 turn = turning(e);
-    vec2 xy = aSharp * .96 * uGap, qa, qb;
+    vec2 xy = aSharp * uGap, qa, qb;
     vec3 a, b, armA, armB;
     float along = uToEye > .5 ? 0. : aDeep * uLength;
-    place(uFrom, aCellFrom, aWayFrom, uSizeFrom, xy, along * aWayFrom.y, turn, a, armA, qa);
-    place(uTo, aCellTo, aWayTo, uSizeTo, xy, along * aWayTo.y, turn, b, armB, qb);
+    place(uFrom, aCellFrom, aWayFrom, uSizeFrom, xy, along, turn, a, armA, qa);
+    place(uTo, aCellTo, aWayTo, uSizeTo, xy, along, turn, b, armB, qb);
     vec3 middle = mix(a, b, e) + gust(e);
     vWorld = middle + mix(armA, armB, e) * room(middle);
     if (uToEye > .5) vWorld = mix(vWorld, mix(uFrom[3].xyz, uTo[3].xyz, e), aDeep);
-    vDeep = aDeep; vTone = tone(e); vLight = glow(e);
+    // One on its way turns over: its rays go out until it is on one again.
+    vDeep = aDeep; vTone = tone(e); vLight = glow(e) * pow(abs(1. - 2. * e), 6.);
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
   }
 `;
-const TUBE_FRAGMENT = /* glsl */ `
+const LINE_FRAGMENT = /* glsl */ `
   ${SHADE}
   uniform float uGlow, uToEye;
   in float vDeep, vTone, vLight;
   in vec3 vWorld;
   out vec4 color;
   void main() {
-    float fade = uToEye > .5 ? smoothstep(0., .06, vDeep) * mix(.3, 1., vDeep * vDeep) : pow(1. - vDeep, 2.4);
-    float a = fade * uGlow * uDim * (uToEye > .5 ? .35 + vLight * .65 : vLight * vLight) * veil(vWorld) * clear() * smoothstep(.4, 3.5, distance(cameraPosition, vWorld));
-    // Laid over rather than added up, many of them reach the colour of the logo and no further.
-    color = vec4(tint(vTone) * a * 1.06, a);
+    float fade = uToEye > .5 ? smoothstep(0., .03, vDeep) * mix(.5, 1., vDeep) : pow(1. - vDeep, 1.7);
+    float a = fade * uGlow * uDim * vLight * veil(vWorld) * clear() * smoothstep(.4, 3.5, distance(cameraPosition, vWorld));
+    color = vec4(mix(tint(vTone), vec3(1.), .28) * a, a);
   }
 `;
 
@@ -194,7 +193,7 @@ export class Stage {
     const u = (value) => ({ value }), raw = (hex) => new Color((hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
     this.uniforms = {
       uFrom: u(new Matrix4()), uTo: u(new Matrix4()), uSizeFrom: u(1), uSizeTo: u(1), uExtFrom: u(new Vector2(1, 1)), uExtTo: u(new Vector2(1, 1)), uMapFrom: u(null), uMapTo: u(null),
-      uDist: u(DIST), uFly: u(0), uTime: u(0), uWind: u(1), uGap: u(1), uRound: u(1), uThick: u(0.1), uEdge: u(1), uLock: u(0),
+      uDist: u(DIST), uFly: u(0), uTime: u(0), uWind: u(1), uGap: u(1), uRound: u(1), uThick: u(0.07), uEdge: u(1), uLamp: u(new Vector3()),
       uWarm: u(raw(0xff9a5a)), uCool: u(raw(0xe5487f)), uPage: u(raw(0x090909)), uFog: u(0.05), uNear: u(6), uDim: u(1), uShade: u(0), uShadeAt: u(new Vector4(0, 0, 1, 1)), uSoft: u(1),
     };
     const build = (parts) => {
@@ -206,16 +205,16 @@ export class Stage {
       g.instanceCount = max;
       return g;
     };
-    const mesh = (parts, vertexShader, fragmentShader, own = {}, more = {}) => {
-      const one = new Mesh(build(parts), new ShaderMaterial({ glslVersion: GLSL3, vertexShader, fragmentShader, uniforms: { ...this.uniforms, ...own }, side: DoubleSide, ...more }));
+    const mesh = (parts, vertexShader, fragmentShader, own = {}, more = {}, Kind = Mesh) => {
+      const one = new Kind(build(parts), new ShaderMaterial({ glslVersion: GLSL3, vertexShader, fragmentShader, uniforms: { ...this.uniforms, ...own }, side: DoubleSide, ...more }));
       one.frustumCulled = false;
       this.scene.add(one);
       return one;
     };
     const over = { transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor };
     this.plates = mesh(plate(), PLATE_VERTEX, PLATE_FRAGMENT);
-    this.tails = mesh(tube(5), TUBE_VERTEX, TUBE_FRAGMENT, { uLength: u(5), uGlow: u(0.5), uToEye: u(0) }, over);
-    this.rays = mesh(tube(4), TUBE_VERTEX, TUBE_FRAGMENT, { uLength: u(1), uGlow: u(0), uToEye: u(1) }, over);
+    this.tails = mesh(rules(CORNERS), LINE_VERTEX, LINE_FRAGMENT, { uLength: u(3.2), uGlow: u(0.5), uToEye: u(0) }, over, LineSegments);
+    this.rays = mesh(rules([[0, 0]]), LINE_VERTEX, LINE_FRAGMENT, { uLength: u(1), uGlow: u(0), uToEye: u(1) }, over, LineSegments);
     this.tails.renderOrder = 1; this.rays.renderOrder = 2;
     this.pictures = [];
   }
@@ -226,7 +225,7 @@ export class Stage {
     this.renderer.setSize(w, h, false);
   }
 
-  // Cuts a picture for the eye that stands at `azimuth` and `elevation`. `keep` says which hexagons it needs, `light` how bright one burns.
+  // Cuts a picture for the eye that stands at `azimuth` and `elevation`. `keep` says which hexagons it needs, `light` how much colour one has: past a third of it, its edge is painted.
   cut(i, { azimuth, elevation, width, height, map, size, keep = () => true, light, dust = 0.2, seed = 11 + i }) {
     const rnd = seeded(seed * 7919);
     const at = (q, r) => [SQ3 * size * (q + r / 2), -1.5 * size * r];
@@ -262,17 +261,8 @@ export class Stage {
     this.pair = '';
   }
 
-  // Draws one moment. `phase` goes from one picture to the next, and the eye is set by angles around `target`.
-  show({ phase, azimuth, elevation, radius, target = [0, 0, 0], roll = 0, focal, x, y, tails = 0.5, rays = 0, fog = 0.05, near = 6, dim = 1, shade = 0, words = [0, 0, 1, 1], soft = 60, time = 0 }) {
-    const i = Math.min(Math.floor(phase), this.pictures.length - 2), fly = phase - i, u = this.uniforms;
-    const [A, B] = [this.pictures[i], this.pictures[i + 1]];
-    if (this.pair !== `${i}`) {
-      this.pair = `${i}`;
-      for (const { geometry: g } of [this.plates, this.tails, this.rays]) { g.setAttribute('aCellFrom', A.cell); g.setAttribute('aWayFrom', A.way); g.setAttribute('aCellTo', B.cell); g.setAttribute('aWayTo', B.way); }
-      u.uFrom.value = A.matrix; u.uTo.value = B.matrix; u.uSizeFrom.value = A.size; u.uSizeTo.value = B.size;
-      u.uExtFrom.value.set(A.width, A.height); u.uExtTo.value.set(B.width, B.height);
-    }
-    u.uMapFrom.value = A.map; u.uMapTo.value = B.map;
+  // Sets the eye by angles around `target`, which shows at `x` and `y`.
+  aim({ azimuth, elevation, radius, target, roll, focal, x, y }) {
     const { camera, w, h } = this;
     camera.position.set(target[0] + Math.sin(azimuth) * Math.cos(elevation) * radius, target[1] + Math.sin(elevation) * radius, target[2] + Math.cos(azimuth) * Math.cos(elevation) * radius);
     camera.up.set(0, 1, 0);
@@ -282,10 +272,26 @@ export class Stage {
     camera.aspect = w / h;
     camera.setViewOffset(w, h, w / 2 - x, h / 2 - y, w, h);
     camera.updateMatrixWorld();
-    // How far this eye is from the one that sees the picture whole: all the light comes from there.
+  }
+
+  // Draws one moment. `phase` goes from one picture to the next.
+  show({ phase, tails = 0.5, rays = 0, fog = 0.05, near = 6, dim = 1, shade = 0, words = [0, 0, 1, 1], soft = 60, time = 0, ...eye }) {
+    const i = Math.min(Math.floor(phase), this.pictures.length - 2), fly = phase - i, u = this.uniforms;
+    const [A, B] = [this.pictures[i], this.pictures[i + 1]];
+    if (this.pair !== `${i}`) {
+      this.pair = `${i}`;
+      for (const { geometry: g } of [this.plates, this.tails, this.rays]) { g.setAttribute('aCellFrom', A.cell); g.setAttribute('aWayFrom', A.way); g.setAttribute('aCellTo', B.cell); g.setAttribute('aWayTo', B.way); }
+      u.uFrom.value = A.matrix; u.uTo.value = B.matrix; u.uSizeFrom.value = A.size; u.uSizeTo.value = B.size;
+      u.uExtFrom.value.set(A.width, A.height); u.uExtTo.value.set(B.width, B.height);
+    }
+    u.uMapFrom.value = A.map; u.uMapTo.value = B.map;
+    const { camera, h } = this;
+    this.aim(eye);
+    // How far this eye is from the one that sees the picture whole.
     const off = Math.min(fly < 0.001 ? A.eye.distanceTo(camera.position) : 9, fly > 0.999 ? B.eye.distanceTo(camera.position) : 9) / DIST;
     const edge = step(0.002, 0.1, off), round = step(0.006, 0.16, off);
-    Object.entries({ uFly: fly, uTime: time, uEdge: edge, uLock: edge * (1 - edge) * 2.2, uRound: round, uGap: mix(1.035, 0.945, round), uFog: fog, uNear: near, uDim: mix(1, dim, edge), uShade: shade }).forEach(([name, value]) => { u[name].value = value; });
+    Object.entries({ uFly: fly, uTime: time, uEdge: edge, uRound: round, uGap: mix(1.035, 0.945, round), uFog: fog, uNear: near, uDim: mix(1, dim, edge), uShade: shade }).forEach(([name, value]) => { u[name].value = value; });
+    u.uLamp.value.set(-0.52, 0.72, 0.5).normalize().applyQuaternion(camera.quaternion);
     u.uShadeAt.value.set(words[0], h - words[1], words[2], words[3]).multiplyScalar(this.dpr);
     u.uSoft.value = soft * this.dpr;
     this.tails.material.uniforms.uGlow.value = tails * step(0, 0.05, off);
@@ -331,7 +337,7 @@ export function hive(pixels) {
   };
   return { canvas, touches };
 }
-// How much colour there is around a point of an image, from 0 to 1: what the page colours is what burns.
+// How much colour there is around a point of an image, from 0 to 1.
 export function colours(image, size = 160) {
   const canvas = document.createElement('canvas'), h = Math.round((size * image.height) / image.width);
   canvas.width = size; canvas.height = h;

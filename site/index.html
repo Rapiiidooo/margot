@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Margot, the colleague who knows where everything stands</title>
-<meta name="description" content="One local page per workspace, with its releases, its CI, its tasks and the coding agents that work on them. Open source, for macOS and Linux.">
+<meta name="description" content="One page on your own computer, with your releases, your CI, your tasks and the coding agents that work on them. Open source, for macOS and Linux.">
 <link rel="canonical" href="https://margot.life/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://margot.life/">
 <meta property="og:title" content="Margot, the colleague who knows where everything stands">
-<meta property="og:description" content="One local page per workspace, with its releases, its CI, its tasks and the coding agents that work on them.">
+<meta property="og:description" content="One page on your own computer, with your releases, your CI, your tasks and the coding agents that work on them.">
 <meta property="og:image" content="https://margot.life/img/card.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -24,13 +24,20 @@
 <script type="module" src="page.js"></script>
 </head>
 <body>
+<svg width="0" height="0" class="kept" aria-hidden="true">
+  <symbol id="hive" viewBox="0 0 24 24"><path d="M12 4.18L15.55 6.23L15.55 10.33L12 12.38L8.45 10.33L8.45 6.23ZM7.7 11.62L11.25 13.67L11.25 17.77L7.7 19.82L4.15 17.77L4.15 13.67ZM16.3 11.62L19.85 13.67L19.85 17.77L16.3 19.82L12.75 17.77L12.75 13.67Z"/></symbol>
+  <symbol id="android" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/></symbol>
+  <symbol id="server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+  <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+</svg>
 <a class="skip" href="#tasks">Skip to what Margot shows</a>
 <canvas id="scene" aria-hidden="true"></canvas>
-<svg id="eye" class="only-live" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.18L15.55 6.23L15.55 10.33L12 12.38L8.45 10.33L8.45 6.23ZM7.7 11.62L11.25 13.67L11.25 17.77L7.7 19.82L4.15 17.77L4.15 13.67ZM16.3 11.62L19.85 13.67L19.85 17.77L16.3 19.82L12.75 17.77L12.75 13.67Z"/></svg>
+<svg id="eye" class="only-live" viewBox="0 0 24 24" aria-hidden="true"><use href="#hive"/></svg>
 
 <header class="bar">
   <nav aria-label="Chapters">
-    <a class="home" href="#top" aria-label="Margot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.18L15.55 6.23L15.55 10.33L12 12.38L8.45 10.33L8.45 6.23ZM7.7 11.62L11.25 13.67L11.25 17.77L7.7 19.82L4.15 17.77L4.15 13.67ZM16.3 11.62L19.85 13.67L19.85 17.77L16.3 19.82L12.75 17.77L12.75 13.67Z"/></svg></a>
+    <a class="home" href="#top" aria-label="Margot"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#hive"/></svg></a>
     <svg class="dial" viewBox="-40 -40 80 80" aria-hidden="true"><path class="way" d="M0-34L29.44-17V17L0 34L-29.44 17V-17Z"/><path class="gone" pathLength="6" d="M0-34L29.44-17V17L0 34L-29.44 17V-17Z"/></svg>
     <ol>
       <li><a href="#top">Margot</a></li>
@@ -52,8 +59,9 @@
     <div class="pin">
       <div class="said">
         <h1 class="words">The colleague who knows where everything stands</h1>
-        <p class="lead">Margot is one local page per workspace, with its releases, its tasks and the agents that work on them.</p>
-        <p class="acts"><a class="act big" href="#install">Install Margot</a><a class="plain big" href="#tasks">Use the live page</a></p>
+        <p class="lead">Margot is one page on your own computer, with your releases, your tasks and the coding agents that work on them.</p>
+        <p class="acts"><a class="act big" href="#tasks">Try it live</a><a class="plain big" href="#install">Install Margot</a></p>
+        <p class="free">Free and open source, for Mac, Linux and your phone.</p>
       </div>
       <div class="mark"></div>
       <img class="still" src="img/still-top.webp" width="1110" height="1200" alt="The three hexagons of Margot's logo, in pieces at different depths, about to line up" loading="lazy">
@@ -65,10 +73,10 @@
     <div class="pin">
       <h2 class="words">Everything stands somewhere</h2>
       <ul class="bits">
-        <li>An agent waits for your answer, in some terminal.</li>
-        <li>Twelve commits are merged, and live nowhere.</li>
-        <li>A release has waited 31 minutes for your approval.</li>
-        <li>The certificate expires on January 12.</li>
+        <li><p>An agent needs an answer, in some terminal.</p><div class="token" style="--tint: #1f9e8a" data-land="19.08 67.33 16.83 12.86"><i><svg><use href="#android"/></svg></i><span>Crash when the network drops during upload<small>Android <time>2 h</time><b>Needs you 3m</b></small></span></div></li>
+        <li><p>A release needs your approval, in the App Store.</p><div class="token" style="--tint: #1f9e8a" data-land="1.75 28.52 15.5 9.34" data-land-small="7.18 53.39 85.64 11.18"><i><svg><use href="#apple"/></svg></i><span>Approve the App Store release of 2.5.0<small>iOS <time>5 min</time></small></span></div></li>
+        <li><p>A page needs its words, in a note.</p><div class="token" style="--tint: #1f9e8a" data-land="1.75 38.77 15.5 9.34" data-land-small="7.18 66 85.64 11.18"><i><svg><use href="#globe"/></svg></i><span>Pick the copy of the new pricing page<small>Web <time>20 min</time></small></span></div></li>
+        <li><p>The next task is in a todo list, in some repo.</p><div class="token" style="--tint: #7c6cf0" data-land="19.75 28.52 15.5 9.34"><i><svg><use href="#server"/></svg></i><span>Page the search results 50 at a time<small>API <time>4 h</time></small></span></div></li>
       </ul>
       <img class="still" src="img/still-scatter.webp" width="2160" height="1200" alt="Pieces of Margot's page adrift in the dark: a few words, an icon, half a title" loading="lazy">
     </div>
@@ -78,7 +86,7 @@
     <div class="pin">
       <div class="said">
         <h2 class="words">There is one place to see it from</h2>
-        <p class="lead">Margot stands there.</p>
+        <p class="lead">Margot stands there, and reads what you already use: Git, GitHub, your todo files, the terminals of your agents.</p>
       </div>
       <img class="still" src="img/still-place.webp" width="2160" height="1200" alt="Seen from the side, a ray goes from each piece to a single point, where Margot's logo shines" loading="lazy">
     </div>
@@ -87,13 +95,13 @@
   <section class="stop picture" id="tasks" style="--of: 1600 / 880; --small: 390 / 560">
     <div class="pin">
       <h2 class="words">From there, it lines up</h2>
-      <figure class="frame" data-live="?agent=a1" data-size="1600 880" data-live-small="" data-size-small="390 560">
-        <picture><source media="(max-width: 860px)" srcset="img/tasks-small.webp" width="1170" height="1680"><img src="img/tasks.webp" width="3200" height="1760" alt="A workspace in Margot: the columns Waiting for you, To do, Priority and In progress, beside the terminal of the agent that works on passkeys."></picture>
+      <figure class="frame" data-live="?agent=a1" data-size="1600 880" data-live-small="" data-size-small="390 560" data-try="Answer the agent in amber, start a task from an icon, or drag a card.">
+        <div class="glass"><div class="near"><picture><source media="(max-width: 860px)" srcset="img/tasks-small.webp" width="1170" height="1680"><img src="img/tasks.webp" width="3200" height="1760" alt="A workspace in Margot: the columns Waiting for you, To do, Priority and In progress, beside the terminal of the agent that works on passkeys."></picture></div></div>
       </figure>
       <ul class="facts">
         <li data-on="1 22.4 17 37" data-on-small="4.1 43.8 91.8 42.9"><strong>What waits for you comes first.</strong> Approvals, answers and renewals have the first column.</li>
         <li data-on="19 22.4 35 37" data-on-small="4.1 43.8 91.8 42.9"><strong>Your files stay the source.</strong> Margot reads the todo lists of your repositories where they are, and never copies them.</li>
-        <li data-on="55 1.8 44 96.4" data-on-small="4.1 2.9 91.8 38"><strong>A task has its agent.</strong> Claude Code, Codex, Antigravity or a model of your own, in its real terminal. Green works, amber waits for you.</li>
+        <li data-on="55 1.8 44 96.4" data-near="55 47 44 51" data-on-small="4.1 2.9 91.8 38"><strong>A task has its agent.</strong> Claude Code, Codex, Antigravity or a model of your own, in its real terminal. Green works, amber waits for you.</li>
       </ul>
     </div>
   </section>
@@ -101,88 +109,83 @@
   <section class="stop picture aside" id="releases" style="--of: 1120 / 820; --small: 390 / 560">
     <div class="pin">
       <h2 class="words">What is live, and what still waits</h2>
-      <figure class="frame" data-live="?view=releases" data-size="1120 820" data-live-small="?view=releases" data-size-small="390 560">
-        <picture><source media="(max-width: 860px)" srcset="img/releases-small.webp" width="1170" height="1680"><img src="img/releases.webp" width="2240" height="1640" alt="The Releases tab: six repositories, each on one line from the files in progress to the version that is live." loading="lazy"></picture>
+      <figure class="frame" data-live="?view=releases" data-size="1120 820" data-live-small="?view=releases" data-size-small="390 560" data-try="Open a line to see its commits, or go to another tab.">
+        <div class="glass"><div class="near"><picture><source media="(max-width: 860px)" srcset="img/releases-small.webp" width="1170" height="1680"><img src="img/releases.webp" width="2240" height="1640" alt="The Releases tab: six repositories, each on one line from the files in progress to the version that is live." loading="lazy"></picture></div></div>
       </figure>
       <ul class="facts">
         <li data-on="1.4 48.5 97.1 32.9" data-on-small="4.1 53.2 91.8 22.8"><strong>One line per repository.</strong> It goes from the files being written to the version your users have.</li>
-        <li data-on="1.4 54.3 97.1 9.3" data-on-small="7.2 64 85.6 11.7"><strong>Every stop counts what is stuck.</strong> Files to commit, commits to merge, commits to release.</li>
-        <li data-on="76.1 54.8 17.9 8.7" data-on-small="7.2 64 85.6 11.7"><strong>A deploy hangs where it lands.</strong> It shows its time so far, against the usual one.</li>
+        <li data-on="1.4 54.3 97.1 9.3" data-near="31 48 68 24" data-on-small="7.2 64 85.6 11.7"><strong>Every stop counts what is stuck.</strong> Files to commit, commits to merge, commits to release.</li>
+        <li data-on="76.1 54.8 17.9 8.7" data-near="62 48 37 24" data-on-small="7.2 64 85.6 11.7"><strong>A deploy hangs where it lands.</strong> It shows its time so far, against the usual one.</li>
       </ul>
     </div>
   </section>
 
   <section class="stop picture aside other" id="ci" style="--of: 1120 / 820; --small: 390 / 560">
     <div class="pin">
-      <h2 class="words">How long is left, job by job</h2>
-      <figure class="frame" data-live="?view=ci" data-size="1120 820" data-live-small="?view=ci" data-size-small="390 560">
-        <picture><source media="(max-width: 860px)" srcset="img/ci-small.webp" width="1170" height="1680"><img src="img/ci.webp" width="2240" height="1640" alt="The CI tab: three workflow runs under way with their jobs, then the runners and what each one does." loading="lazy"></picture>
+      <h2 class="words">How long each job has left</h2>
+      <figure class="frame" data-live="?view=ci" data-size="1120 820" data-live-small="?view=ci" data-size-small="390 560" data-try="Stay a minute: the deploy under way ends.">
+        <div class="glass"><div class="near"><picture><source media="(max-width: 860px)" srcset="img/ci-small.webp" width="1170" height="1680"><img src="img/ci.webp" width="2240" height="1640" alt="The CI tab: three workflow runs under way with their jobs, then the runners and what each one does." loading="lazy"></picture></div></div>
       </figure>
       <ul class="facts">
-        <li data-on="1.4 39.1 97.1 13.2" data-on-small="4.1 77.3 91.8 22.7"><strong>Each job fills its ring.</strong> Margot times it against its own last successes.</li>
-        <li data-on="1.4 63.5 97.1 27.4" data-on-small="4.1 77.3 91.8 22.7"><strong>A queued job says why.</strong> Its runners are busy, offline, or none has its labels.</li>
-        <li data-on="1.4 29.8 97.1 9.3" data-on-small="4.1 52.3 91.8 25.1"><strong>Amber is for you.</strong> A run that waits for your approval says so, on the tab as well.</li>
+        <li data-on="1.4 39.1 97.1 13.2" data-near="1.4 34 64 24" data-on-small="4.1 77.3 91.8 22.7"><strong>Each job fills its ring.</strong> Margot times it against its own last successes.</li>
+        <li data-on="1.4 63.5 97.1 27.4" data-near="1.4 60 64 34" data-on-small="4.1 77.3 91.8 22.7"><strong>A queued job says why.</strong> Its runners are busy, offline, or none has its labels.</li>
+        <li data-on="1.4 29.8 97.1 9.3" data-near="1.4 2 64 40" data-on-small="4.1 52.3 91.8 25.1"><strong>Amber is for you.</strong> A run that waits for your approval says so, on the tab as well.</li>
       </ul>
     </div>
   </section>
 
-  <section class="stop picture aside" id="phone" style="--of: 860 / 800; --small: 410 / 800">
+  <section class="stop picture aside" id="phone" style="--of: 980 / 722; --small: 410 / 800">
     <div class="pin">
-      <h2 class="words">In your pocket, on nobody's server</h2>
-      <figure class="frame phones">
-        <picture><source media="(max-width: 860px)" srcset="img/phone-small.webp" width="820" height="1600"><img src="img/phone.webp" width="1720" height="1600" alt="Margot on a phone: the tasks of a workspace, and an agent with the keys and the message under it." loading="lazy"></picture>
+      <h2 class="words">Need to go AFK?<br>Continue on your&nbsp;phone</h2>
+      <figure class="frame" data-size="980 722" data-size-small="410 800">
+        <div class="glass"><div class="near"><picture><source media="(max-width: 860px)" srcset="img/phone-small.webp" width="820" height="1600"><img src="img/phone.webp" width="1960" height="1444" alt="The same agent on a computer and on a phone, at the same line of its terminal, with the keys and the message under it on the phone." loading="lazy"></picture></div></div>
       </figure>
       <ul class="facts">
-        <li><strong>One command.</strong> <code>margot phone</code> puts the page on your phone, through Tailscale.</li>
-        <li><strong>One account.</strong> Yours. Anyone else gets a 403, and nothing is on the internet.</li>
-        <li><strong>One thumb.</strong> An agent fills the screen. Answer it, or tell it what you want out loud.</li>
+        <li data-near="24 32 76 65" data-near-small="3 2 94 44"><strong>The same agent, where you left it.</strong> Your computer keeps working. Your phone shows the same terminal, in the middle of the same task.</li>
+        <li data-near-small="3 30 94 44"><strong>One command, a private network.</strong> <code>margot phone</code> joins the two through Tailscale, encrypted. Nothing is on the internet, and anyone else gets a 403.</li>
+        <li data-on="63.2 85.7 35.6 12.8" data-near="60 56 40 44" data-on-small="3 86.2 94 12.2" data-near-small="3 54 94 45"><strong>Talk instead of typing.</strong> An agent fills the screen. Answer with a tap, or say what you want out loud.</li>
       </ul>
     </div>
   </section>
 
-  <section class="more" id="more">
-    <h2><span>Margot</span></h2>
+  <section class="stop" id="more">
+    <div class="pin">
+    <h2>Margot</h2>
     <ol>
       <li>
-        <h3>types what you say</h3>
-        <p>Press the microphone and talk. Your voice becomes words on your own computer, and they wait in the prompt until you send them.</p>
-        <img src="img/dictation.webp" width="1408" height="660" alt="A sentence dictated to an agent, beside the microphone" loading="lazy">
+        <div class="tell"><h3>types what you say</h3><p>Press the microphone and talk. Your voice becomes words on your own computer, and they wait in the prompt until you send them.</p></div>
+        <figure class="frame" style="--of: 1408 / 660"><div class="glass"><div class="near"><img src="img/dictation.webp" width="1408" height="660" alt="A sentence dictated to an agent, beside the microphone" loading="lazy"></div></div></figure>
       </li>
       <li>
-        <h3>counts what is left of your week</h3>
-        <p>Claude Code, Codex and Antigravity each have a weekly limit. It sits beside each model, so you know which one can still take a long task.</p>
-        <img src="img/models.webp" width="1152" height="970" alt="The menu of models, with what is left of the week on each plan" loading="lazy">
+        <div class="tell"><h3>counts what is left of your week</h3><p>Claude Code, Codex and Antigravity each have a weekly limit. It sits beside each model, so you know which one can still take a long task.</p></div>
+        <figure class="frame" style="--of: 1152 / 970"><div class="glass"><div class="near"><img src="img/models.webp" width="1152" height="970" alt="The menu of models, with what is left of the week on each plan" loading="lazy"></div></div></figure>
       </li>
       <li>
-        <h3>runs models at home</h3>
-        <p>Through Ollama, free and private. The setup reads your computer's memory and offers the three best scored models that fit it.</p>
-        <img src="img/local.webp" width="1200" height="710" alt="The setup, with the local models that fit this computer" loading="lazy">
+        <div class="tell"><h3>runs models at home</h3><p>Through Ollama, free and private. The setup reads your computer's memory and offers the three best scored models that fit it.</p></div>
+        <figure class="frame" style="--of: 1200 / 710"><div class="glass"><div class="near"><img src="img/local.webp" width="1200" height="710" alt="The setup, with the local models that fit this computer" loading="lazy"></div></div></figure>
       </li>
       <li>
-        <h3>keeps the pictures</h3>
-        <p>When an agent has a screenshot to show, it goes to the Images tab. No window opens over your work.</p>
-        <img src="img/images.webp" width="1600" height="860" alt="The Images tab, with the screenshots of two agents" loading="lazy">
+        <div class="tell"><h3>keeps what agents show</h3><p>When an agent has a screenshot or a video to show, it goes to the Media tab. No window opens over your work.</p></div>
+        <figure class="frame" style="--of: 1360 / 900"><div class="glass"><div class="near"><img src="img/images.webp" width="1360" height="900" alt="The Media tab, with two screenshots that an agent took" loading="lazy"></div></div></figure>
       </li>
       <li>
-        <h3>keeps work and home apart</h3>
-        <p>One workspace each, with its own projects, its own tasks and its own agents. The menu says which one needs you.</p>
-        <img src="img/workspaces.webp" width="1180" height="640" alt="The menu of workspaces, one of which needs you" loading="lazy">
+        <div class="tell"><h3>keeps work and home apart</h3><p>One workspace each, with its own projects, its own tasks and its own agents. The menu says which one needs you.</p></div>
+        <figure class="frame" style="--of: 1180 / 640"><div class="glass"><div class="near"><img src="img/workspaces.webp" width="1180" height="640" alt="The menu of workspaces, one of which needs you" loading="lazy"></div></div></figure>
       </li>
       <li>
-        <h3>changes itself when you ask</h3>
-        <p>A logo, a colour, another project: Margot has an agent of its own, that edits the page and restarts it. It costs nothing before your first message.</p>
-        <img src="img/own.webp" width="1360" height="1056" alt="Margot's own agent, asked for a blue star, edits workspace.json and restarts Margot" loading="lazy">
+        <div class="tell"><h3>changes itself when you ask</h3><p>A logo, a colour, another project: Margot has an agent of its own, that edits the page and restarts it. It costs nothing before your first message.</p></div>
+        <figure class="frame" style="--of: 1360 / 1056"><div class="glass"><div class="near"><img src="img/own.webp" width="1360" height="1056" alt="Margot's own agent, asked for a blue star, edits workspace.json and restarts Margot" loading="lazy"></div></div></figure>
       </li>
       <li>
-        <h3>never leaves</h3>
-        <p>The page answers your own devices alone, and what it knows stays in plain files of yours. There is no account to open, and no package to install.</p>
-        <pre class="files" tabindex="0" role="region" aria-label="The files of a workspace"><b>workspace.json</b>  its projects and folders
+        <div class="tell"><h3>never leaves</h3><p>The page answers your own devices alone, and what it knows stays in plain files of yours. There is no account to open, and no package to install.</p></div>
+        <figure class="frame" style="--of: 1000 / 385" data-picture="img/files.webp"><div class="glass"><div class="near"><pre class="files" tabindex="0" role="region" aria-label="The files of a workspace"><b>workspace.json</b>  its projects and folders
 <b>tasks.json</b>      what you wrote down
 <b>notes.json</b>      what waits for you
 <b>kanban.json</b>     where each card sits
-<b>tasks/todo.md</b>   in each repository</pre>
+<b>tasks/todo.md</b>   in each repository</pre></div></div></figure>
       </li>
     </ol>
+    </div>
   </section>
 
   <section class="stop" id="install">
@@ -190,10 +193,11 @@
       <div class="said">
         <h2 class="words">One task waits for you</h2>
         <div class="card">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.18L15.55 6.23L15.55 10.33L12 12.38L8.45 10.33L8.45 6.23ZM7.7 11.62L11.25 13.67L11.25 17.77L7.7 19.82L4.15 17.77L4.15 13.67ZM16.3 11.62L19.85 13.67L19.85 17.77L16.3 19.82L12.75 17.77L12.75 13.67Z"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#hive"/></svg>
           <p>Install Margot</p>
           <div><p class="of">Home <span>2 min</span></p><p class="needs"><i></i>Needs you <span id="needs">now</span></p></div>
         </div>
+        <p class="lead">For macOS and Linux, with Python 3.11 or later and Git.</p>
         <div class="code">
           <pre tabindex="0" role="region" aria-label="The commands that install Margot"><code>git clone https://github.com/Rapiiidooo/margot.git
 cd margot
@@ -202,7 +206,7 @@ ln -s "$PWD/margot" ~/.local/bin
 ./margot</code></pre>
           <button type="button" id="copy">Copy</button>
         </div>
-        <p class="lead">For macOS and Linux, with Python 3.11 or later and Git. The setup then installs the agents you pick, and signs you in.</p>
+        <p class="lead">Then the setup installs the agents you pick, and signs you in.</p>
       </div>
       <div class="mark"></div>
       <footer>
