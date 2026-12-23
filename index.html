@@ -11,7 +11,7 @@
 <style>
   :root {
     color-scheme: dark;
-    --page: #090909; --card: #19191b; --high: #29292c; --top: #4a4a50;
+    --page: #090909; --card: #19191b; --low: #222225; --high: #29292c; --top: #4a4a50;
     --ink: rgb(250 250 250 / .95); --ink-2: rgb(255 255 255 / .7); --ink-3: rgb(255 255 255 / .55);
     --hair: rgb(255 255 255 / .07);
     /* The logo's gradient fills the buttons that act, and its middle draws the lines. */
@@ -41,12 +41,13 @@
   #pace b { max-width: clamp(90px, 14cqi, 200px) }
   .top .down { flex: none; width: 16px; height: 16px; margin-left: -6px; color: var(--ink-3) }
   #workspace .elsewhere { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--wait) }
-  /* The views are buttons as the workspace and the model are, set apart from the name by the rule that sets it apart from the projects elsewhere. */
-  nav { grid-area: tabs; display: flex; align-items: center; gap: 4px }
+  /* The views are all as wide, as the agents are on their line, set apart from the name by the rule that sets it apart from the projects elsewhere. */
+  nav { grid-area: tabs; display: flex; align-items: center }
+  nav div { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px }
   nav::before { content: ""; width: 1px; height: 22px; margin: 0 10px 0 2px; background: var(--hair) }
-  nav a { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; color: var(--ink-2); font-size: 15px; font-weight: 560; white-space: nowrap; text-decoration: none }
-  nav a:hover { background: rgb(255 255 255 / .05); color: var(--ink) }
-  nav a[aria-current] { background: var(--high); color: var(--ink) }
+  nav a { display: flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; background: var(--low); color: var(--ink-2); font-size: 15px; font-weight: 560; white-space: nowrap; text-decoration: none }
+  nav a:hover { background: var(--high); color: var(--ink) }
+  nav a[aria-current] { background: var(--top); color: var(--ink) }
   nav a:focus-visible { outline: 2px solid var(--you) }
   nav span:empty { display: none }
   nav span { margin-left: -1px; color: var(--ink-3); font-weight: 500 }
@@ -244,12 +245,15 @@
 
   .top ul { padding: 0 }
   .lives:has(#agents:empty) { display: none }
-  #apps, #agents { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px }
+  #apps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px }
   #apps { grid-area: apps; margin-left: -6px }
-  /* Folded, the agents leave the end of their line to the button that shows the others. Unfolded, they take whole lines before it. */
-  .lives { grid-area: agents; display: flex; gap: 6px 4px; margin: 6px 0 0 -6px }
-  #agents { flex: 1; min-width: 0 }
-  .lives:has([aria-expanded=true]) { flex-wrap: wrap } .lives:has([aria-expanded=true]) #agents { display: contents }
+  /* The agents and the button that shows the others are all as wide on their line, and stand in columns once unfolded. */
+  .lives { grid-area: agents; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px }
+  #agents { display: contents }
+  #agents li, #agents-more { flex: 1 1 204px; max-width: 340px } #agents li { container-type: inline-size }
+  /* The colour says that an agent waits where its title needs the room of the words. */
+  @container (width < 300px) { #agents .words { position: absolute; width: 1px; clip-path: inset(50%) } }
+  .lives:has([aria-expanded=true]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(204px, 100%), 1fr)) } .lives:has([aria-expanded=true]) > *, .lives:has([aria-expanded=true]) li { max-width: none }
   .corner { grid-area: pace; display: flex; align-items: center; gap: 4px; margin-right: -6px }
   #margot { padding: 0 5px }
   /* Alone and without a name, a dimmed mark would read as a disabled button. */
@@ -374,7 +378,12 @@
   .top li { display: flex; min-width: 0; list-style: none }
   .top li[hidden], #agents-more[hidden] { display: none }
   .agent-row { display: flex; align-items: center; gap: 10px; min-width: 0; height: 36px; padding: 0 7px 0 6px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left }
-  #agents .agent-row { max-width: 340px }
+  #agents .agent-row { --under: var(--low); flex: 1; padding-right: 12px; background: var(--under) }
+  #agents .agent-row b + i { margin-left: auto }
+  #agents button.agent-row:hover { --under: var(--high) }
+  #agents .agent-row.shown { --under: var(--top) }
+  /* An agent of a terminal window opens nothing here. */
+  #agents li:not(.ghost, .local) > span.agent-row { --under: var(--card); box-shadow: inset 0 0 0 1px var(--hair) }
   button.agent-row { cursor: pointer }
   button.agent-row:hover { background: rgb(255 255 255 / .05) }
   .agent-row.shown { background: var(--high) }
@@ -382,7 +391,7 @@
   .agent-row i { flex: none; color: var(--ink-3); font-size: 13px; font-style: normal }
   .agent-row .tile { position: relative; width: 26px; height: 26px; border-radius: 8px }
   .agent-row .tile svg { width: 15px; height: 15px }
-  .agent-row .tile::after { content: ""; position: absolute; right: -5px; bottom: -5px; box-sizing: content-box; width: 8px; height: 8px; border: 2.5px solid var(--card); border-radius: 50%; background: var(--live) }
+  .agent-row .tile::after { content: ""; position: absolute; right: -5px; bottom: -5px; box-sizing: content-box; width: 8px; height: 8px; border: 2.5px solid var(--under, var(--card)); border-radius: 50%; background: var(--live) }
   /* An agent at work is green, one that waits for the owner amber, and one that does nothing fades. The dot beats while a turn is under way, and never pales into the others' grey. */
   .agent-row.busy .tile::after { animation: beat 1.4s ease-in-out infinite }
   .agent-row.asks .tile::after { background: var(--wait) }
@@ -394,13 +403,12 @@
   /* A project's button starts a task, which the plus that takes the dot's place says. */
   #apps .agent-row:is(:hover, :focus-visible, .shown) .tile::after { content: "+"; display: grid; place-items: center; width: 12px; height: 12px; right: -7px; bottom: -7px; background: var(--ink); color: #161514; font: 700 11px/1 -apple-system, system-ui, sans-serif }
   /* A local model in memory, with its stop, at the head of the line. */
-  .top .local { align-items: center; gap: 4px; margin-right: 8px }
+  .top .local { align-items: center; padding-right: 4px; border-radius: 12px; background: var(--low) } #agents .local .agent-row { padding-right: 8px; background: none }
   .local b { flex: none }
   .local .agent-row i { flex: 0 1 auto; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap }
   :is(#agents-more, .local button) { height: 28px; padding: 0 11px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
-  /* As tall as the agents beside it. */
-  #agents-more { flex: none; height: 36px; margin-left: auto; border-radius: 12px; font-size: inherit; font-weight: inherit }
-  :is(#agents-more, .local button):hover { background: var(--top); color: var(--ink) }
+  #agents-more { height: 36px; border-radius: 12px; background: var(--low); font-size: inherit; font-weight: inherit }
+  .local button:hover { background: var(--top); color: var(--ink) } #agents-more:hover { background: var(--high); color: var(--ink) }
   .local button:disabled { opacity: .6; cursor: progress }
   @keyframes breathe { 50% { opacity: .3 } }
   @keyframes beat { 50% { scale: .6 } }
@@ -627,6 +635,7 @@
   .ghost { cursor: default }
   .ghost span:not(.agent-row, .who) > .bone + .bone { margin-top: 9px }
   [aria-busy] .column ul { overflow: hidden }
+  [aria-busy] #agents-more { color: transparent; pointer-events: none }
   #pace:empty { width: 172px; background: rgb(255 255 255 / .05); pointer-events: none }
   .arrived :is(.card, .project, .lives .agent-row, #margot, #pace) { animation: arrive .3s ease-out }
   @keyframes arrive { from { opacity: 0 } }
@@ -638,7 +647,6 @@
   @keyframes flash { from { background: rgb(54 113 254 / .22) } }
 
   @container (max-width: 1040px) { .unit, .ci-name { display: none } }
-  @container (max-width: 700px) { #apps b { position: absolute; width: 1px; clip-path: inset(50%) } }
   @media (width >= 2520px) {
     body:not([data-agent]) .top { zoom: 1.2 }
     @container board (width > 480px) { #ci, #themes, #media { zoom: 1.08; gap: calc(16px / 1.08); margin-top: calc(16px / 1.08) } }
@@ -650,7 +658,7 @@
     .bare main { grid-template-columns: minmax(0, 1fr) }
     .top { grid-column: 1 / -1 }
     main:not([data-left=ci]) #ci, main:not([data-left=releases]) #themes, main:not([data-left=media]) #media, body:not(.bare) nav a[data-view=tasks] { display: none }
-    main[data-view=tasks][data-left=ci] nav a[data-view=ci], main[data-view=tasks][data-left=releases] nav a[data-view=releases], main[data-view=tasks][data-left=media] nav a[data-view=media] { background: var(--high); color: var(--ink) }
+    main[data-view=tasks][data-left=ci] nav a[data-view=ci], main[data-view=tasks][data-left=releases] nav a[data-view=releases], main[data-view=tasks][data-left=media] nav a[data-view=media] { background: var(--top); color: var(--ink) }
     #tasks, #gutter { position: sticky; top: 16px }
     #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
     .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
@@ -667,24 +675,23 @@
   }
   @container board (width <= 1100px) { .top { --areas: "ws tabs . pace" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents" } }
   /* The least width that holds the views on the first line leaves the workspace's name none to spare. */
-  @container board (790px < width <= 870px) { .top { column-gap: 8px } #workspace { padding-right: 4px } nav::before { display: none } }
-  @container board (width <= 790px) {
+  @container board (836px < width <= 916px) { .top { column-gap: 8px } #workspace { padding-right: 4px } nav::before { display: none } }
+  @container board (width <= 836px) {
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
-    /* The views go from one edge of the lines above and under them to the other: the current one by its background, the others by their words. A finger may fall beside them. */
-    nav { justify-content: space-between; margin-top: 12px } nav::before { display: none }
-    nav a { position: relative } nav a::after { content: ""; position: absolute; inset: -4px -16px }
-    nav a { --in: 12px; padding: 0 var(--in) }
-    nav a:first-child:not([aria-current]) { margin-left: calc(-1 * var(--in)) } nav a:last-child:not([aria-current]) { margin-right: calc(-1 * var(--in)) }
-    .solo nav a[data-view=tasks]:not([aria-current]) { margin-left: calc(-1 * var(--in)) }
+    /* Each line goes from one edge to the other, its buttons all as wide. A finger may fall beside a view. */
+    nav { margin-top: 12px } nav::before { display: none } nav div { grid-auto-columns: minmax(0, 1fr) }
+    nav a { position: relative; padding: 0 } nav a::after { content: ""; position: absolute; inset: -4px -3px }
+    #agents li, #agents-more { max-width: none }
+    #apps { display: grid; grid-template-columns: repeat(auto-fit, 26px); justify-content: space-between; gap: 0 5px; margin-left: 0 } #apps .agent-row { margin: 0 -2.5px; padding: 0 2.5px } #apps b { position: absolute; width: 1px; clip-path: inset(50%) }
   }
   /* The model's name gives way to the workspace's: its mark and the effort still say it. The first line and the projects' icons close up, to hold on one line each. */
   @container board (width <= 480px) {
     .top { column-gap: 6px } .corner { gap: 0 } #workspace { gap: 9px; padding-right: 4px }
-    nav { gap: 0 } nav a { --in: 9px } nav a::after { inset: -4px -6px }
     #pace { gap: 6px; padding: 0 6px } #pace:empty { width: 108px } #pace b, .local i { display: none } #pace .week { margin-left: -2px; color: var(--ink); font-weight: 560 }
-    /* The icons go from one edge to the other, and those of a second line stand under them. */
-    #apps { display: grid; grid-template-columns: repeat(auto-fit, 26px); justify-content: space-between; gap: 0 5px; margin-left: 0 } #apps .agent-row { margin: 0 -2.5px; padding: 0 2.5px }
   }
+  /* Two buttons no longer hold side by side: the agent keeps its name, and the one that shows the others its words. */
+  @container board (width <= 450px) { nav div { gap: 4px } #agents li { flex-basis: calc(100% - 130px) } #agents-more { flex: 0 0 auto; padding: 0 12px } }
+  @container board (width <= 360px) { nav a { gap: 6px; font-size: 14px } }
   @container (width <= 760px) {
     .heads { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 12px }
     .heads h2 { grid-column: 1 }
@@ -707,7 +714,7 @@
 <main id="board" aria-busy="true">
   <section class="top" aria-label="Workspace and agents">
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
-    <nav aria-label="Views"><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a><a data-view="media">Media <span id="media-n"></span></a></nav>
+    <nav aria-label="Views"><div><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a><a data-view="media">Media <span id="media-n"></span></a></div></nav>
     <p class="fresh" id="fresh" role="status"></p>
     <div class="corner"><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
     <ul id="apps" aria-label="Start a task in a project"></ul>
@@ -1273,6 +1280,7 @@ function compose(column, list) {
   text.maxLength = 300;
   text.setAttribute('aria-label', 'Task');
   const picks = projects(text);
+  picks.tabIndex = -1;  // A press on a project then keeps the focus in the card, which closes without it when empty.
   const cancel = el('button', '', 'Cancel');
   const add = el('button', 'go', 'Add');
   const li = composing = el('li', 'card compose', text, picks, el('div', 'acts', cancel, add));
@@ -1295,7 +1303,7 @@ function compose(column, list) {
     e.preventDefault();
     if (text.value.trim()) save(); else close();
   };
-  li.onfocusout = (e) => { if (!li.contains(e.relatedTarget) && !text.value.trim()) setTimeout(() => { if (li.isConnected && !li.contains(document.activeElement)) close(); }, 150); };
+  li.addEventListener('focusout', (e) => { if (!li.contains(e.relatedTarget) && !text.value.trim()) setTimeout(() => { if (li.isConnected && !li.contains(document.activeElement)) close(); }, 150); });
   list.prepend(li);
   list.scrollTop = 0;
   text.focus();
@@ -2757,11 +2765,11 @@ function adopt() {
   };
 }
 function row(feel, on, name, aside, id) {
-  const b = el(id ? 'button' : 'span', `agent-row ${feel}`, face(on), name && el('b', '', name), aside && el('i', '', aside));
+  const b = el(id ? 'button' : 'span', `agent-row ${feel}`, face(on), name && el('b', '', name), aside && el('i', '', ...[aside].flat()));
   if (id) b.dataset.id = id;
   return b;
 }
-const said = (a, feel) => (feel === 'asks' ? `Needs you ${brief(a.since)}` : brief(a.since));
+const said = (a, feel) => (feel === 'asks' ? [el('span', 'words', 'Needs you '), brief(a.since)] : brief(a.since));
 // Marks from Lobe Icons 1.107.0 (MIT).
 const FAMILIES = {
   claude: 'M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z',
@@ -3126,7 +3134,7 @@ function fold() {
   if (all.length <= least || first(all.at(-1))) return;
   more.hidden = false;
   more.textContent = 'Show less';
-  for (let kept = all.length; !unfolded && kept > least && !first(all[kept - 1]); kept--) {
+  for (let kept = all.length; !unfolded && kept > least && !first(more); kept--) {
     all[kept - 1].hidden = true;
     more.textContent = `Show ${all.length - kept + 1} more`;
   }
