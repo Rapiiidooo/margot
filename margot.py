@@ -293,8 +293,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(json.dumps(setup.status()).encode(), "application/json")
         if at and path == "ci.json":
             return self.answer(json.dumps(at.ci()).encode(), "application/json")
-        if at and path.startswith("image/"):
-            found = media.find(at.id, path.removeprefix("image/"))
+        if at and path.startswith("file/"):
+            found = media.find(at.id, path.removeprefix("file/"))
             return self.send_file(*found) if found else self.send_error(404)
         view, _, agent = path.partition("/")
         if view == "images" and "/" not in agent:

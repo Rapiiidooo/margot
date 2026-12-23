@@ -269,7 +269,7 @@
   // What the site and make.mjs ask of this page.
   window.standIn = {
     WS,
-    image: (id) => `data:image/svg+xml,${encodeURIComponent(picture(LINES[id]))}`,
+    file: (id) => `data:image/svg+xml,${encodeURIComponent(picture(LINES[id]))}`,
   };
   // The view and the agent it opens on, as the page would remember them.
   const asks = new URLSearchParams(location.search);

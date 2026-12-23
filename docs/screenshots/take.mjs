@@ -21,7 +21,7 @@ const server = createServer((asked, answer) => {
   const send = (type, body) => { answer.writeHead(200, { 'Content-Type': type }); answer.end(body); };
   if (TYPES[path]) return send(TYPES[path], readFileSync(join(HOME, 'vendor', path)));
   if (path === 'logo.svg') return send('image/svg+xml', readFileSync(join(HOME, 'logo.svg')));
-  if (path.startsWith('image/')) return send('image/svg+xml', picture(LINES[path.slice(6)]));
+  if (path.startsWith('file/')) return send('image/svg+xml', picture(LINES[path.slice(5)]));
   if (path === 'ci.json') return send('application/json', JSON.stringify(CI));
   if (path === 'setup.json') return send('application/json', JSON.stringify(SETUP));
   if (asked.method === 'POST' && path === 'screen') {
@@ -39,7 +39,7 @@ const server = createServer((asked, answer) => {
 const SHOTS = {
   agent: { height: 880, act: (page) => page.click('.column.wip .card').then(() => page.waitForTimeout(1500)) },
   ci: { view: 'ci', height: 1180 },
-  images: { view: 'media', height: 860 },
+  media: { view: 'media', height: 860 },
   launch: { height: 860, clip: { x: 0, y: 0, width: 800, height: 620 }, act: (page) => page.click('#apps .agent-row:has-text("API")') },
   models: { height: 860, loaded: true, clip: { x: 1024, y: 0, width: 576, height: 485 }, act: (page) => page.click('#pace') },
   phone: { phone: true, height: 780 },

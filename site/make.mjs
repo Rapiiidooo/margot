@@ -21,7 +21,7 @@ const swap = (was, now) => {
 };
 swap('/*WORKSPACE*/ null', 'standIn.WS');
 swap('document.cookie = `workspace=${WS.id}; path=/; max-age=31536000; SameSite=Strict`;\n', '');
-swap('url(`/image/${one.id}`)', 'standIn.image(one.id)');
+swap('url(`/file/${one.id}`)', 'standIn.file(one.id)');
 swap('<link rel="icon" href="/logo.svg">\n<link rel="apple-touch-icon" href="/icon.png">\n<link rel="manifest" href="/manifest.json">\n', '<meta name="robots" content="noindex">\n');
 swap('href="/xterm.css"', 'href="xterm.css"');
 swap('<script src="/xterm.js"></script>', '<script src="stand-in.js"></script>\n<script src="xterm.js"></script>');
@@ -58,7 +58,7 @@ const PICTURES = {
   'ci-small': { width: 390, height: 560, at: '?view=ci', phone: true, scale: 3 },
   'phone-small': { width: 410, height: 800, around: HAND, of: [{ width: 390, height: 780, at: '?agent=a1', phone: true }] },
 };
-const SHOTS = { dictation: [], models: [], workspaces: [], images: ['-crop', '0', '0', '1720', '1138', '-resize', '1360', '900'] };  // The README's own, which docs/screenshots/take.mjs takes.
+const SHOTS = { dictation: [], models: [], workspaces: [], media: ['-crop', '0', '0', '1720', '1138', '-resize', '1360', '900'] };  // The README's own, which docs/screenshots/take.mjs takes.
 if (process.argv[2] === 'pictures') {
   const { chromium } = createRequire(join(process.env.PLAYWRIGHT || HOME, 'package.json'))('playwright');
   const webp = (png, name, ...how) => new Promise((done, fail) => { const run = spawn('cwebp', ['-quiet', ...how, '-o', join(SITE, 'img', `${name}.webp`), '--', '-'], { stdio: ['pipe', 'inherit', 'inherit'] }); run.on('error', fail); run.on('close', (code) => (code ? fail(new Error(`cwebp left ${name} with ${code}`)) : done())); run.stdin.end(png); });

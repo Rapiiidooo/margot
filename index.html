@@ -1667,7 +1667,7 @@ const counted = (all) => {
 // A video asks for its first image once it comes near the window, as an image does by itself.
 const coming = new IntersectionObserver((all) => { for (const { isIntersecting, target } of all) if (isIntersecting) { target.preload = 'metadata'; coming.unobserve(target); } }, { rootMargin: '300px' });
 function thumb(one) {
-  const src = url(`/image/${one.id}`);
+  const src = url(`/file/${one.id}`);
   const a = el('a', one.kind === 'video' ? 'video' : '');
   Object.assign(a, { href: src, target: '_blank', ariaLabel: one.title });
   if (one.kind === 'video') {

@@ -79,7 +79,7 @@ The Media tab holds what the agents show, screenshots most often, so that none o
 
 Margot keeps a copy of each in `media/`, beside the list of workspaces, where only the owner reads it: a PNG, a JPEG, a WebP or a GIF of 50 MB at most, an MP4, a MOV or a WebM of 500 MB at most. It holds the last 200 of a workspace, up to 3 GB, for 30 days, unless the bin of a conversation removes its own before. An agent does it once its instructions say so, as the AGENTS.md of a new workspace does.
 
-![The images two agents show](docs/screenshots/images.png)
+![The images two agents show](docs/screenshots/media.png)
 
 ## Setup
 
