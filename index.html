@@ -593,26 +593,29 @@
   #reply button:active { background: var(--top) }
   #reply button svg { width: 18px }
   #reply .line { position: relative; display: flex; align-items: flex-end; gap: 8px }
-  #reply textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 132px; padding: 8px 12px; border: 0; border-radius: 12px; outline: 0; resize: none; field-sizing: content; background: rgb(255 255 255 / .07); color: inherit; font: inherit; line-height: 1.4 }
-  #reply textarea::placeholder { color: var(--ink-3) }
+  #reply-text { flex: 1; min-width: 0; min-height: 40px; max-height: 132px; padding: 8px 12px; border-radius: 12px; outline: 0; overflow-y: auto; background: rgb(255 255 255 / .07); font-size: 16px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere }
+  #reply-text:empty::before { content: attr(aria-placeholder); color: var(--ink-3) }
   #reply .line button { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--margot); color: #fff }
   #reply .line button:disabled { opacity: .45 }
   #reply .line #reply-mic { position: absolute; right: 53px; bottom: 5px; width: 30px; height: 30px; border-radius: 9px; background: none; color: var(--ink-2) }
   #reply .line #reply-mic.listening { background: var(--margot); color: #fff; animation: breathe 1.8s ease-in-out infinite }
   #reply .line #reply-mic[hidden] { display: none }
-  #reply textarea:not(:has(+ [hidden])) { padding-right: 42px }
+  #reply-text:not(:has(+ [hidden])) { padding-right: 42px }
   #reply p { padding: 0 2px; color: var(--wait); font-size: 13px; line-height: 1.4 }
   #reply p:empty { display: none }
   @media (pointer: coarse) {
     #panel:has(#screen > .view:not([hidden])) #reply { display: grid }
     /* It stays above the keyboard, and a finger on it never moves the page behind. */
     #panel { top: calc(var(--seen-top, 0px) + 16px); bottom: auto; height: calc(var(--seen, 100dvh) - 32px); touch-action: none }
-    #reply textarea { touch-action: pan-y; overscroll-behavior: contain }
+    #reply-text { touch-action: pan-y; overscroll-behavior: contain }
     /* Claude Code cuts its prompt off in fewer than 12 rows, as the keyboard may leave: the terminal keeps the room for them, the first ones out of sight. */
     #screen > .view { align-self: end; height: max(100%, 240px) }
     /* iOS zooms into a smaller field. */
     input:not([type=radio], [type=checkbox]), textarea { font-size: 16px !important }
   }
+  /* The rows a finger selects in, over those of the terminal, and nothing around them. */
+  @media (pointer: coarse) { #panel header { -webkit-user-select: none; user-select: none } }
+  #screen .still { position: absolute; z-index: 1; inset: 0 0 auto; min-height: 100%; background: var(--card); pointer-events: auto; -webkit-user-select: text; user-select: text }
   /* A finger that rests on a card lifts it, instead of selecting its words. */
   @media (pointer: coarse) { .card:not(.compose, .editing) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none } }
   /* A first tap only shows a card's tools: a card with an agent opens it instead, whose panel has them. */
@@ -734,7 +737,7 @@
   <form id="reply" aria-label="Reply to the agent">
     <p id="reply-said" role="status"></p>
     <div class="keys"></div>
-    <div class="line"><textarea id="reply-text" rows="1" placeholder="Message" aria-label="Message to the agent"></textarea><button type="button" id="reply-mic" aria-label="Dictate the message" hidden></button><button id="reply-send" aria-label="Send"></button></div>
+    <div class="line"><div id="reply-text" role="textbox" contenteditable="true" aria-multiline="true" aria-placeholder="Message" aria-label="Message to the agent"></div><button type="button" id="reply-mic" aria-label="Dictate the message" hidden></button><button id="reply-send" aria-label="Send"></button></div>
   </form>
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
@@ -2062,6 +2065,7 @@ const KEPT_VIEWS = 6;
 let onScreen = null;
 function note(text) {
   listening?.abort();
+  unpick();
   onScreen = null;
   for (const v of views.values()) v.holder.hidden = true;
   for (const one of $('screen').querySelectorAll(':scope > :is(p, .trust)')) one.remove();
@@ -2076,7 +2080,7 @@ function attach(mine) {
   note('');
   v.holder.hidden = false;
   onScreen = v;
-  $('reply-text').value = v.draft();
+  fill(v.draft());
   $('reply-said').textContent = '';
   $('reply-send').disabled = !!v.sending;
   $('reply-mic').hidden = !v.mic;
@@ -2100,12 +2104,17 @@ function frame(rows) {
 const tight = (text) => text.replace(/\s+/g, '');
 // What a terminal draws as it was typed, unlike an emoji or a sign.
 const letters = (text) => text.normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '');
+// The files of a paste. Office apps add a picture of what they copy beside its text, which stays text.
+function pasted(data) {
+  const files = [...(data?.files || [])];
+  return data?.getData('text/plain') && files.every((f) => /^image\.\w+$/.test(f.name)) ? [] : files;
+}
 const MICROPHONE = '<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>';
 // A view of an agent, of Claude Code opened in a folder to accept its trust prompt, or of a command of the setup, which runs once.
 function makeView(ask, into = $('screen')) {
   const css = getComputedStyle(document.documentElement);
   const term = new Terminal({
-    fontFamily: 'Menlo, monospace', fontSize: innerWidth >= 2520 ? 15 : 13, macOptionClickForcesSelection: true, allowProposedApi: true,
+    fontFamily: 'Menlo, monospace', fontSize: innerWidth >= 2520 ? 15 : 13, macOptionClickForcesSelection: true, allowProposedApi: true, cursorInactiveStyle: TOUCH ? 'block' : 'outline',
     theme: { background: css.getPropertyValue('--card').trim(), foreground: '#f2f2f2', selectionBackground: `${css.getPropertyValue('--you').trim()}66` },
     linkHandler: { activate: (_, url) => window.open(url, '_blank', 'noopener') },
   });
@@ -2198,6 +2207,12 @@ function makeView(ask, into = $('screen')) {
     return false;
   });
   const pause = () => { live?.abort(); live = null; clearTimeout(resizing); clearTimeout(retrying); retrying = 0; };
+  // What `there` finds on the screen, in the three seconds an agent has to draw it.
+  const until = async (there) => {
+    let found = '';
+    for (let k = 0; k < 40 && live && !found; k++) { await new Promise((go) => setTimeout(go, 75)); found = there(); }
+    return found;
+  };
   const view = {
     holder, term, pause, type,
     fit: () => fit.fit(),
@@ -2216,8 +2231,9 @@ function makeView(ask, into = $('screen')) {
       const text = from < 0 ? '' : tight(lines.slice(from, asks ? undefined : end).map(written).join('')).replace(asks ? /^.(\d+\.)?/ : /^[❯›>!]/, '');
       return { asks, text: `${rows[top]?.match(/↑ \d+/)?.[0] ?? ''}${text}` };
     },
-    // Pastes a message, and sends it once the prompt holds it: a question that came meanwhile would take Enter for its answer. Says what became of it: 'sent', 'asked' when a question holds it for the owner to answer with, or nothing.
+    // Pastes a message, and sends it once the prompt holds it: a question that came meanwhile would take Enter for its answer. Says what became of it: 'sent', 'asked' when a question holds it for the owner to answer with, or nothing. Without a message, what the prompt holds goes alone.
     async send(text) {
+      if (!text) { const now = view.prompt(); return !now.asks && now.text && live && await type('\r') ? 'sent' : ''; }
       const said = letters(text);
       let before = unsent?.before;
       const arrived = () => {
@@ -2233,10 +2249,7 @@ function makeView(ask, into = $('screen')) {
         before = view.prompt().text;
         if (live) term.paste(before ? text : text.trimStart());
       }
-      for (let k = 0; k < 40 && live && !there; k++) {
-        await new Promise((go) => setTimeout(go, 75));
-        there = arrived();
-      }
+      there ||= await until(arrived);
       if (there === 'sent' && !(live && await type('\r'))) there = '';
       unsent = there ? null : { text, before };
       return there;
@@ -2246,31 +2259,35 @@ function makeView(ask, into = $('screen')) {
     keep: (text) => (text ? sessionStorage.setItem(url(`/draft/${ask.agent}`), text) : sessionStorage.removeItem(url(`/draft/${ask.agent}`))),
     drop: () => { pause(); size.disconnect(); term.dispose(); holder.remove(); if (screen) request('/screen/close', { method: 'POST', body: JSON.stringify({ screen }), keepalive: true }).catch(() => {}); },
   };
-  // A terminal hands a pasted or dropped file over by its path: Margot keeps a copy, whose path goes to the prompt.
+  // A terminal hands a pasted or dropped file over by its path: Margot keeps a copy, whose path goes to the prompt. Says whether the prompt has them all, which what is sent next waits for.
   const hand = async (files) => {
     const paths = [];
     for (const file of files) {
-      const r = await request('/screen/file', { method: 'POST', headers: { 'X-Name': encodeURIComponent(file.name) }, body: file }).catch(() => null);
-      if (r?.ok) paths.push((await r.json()).path);
+      const kept = await request('/screen/file', { method: 'POST', headers: { 'X-Name': encodeURIComponent(file.name) }, body: file }).then((r) => r.ok && r.json()).catch(() => null);
+      if (kept) paths.push(kept.path);
     }
+    const before = view.prompt().text;
     if (paths.length) term.paste(`${paths.join(' ')} `);
     if (paths.length < files.length) say(files.length > 1 ? 'some files could not reach the agent' : 'the file could not reach the agent');
-    term.focus();
+    return paths.length === files.length && !!(await until(() => view.prompt().text !== before));
   };
+  view.hand = (files) => (view.handing = Promise.resolve(view.handing).then(() => hand(files)));
   if (TOUCH) {
     if (ask.agent) term.textarea.inputMode = 'none';  // The message under the terminal takes the keyboard.
+    // iOS selects nothing while a field has the focus, even without its keyboard: the terminal takes it for a real one alone, which comes with a trackpad.
+    term.textarea.disabled = !!ask.agent && !matchMedia('(any-pointer: fine)').matches;
     swipe(term, holder);
   }
   holder.addEventListener('paste', (e) => {
-    const files = [...(e.clipboardData?.files || [])];
-    // Office apps add a picture of what they copy beside its text, which stays text.
-    if (!files.length || e.clipboardData.getData('text/plain') && files.every((f) => /^image\.\w+$/.test(f.name))) return;
+    const files = pasted(e.clipboardData);
+    if (!files.length) return;
     e.preventDefault();
     e.stopPropagation();
-    hand(files);
+    view.hand(files);
+    term.focus();
   }, true);
   holder.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
-  holder.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); hand([...e.dataTransfer.files]); } });
+  holder.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); view.hand([...e.dataTransfer.files]); term.focus(); } });
   const dictates = WS.dictation && ask.agent && navigator.mediaDevices;
   if (dictates && TOUCH) view.mic = $('reply-mic');
   else if (dictates) {
@@ -2312,9 +2329,51 @@ function unemoji(bytes) {
     if (bytes[i + 1] === 0x8f && bytes[i + 2] === 0xb8) bytes.set([0x80, 0x96], i + 1);
   }
 }
+// A finger that rests on a terminal selects in a copy of its rows, as the agent redraws its own. The copy is there as soon as the finger lands, when iOS looks for what may be selected.
+let still = null, fingers = 0, landed = 0, parting = false;
+const REACH_PX = 44;  // How far around a selection iOS takes a finger for one of its handles.
+const PRESS_MS = 400;  // A finger that stays this long may select, at times just after it has left.
+const picked = () => !!still && !getSelection().isCollapsed && getSelection().containsNode(still, true);
+const unpick = () => { if (picked()) getSelection().removeAllRanges(); if (still) still.hidden = true; };
+// The words selected, those that the terminal cut at the end of a row in one line again.
+function pickedText() {
+  const range = getSelection().getRangeAt(0);
+  let text = '';
+  for (const row of still.children) {
+    if (!range.intersectsNode(row)) continue;
+    const part = range.cloneRange();
+    if (!row.contains(part.startContainer)) part.setStart(row, 0);
+    if (!row.contains(part.endContainer)) part.setEnd(row, row.childNodes.length);
+    text += `${row.wraps ? '' : '\n'}${part}`;
+  }
+  return text.replace(/\xa0/g, ' ').replace(/ +$/gm, '').replace(/^\n+|\n+$/g, '');
+}
+if (TOUCH) {
+  const settle = () => { if (!fingers && !picked()) unpick(); };
+  document.addEventListener('touchstart', ({ touches, timeStamp }) => {
+    [fingers, landed] = [touches.length, timeStamp];
+    parting = picked();
+    const [{ clientX: x, clientY: y }] = touches;
+    const near = parting && [...getSelection().getRangeAt(0).getClientRects()].some((box) => x > box.left - REACH_PX && x < box.right + REACH_PX && y > box.top - REACH_PX && y < box.bottom + REACH_PX);
+    if (parting && !near) getSelection().removeAllRanges();
+  }, { capture: true, passive: true });
+  for (const end of ['touchend', 'touchcancel']) document.addEventListener(end, ({ touches, timeStamp }) => {
+    fingers = touches.length;
+    if (timeStamp - landed < PRESS_MS) settle(); else setTimeout(settle, PRESS_MS);
+  });
+  document.addEventListener('selectionchange', settle);
+  document.addEventListener('click', (e) => { if (!still?.contains(e.target)) unpick(); }, true);  // A key pressed shows what it does.
+  document.addEventListener('copy', (e) => {
+    if (!picked()) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', pickedText());
+    unpick();
+  });
+}
 // A finger scrolls a terminal, which reads no touch, as a wheel does, and a flick goes on by itself.
 function swipe(term, holder) {
-  let at = null, speed = 0, rest = 0, gliding = 0, then = 0;
+  const rows = holder.querySelector('.xterm-rows');
+  let at = null, from = null, speed = 0, rest = 0, gliding = 0, then = 0, resting = 0;
   const roll = (px) => {
     const box = holder.querySelector('.xterm-screen');
     if (!box?.clientHeight) return void (speed = 0);  // The view went while the flick ran.
@@ -2337,14 +2396,29 @@ function swipe(term, holder) {
     cancelAnimationFrame(gliding);
     const { clientX: x, clientY: y } = e.touches[0];
     [at, speed, rest] = [{ x, y, time: e.timeStamp }, 0, 0];
+    from = at;
+    resting = setTimeout(() => document.activeElement.blur(), PRESS_MS);  // The keyboard goes, and the next press selects.
+    if (still && !still.hidden) return;
+    still?.remove();
+    still = rows.cloneNode(true);
+    still.classList.add('still');
+    const { active } = term.buffer;
+    [...still.children].forEach((row, i) => { row.wraps = active.getLine(active.viewportY + i)?.isWrapped; });
+    rows.after(still);
   }, { passive: true });
+  // A tap that ends a selection does not click in the terminal, nor does a finger that rests open its menu.
+  holder.addEventListener('mousedown', (e) => { if (parting) e.stopPropagation(); parting = false; }, true);
+  holder.addEventListener('contextmenu', (e) => { if (still?.contains(e.target)) e.stopPropagation(); }, true);
   holder.addEventListener('touchmove', (e) => {
+    if (picked()) return;
     const { clientX: x, clientY: y } = e.touches[0];
+    if (Math.hypot(x - from.x, y - from.y) > STILL_PX) { clearTimeout(resting); unpick(); }
     const by = at.y - y;
     speed = .7 * by / Math.max(e.timeStamp - at.time, 1) + .3 * speed;
     at = { x, y, time: e.timeStamp };
     roll(by);
   }, { passive: true });
+  for (const end of ['touchend', 'touchcancel']) holder.addEventListener(end, () => clearTimeout(resting));
   holder.addEventListener('touchend', (e) => {
     if (e.touches.length || e.timeStamp - at.time > 80) return;
     then = performance.now();
@@ -2387,15 +2461,46 @@ $('reply').querySelector('.keys').append(...[
   return b;
 }));
 $('reply-send').append(turned(0));
-$('reply').onmousedown = (e) => { if (e.target !== $('reply-text')) e.preventDefault(); };  // The message keeps the keyboard.
-$('reply-text').oninput = () => onScreen?.keep($('reply-text').value);
+// An iPhone offers to paste an image in a rich field alone, so the message is one, of plain text.
+let message = $('reply-text');
+const insert = (text) => document.execCommand('insertHTML', false, el('p', '', text).innerHTML.replace(/\r?\n/g, '<br>'));
+function fill(text) {
+  message.textContent = text;
+  if (message !== document.activeElement) return;
+  // The keyboard of an iPhone goes on from the words that have gone, unless the field is another.
+  const next = message.cloneNode(true);
+  message.after(next);
+  next.focus();
+  message.remove();
+  message = next;
+  getSelection().collapse(message, message.childNodes.length);
+}
+$('reply').onmousedown = (e) => { if (!message.contains(e.target)) e.preventDefault(); };  // The message keeps the keyboard.
+$('reply').onpointerdown = (e) => { if (message.contains(e.target)) listening?.stop(); };  // To write by hand.
+$('reply').oninput = () => {
+  if (!message.textContent) message.replaceChildren();  // The line break left of a message erased would hide the placeholder.
+  onScreen?.keep(message.innerText);
+};
+$('reply').addEventListener('beforeinput', (e) => {
+  if (e.inputType === 'insertParagraph') document.execCommand('insertLineBreak');
+  else if (!e.inputType.startsWith('format')) return;
+  e.preventDefault();
+});
+$('reply').onpaste = async (e) => {
+  e.preventDefault();
+  const data = e.clipboardData ?? e.dataTransfer, files = pasted(data), v = onScreen;
+  if (!files.length) return insert(data.getData('text/plain').replace(/[\r\n]+$/, ''));
+  $('reply-said').textContent = 'Adding it to the prompt…';
+  const there = await v.hand(files);
+  if (onScreen === v) $('reply-said').textContent = there ? '' : 'The prompt did not take it: paste it again.';
+};
+$('reply').ondrop = (e) => { if (pasted(e.dataTransfer).length) $('reply').onpaste(e); };
 $('reply-mic').append(svg(MICROPHONE, 'currentColor'));
 $('reply-mic').onclick = () => { if (onScreen?.mic) dictate(onScreen); };
-$('reply-text').onpointerdown = () => listening?.stop();  // To write by hand.
 $('reply').onsubmit = async (e) => {
   e.preventDefault();
   const v = onScreen, last = speaking;
-  if (!v || v.sending || !last && !v.draft().trim()) return;
+  if (!v || v.sending) return;
   $('reply-send').disabled = true;
   let text = '';
   const sent = await (v.sending = (async () => {
@@ -2403,14 +2508,15 @@ $('reply').onsubmit = async (e) => {
     last?.stop();
     await Promise.race([last?.over, new Promise((go) => setTimeout(go, 10000))]);
     if (speaking === last) last?.abort();
+    await v.handing;
     text = v.draft().trimEnd();
-    return !!text && v.send(text);
+    return v.send(text);
   })());
   v.sending = null;
   if (sent) v.keep(v.draft().replace(text, '').trimStart());
   if (onScreen !== v) return sent || !text || say('the message was not sent, and waits under its agent');
   $('reply-send').disabled = false;
-  if (sent) $('reply-text').value = v.draft();
+  if (sent) fill(v.draft());
   if (text) $('reply-said').textContent = { sent: '', asked: 'Written in the agent\'s question: Enter answers with it.' }[sent] ?? 'The agent did not take it: answer what it asks with the keys, then send.';
 };
 // A phone's keyboard covers the page without resizing it: the panel keeps to what is still in sight.
@@ -2559,7 +2665,7 @@ async function events(r, on) {
 function label(view, text, hold = 0) {
   clearTimeout(view.labelled);
   if (TOUCH) {
-    $('reply-text').placeholder = !hold && text || 'Message';
+    message.ariaPlaceholder = !hold && text || 'Message';
     $('reply-said').textContent = hold ? text : '';
   } else {
     view.heard.textContent = text;
@@ -2578,7 +2684,6 @@ function dictate(view) {
   const queue = [];
   let id = '', mic = null, pumping = 0, sending = null, quiet = 0, said = false, ended = false, missing = false, awake = null;
   // On a phone the words go in the message as they come, after what it holds.
-  const field = $('reply-text');
   let before = null;
   const write = (words, final) => {
     if (!TOUCH) { view.type(`${said ? ' ' : ''}${words}`); said = true; return; }
@@ -2587,8 +2692,8 @@ function dictate(view) {
     if (final) before = text;
     view.keep(text);
     if (onScreen !== view) return;
-    field.value = text;
-    field.scrollTop = field.scrollHeight;
+    fill(text);
+    message.scrollTop = message.scrollHeight;
   };
   const mute = () => mic?.getTracks().forEach((track) => track.stop());
   const flush = async () => {
@@ -2667,8 +2772,8 @@ function dictate(view) {
   tip(view.mic, TOUCH ? 'Stop dictating' : `Stop dictating (${SHORTCUT})`);
   label(view, TOUCH ? 'Opening the microphone…' : '');
   if (TOUCH) {
-    field.blur();
-    field.readOnly = true;
+    message.blur();
+    message.contentEditable = false;
     open();  // At once, as a network takes its time: the first words wait for Margot.
   } else view.term.focus();
   speaking = run;
@@ -2682,7 +2787,7 @@ function dictate(view) {
     } catch {
       if (!reading.signal.aborted) fail('Dictation stopped: Margot did not answer');
     }
-    if (speaking === run) { speaking = null; field.readOnly = false; }
+    if (speaking === run) { speaking = null; message.contentEditable = true; }
     if (missing && !reading.signal.aborted) offer(view, lang);
   })();
 }
