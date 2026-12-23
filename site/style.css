@@ -87,10 +87,11 @@ code { padding: .1em .4em; border-radius: 6px; background: var(--high); font: .8
 .glass { position: absolute; inset: 0 calc(-1 * var(--side, 0px)); overflow: clip; border-radius: 16px }
 .near { position: absolute; left: var(--side, 0px); top: 0; width: calc(100% - 2 * var(--side, 0px)); height: 100%; transform-origin: 0 0 }
 .near img { width: 100%; height: 100% }
-.frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; opacity: 0; pointer-events: none; transition: opacity .3s }
+.frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; opacity: 0; pointer-events: none; transition: opacity .12s }
 .used iframe { pointer-events: auto }
-.spot { position: absolute; border-radius: 16px; box-shadow: 0 0 0 calc(2px / var(--s, 1)) var(--you), 0 0 0 200vmax rgb(9 9 9 / .3); opacity: 0; pointer-events: none }
-.hand { position: absolute; z-index: 1; left: 50%; bottom: -24px; display: none; gap: 16px; align-items: center; width: max-content; max-width: 100%; translate: -50% 0 }
+.spot { position: absolute; border-radius: 16px; box-shadow: 0 0 0 calc(2px / var(--s, 1)) var(--you), 0 0 0 200vmax rgb(9 9 9 / .3); opacity: 0; pointer-events: none; --glide: 1s cubic-bezier(.5, 0, .15, 1); transition: left var(--glide), top var(--glide), width var(--glide), height var(--glide), opacity .15s }
+.spot.lit { opacity: 1; transition: left var(--glide), top var(--glide), width var(--glide), height var(--glide), opacity .4s .1s }
+.hand { position: absolute; z-index: 1; left: 50%; bottom: -24px; display: flex; gap: 16px; align-items: center; width: max-content; max-width: 100%; translate: -50% 0 }
 .hand button { height: 48px; padding: 0 22px; border-radius: 15px; background: rgb(250 250 250 / .97); color: #141414; font-size: 16px; font-weight: 600; white-space: nowrap; box-shadow: 0 10px 40px rgb(0 0 0 / .6) }
 .hand button:hover { background: #fff }
 .hand p { display: none; color: var(--ink-2); font-size: 15px; line-height: 1.35 }
@@ -113,13 +114,11 @@ code { padding: .1em .4em; border-radius: 6px; background: var(--high); font: .8
 .bits li { display: grid; gap: 12px; justify-items: start; width: min(100%, 330px); padding: 14px 16px 16px; border-radius: 20px; background: rgb(25 25 27 / .94); font-size: 17px; line-height: 1.35 }
 #tokens { position: fixed; z-index: 1; inset: 0; overflow: clip; pointer-events: none }
 #tokens .token { position: absolute; left: 0; top: 0; width: auto; transform-origin: 0 0; opacity: 0; box-shadow: 0 0 0 calc(var(--lit, 0) * 3px) var(--you), 0 14px 40px rgb(0 0 0 / .5); will-change: transform }
-#tokens.landed .token { opacity: 0 !important; transition: opacity .7s .35s }
 
 /* The page without its scene. */
 .still { -webkit-mask: radial-gradient(closest-side, #000 62%, #0000); mask: radial-gradient(closest-side, #000 62%, #0000) }
 #scatter .still, #place .still { width: 100% }
 #top .still { width: min(100%, 78vh); height: auto; justify-self: center }
-html:not(.live) .hand { display: flex }
 html:not(.live) .alive iframe { opacity: 1 }
 #more ol { display: grid; gap: 72px }
 #more li { display: grid; gap: 20px }
@@ -145,26 +144,24 @@ html:not(.live) .alive iframe { opacity: 1 }
   html:not(.live) #more li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(28px, 4vw, 80px) }
 }
 
-/* With it, a chapter holds while it is read, and the next one is on its way before it has gone: only what it shows takes the pointer. */
+/* With it, every chapter stands in the window from the end of the one before to the start of the next: scrolling moves the eye, never the page.
+   It holds while it is read. The two ends that it shares with its neighbours are its scroll margins, where page.js reads them. */
 .live .still { display: none }
 .live .only-live { display: block }
-.live .stop { height: calc(100svh + var(--hold, 40svh)); margin-bottom: -26svh; pointer-events: none }
-.live .stop:last-child { margin-bottom: 0 }
+.live .stop { --before: 74svh; --after: 74svh; height: calc(100svh + var(--before) + var(--hold, 40svh) + var(--after)); margin-bottom: calc(-100svh - var(--after)); scroll-margin: calc(-1 * var(--before)) 0 calc(-1 * var(--after)); pointer-events: none }
 .live .pin { position: sticky; top: 0; height: 100svh; padding: calc(var(--bar) + 12px) var(--edge) 40px; overflow: clip }
-.live .pin > * { pointer-events: auto }
+.live .now .pin > * { pointer-events: auto }
 .live .mark { display: block; aspect-ratio: 1; pointer-events: none }
-/* Between two chapters, the lines of a title part, and Tilt Warp turns their letters: they line up when the picture does. */
-.live .words span { display: inline-block; white-space: nowrap; text-align: center; opacity: calc(1 - var(--far, 0) * 2.1); will-change: translate;
-  translate: calc((var(--off, 0) * var(--dx, 0) + var(--far, 0) * var(--sx, 0) + var(--px, 0) * var(--deep) * 7) * 1px) calc((var(--far, 0) * var(--dy, 0) - var(--off, 0) * 40 + var(--py, 0) * var(--deep) * 5) * 1px);
-  font-variation-settings: "XROT" calc(var(--px, 0) * 24 + var(--off, 0) * 90), "YROT" calc(var(--py, 0) * 20) }
+/* Between two chapters, the words of a title go their own way, and Tilt Warp turns their letters: walk.js moves them. */
+.live .words span { display: inline-block; white-space: nowrap; text-align: center; will-change: transform }
 .live .pin > *, .live .said > * { will-change: opacity }
-.live .pin :is(.lead, .acts, .free, .facts, .hint, .card, .code, footer) { opacity: calc(1 - var(--far, 0) * 5) }
+.live .pin :is(.lead, .acts, .free, .facts, .hint, .card, .code, footer) { opacity: calc(1 - var(--far, 0) * 4); translate: calc(var(--off, 0) * var(--gx, 0) * 1px) calc(var(--off, 0) * var(--gy, -110) * 1px) }
 /* What the scene measures is what the page is at rest. */
-.measured :is(.words span, .tell, .bits li) { translate: none !important; font-variation-settings: normal !important }
-.measured .words span { width: auto !important }
+.measured :is(.words span, .tell, .bits li, .lead, .acts, .free, .facts, .hint, .card, .code, footer) { translate: none !important; font-variation-settings: normal !important }
+.measured .words span { width: auto !important; transform: none !important }
 
 /* The first one. */
-.live #top { --hold: 20svh }
+.live #top { --hold: 20svh; --before: 0px }
 .live #top .pin, .live #install .pin { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center }
 .live #top .mark, .live #install .mark { width: min(100%, 72svh); justify-self: center }
 .hint { position: absolute; left: var(--edge); bottom: 26px; color: var(--ink-3); font-size: 14px }
@@ -175,8 +172,9 @@ html:not(.live) .alive iframe { opacity: 1 }
 .live #scatter .pin { align-content: center }
 .live #scatter h2 { max-width: 9em; font-size: clamp(38px, 5.4vw, 112px) }
 .live .bits { position: absolute; inset: 0; pointer-events: none }
-.live .bits li { position: absolute; left: var(--l); top: var(--t); width: auto; font-size: clamp(17px, 1.2vw, 28px); opacity: var(--o, 0); translate: calc(var(--slide, 0) * 1px) 0 }
-.live .bits .token { visibility: hidden; zoom: var(--zoom, 1.12) }
+.live .bits li { position: absolute; left: var(--l); top: var(--t); width: auto; font-size: clamp(17px, 1.2vw, 28px); opacity: var(--o, 0); translate: calc(var(--slide, 0) * 1px) 0; will-change: opacity, translate }
+.live .bits .token { zoom: var(--zoom, 1.12) }
+.live .bits .empty .token { visibility: hidden }
 .live .bits li:nth-child(1) { --l: 60%; --t: 15% } .live .bits li:nth-child(2) { --l: 69%; --t: 56% } .live .bits li:nth-child(3) { --l: 36%; --t: 70% } .live .bits li:nth-child(4) { --l: 6%; --t: 14% }
 
 .live #place { --hold: 30svh }
@@ -190,14 +188,14 @@ html:not(.live) .alive iframe { opacity: 1 }
 .live .frame { width: var(--w); pointer-events: none }
 .live .here { pointer-events: auto }
 .live .picture .near > picture { opacity: 0 }
-.live .here .near > picture, .live .here.alive iframe { opacity: 1 }
-.live .here.alive picture { transition: opacity .3s .3s; opacity: 0 }
-.here .near { transition: transform .85s cubic-bezier(.32, .72, .16, 1) }
-.here .spot { transition: left .5s cubic-bezier(.2, .8, .2, 1), top .5s cubic-bezier(.2, .8, .2, 1), width .5s cubic-bezier(.2, .8, .2, 1), height .5s cubic-bezier(.2, .8, .2, 1), opacity .3s; opacity: 1 }
+.live .here.alive iframe { opacity: 1; transition: opacity .35s }
 .glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13); opacity: 0; transition: opacity .4s; pointer-events: none }
 .close .glass::after { opacity: 1 }
 .used .spot { opacity: 0 }
-.here.alive .hand { display: flex }
+/* While the page is laid out again, its picture stands for it. */
+html .frame.turning iframe { opacity: 0; transition: opacity .2s }
+.live .hand { opacity: 0; visibility: hidden; translate: -50% 12px; transition: opacity .15s, translate .15s, visibility 0s .15s }
+.live .here.alive .hand { opacity: 1; visibility: visible; translate: -50% 0; transition: opacity .5s, translate .5s cubic-bezier(.2, .8, .2, 1) }
 .live .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; width: var(--w); margin-top: 18px; font-size: clamp(15.5px, 1.04vw, 22px); line-height: 1.45 }
 .live .facts li { opacity: .7; transition: opacity .35s }
 .live .facts .on { opacity: 1 }
@@ -223,12 +221,15 @@ html:not(.live) .alive iframe { opacity: 1 }
   .live #more .tell { position: absolute; left: 0; top: 50%; width: calc(100% - min(47vw, 1100px)); margin-top: -.53em; translate: 0 calc(var(--off, 9) * -38svh) }
   .live #more h3 { opacity: calc(max(0, 1 - var(--far) * .86) * max(0, 1 - var(--out, 1) * 3)) }
   .live #more .tell p { max-width: 23em; opacity: calc(1 - var(--far) * 4) }
-  .live #more .frame:not(.here) .glass { box-shadow: none; opacity: 0 }
+  .live #more .glass { box-shadow: none }
+  .live #more .near > * { opacity: 0 }
+  .live #more .here .glass::after { opacity: 1 }
   .live #more .frame { position: absolute; right: 0; top: 50%; width: min(44vw, (100svh - 230px) * var(--of), 1080px); translate: 0 -50% }
 }
 
-.live #install { height: auto }
-.live #install .pin { position: relative; height: auto; min-height: 100lvh }
+.live #install { --after: 0px; height: auto; margin-bottom: 0 }
+.live #install::after { content: ""; display: block; height: var(--before) }
+.live #install .pin { height: auto; min-height: 100lvh }
 #install .said { gap: 22px }
 .card { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; align-items: center; width: min(100%, 27em); padding: 14px 16px 14px 14px; border-radius: 16px; background: var(--high); font-size: clamp(17px, 1.1vw, 22px); line-height: 1.35 }
 .card svg { grid-row: 1 / 3; width: 44px; height: 44px; padding: 8px; border-radius: 13px; background: var(--margot) }
@@ -278,7 +279,8 @@ footer :is(a, button):hover { color: var(--ink) }
   .live .facts li { grid-area: 1 / 1; opacity: 0 }
   .live .picture .pin:has(.used) .facts { opacity: 0; transition: opacity .3s }
   .used .hand { top: calc(100% + 10px); bottom: auto; width: calc(100cqw + 2 * var(--side, 0px)); max-width: none; justify-content: center }
-  .live #more { height: auto; margin-bottom: 0; pointer-events: auto } .live #phone { margin-bottom: 0 }
+  .live #more { --before: 0px; --after: 0px; height: auto; margin-bottom: 0; pointer-events: auto } .live #more .pin > * { pointer-events: auto }
+  .live #phone { --after: 40svh; margin-bottom: -40svh } .live #install { --before: 0px }
   .live #more .pin { position: relative; height: auto; padding: 16svh var(--edge) 22svh }
   #more :is(h2, h3) { font-size: clamp(34px, 10vw, 56px) } #more .pin { gap: 4px }
   .frame:has(.files) { aspect-ratio: auto } .frame .files { font-size: clamp(11px, 3.1vw, 14px); padding: 18px 20px } .frame:has(.files) :is(.glass, .near) { position: static; width: auto }

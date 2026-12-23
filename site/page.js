@@ -11,7 +11,8 @@ const REST = 0.4;  // The share of its turn that a sentence of the last list sta
 export let stops = [];
 export function measure() {
   stops = chapters.flatMap((node) => {
-    const from = node.getBoundingClientRect().top + scrollY, to = Math.max(from, from + node.offsetHeight - innerHeight);
+    const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(node), before = -parseFloat(scrollMarginTop), after = -parseFloat(scrollMarginBottom);
+    const from = node.getBoundingClientRect().top + scrollY + before, to = Math.max(from, from + node.offsetHeight - before - after - innerHeight);
     if (node.id !== 'more' || narrow.matches || !root.classList.contains('live')) return [{ node, from, to }];
     const lines = [...node.querySelectorAll('ol > li')], turn = (to - from) / (lines.length - 1 + REST);
     return lines.map((line, i) => ({ node: line, from: from + i * turn, to: from + (i + REST) * turn }));
@@ -101,6 +102,11 @@ export function fit(box) {
   const wide = box.clientWidth + 2 * side, k = Math.max(wide / parseFloat(asked(box)[1]), used ? LEAST : 0);
   Object.assign(page.style, { left: `${-side}px`, width: `${wide / k}px`, height: `${box.clientHeight / k}px`, transform: `scale(${k})` });
 }
+// The page is laid out again behind its picture, which stands for it meanwhile.
+function lay(box) {
+  box.classList.add('turning');
+  setTimeout(() => { fit(box); box.classList.remove('turning'); }, 220);
+}
 export function bring(box) {
   if (!frames.has(box) || frames.get(box)) return;
   const page = document.createElement('iframe');
@@ -115,7 +121,7 @@ export function release(box) {
   box.classList.remove('used');
   box.querySelector('.hand button').textContent = USE;
   frames.get(box).tabIndex = -1;
-  fit(box);
+  lay(box);
 }
 export function leave(box) {
   if (!frames.get(box)) return;
@@ -134,7 +140,7 @@ for (const box of frames.keys()) {
     bring(box);
     box.classList.add('used');
     use.textContent = 'Done';
-    fit(box);
+    lay(box);
     frames.get(box).tabIndex = 0;
     frames.get(box).focus({ preventScroll: true });
   };

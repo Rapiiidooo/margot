@@ -55,12 +55,16 @@ const CORNERS = [[0, 1], [SQ3 / 2, -0.5], [-SQ3 / 2, -0.5]];
 
 const PLACE = /* glsl */ `
   uniform mat4 uFrom, uTo;
-  uniform float uSizeFrom, uSizeTo, uDist, uFly, uTime, uWind, uGap, uRound;
+  uniform float uSizeFrom, uSizeTo, uDist, uFly, uTime, uGap, uRound, uCount;
   uniform vec2 uExtFrom, uExtTo;
   in vec2 aRound, aSharp;
   in float aDeep, aPart;
   in vec3 aNormal;
   in vec4 aCellFrom, aCellTo, aWayFrom, aWayTo;  // The centres of the hexagon and of its fragment; the depth, the light and two chances.
+
+  // How this picture becomes the next. Where a fragment leaves to, and where the next one comes from: right, up, towards the eye, away from the middle, in widths of the picture.
+  uniform vec4 uOut, uIn, uKnot;  // The last one is a point they all go through, and how strictly.
+  uniform float uSpread, uChance, uSides, uTwist, uTumble, uFlip, uHinge, uShrink, uCut, uWind, uLift, uRipple, uTube;
 
   mat3 spin(vec3 a, float angle) {
     float s = sin(angle), c = cos(angle), o = 1. - c;
@@ -68,30 +72,55 @@ const PLACE = /* glsl */ `
   }
   // A fragment floats along its ray: its eye sees nothing of it.
   float depth(vec4 way) { return way.x * (1. + .04 * sin(uTime * (.2 + way.w * .35) + way.z * 6.2832)); }
-  void place(mat4 eye, vec4 cell, vec4 way, float size, vec2 xy, float along, mat3 turn, out vec3 middle, out vec3 arm, out vec2 q) {
+  vec3 away(mat4 eye, vec4 cell, vec4 way, vec2 ext, vec4 to, float twist, float f) {
+    float s = sin(twist * f), c = cos(twist * f);
+    vec2 p = mat2(c, s, -s, c) * cell.zw + f * (ext.x * (to.xy + vec2(uSides * sign(cell.z), 0.)) + to.w * 2. * cell.zw);
+    return (eye * vec4(vec3(p, -uDist * (1. - to.z * f)) * depth(way), 1.)).xyz;
+  }
+  vec3 arm(mat4 eye, vec4 cell, vec4 way, float size, vec2 xy, float along, mat3 turn, out vec2 q) {
     vec2 local = cell.xy + xy * size - cell.zw;
     q = cell.zw + local;
-    float k = depth(way);
-    middle = (eye * vec4(vec3(cell.zw, -uDist) * k, 1.)).xyz;
-    arm = mat3(eye) * turn * (vec3(local * k, 0.) + along * vec3(q / uDist, -1.));
+    return mat3(eye) * turn * (vec3(local * depth(way), 0.) + along * vec3(q / uDist, -1.));
   }
   // One that comes close to the eye gets smaller, so that it does not shut the view.
   float room(vec3 middle) { return smoothstep(.7, 3.6, distance(cameraPosition, middle)); }
   float ease(float t) { return t * t * t * (t * (t * 6. - 15.) + 10.); }
-  // Each one leaves in its turn, turns over once on its way, and lands before the eye does.
-  float flight() { return ease(clamp(uFly * 1.65 - aWayFrom.w * .65, 0., 1.)); }
-  mat3 turning(float e) { return spin(normalize(vec3(aWayFrom.z - .5, aWayFrom.w - .5, (fract(aWayFrom.z * 7.31) - .5) * .4) + 1e-4), e * 6.2832); }
-  vec3 gust(float e) { return sin(3.14159 * e) * uWind * vec3(sin(aWayFrom.z * 43.), sin(aWayFrom.w * 71.), sin(aWayFrom.z * 97. + 2.)); }
-  float glow(float e) { return mix(aWayFrom.y, aWayTo.y, e); }
+  // Each one leaves in its turn, which is its rank or its chance, and lands before the eye does.
+  float flight() { return ease(clamp(uFly * (1. + uSpread) - mix(float(gl_InstanceID) / uCount, aWayFrom.w, uChance) * uSpread, 0., 1.)); }
+  // Some go from one place to the other. Others leave one, and it is another that comes to the next: they change halfway, where they are nothing or seen edge on.
+  float side(float e) { return mix(e, step(.5, e), uCut); }
+  // A tube around the way from the eye to the picture, whose wall comes at the visitor.
+  float tube(float e) { return uTube * smoothstep(0., .38, e) * (1. - smoothstep(.62, 1., e)); }
+  float bearing() { return aWayFrom.z * 6.2832 + uFly * 1.4; }
+  vec3 path(float e) {
+    float hump = sin(3.14159 * e), gone = min(1., 2. * e), left = min(1., 2. - 2. * e);
+    vec3 at = mix(away(uFrom, aCellFrom, aWayFrom, uExtFrom, uOut, uTwist, mix(e, gone * gone, uCut)), away(uTo, aCellTo, aWayTo, uExtTo, uIn, -uTwist, mix(1. - e, left * left, uCut)), side(e));
+    float x = mix(aCellFrom.z / uExtFrom.x, aCellTo.z / uExtTo.x, side(e));
+    at += hump * uRipple * sin(x * 26.) * (.45 + .55 * sin(x * 7. + 1.)) * mix(uFrom[1].xyz, uTo[1].xyz, e);
+    at += hump * (uWind * vec3(sin(aWayFrom.z * 43.), sin(aWayFrom.w * 71.), sin(aWayFrom.z * 97. + 2.)) + uLift * mix(uFrom[2].xyz, uTo[2].xyz, e));
+    at = mix(at, (uFrom * vec4(3. * cos(bearing()), 3. * sin(bearing()), -1.2 - 34. * fract(aWayFrom.w - uFly * 1.3), 1.)).xyz, tube(e));
+    return mix(at, uKnot.xyz + .06 * (at - uKnot.xyz), uKnot.w * smoothstep(0., .92, hump));
+  }
+  mat3 turning(float e) {
+    mat3 tumble = spin(normalize(vec3(aWayFrom.z - .5, aWayFrom.w - .5, (fract(aWayFrom.z * 7.31) - .5) * .4) + 1e-4), e * 6.2832 * uTumble);
+    // The hinge of one that turns over in its place: level, upright, towards the middle, or along one of its own three axes.
+    vec2 p = mix(aCellFrom.zw, aCellTo.zw, step(.5, e));
+    float a = uHinge < .5 ? 0. : uHinge < 1.5 ? 1.5708 : uHinge < 2.5 ? atan(p.y, p.x) : floor(aWayFrom.z * 3.) * 1.0472;
+    return spin(vec3(-sin(bearing()), cos(bearing()), 0.), -1.5708 * tube(e)) * tumble * spin(vec3(cos(a), sin(a), 0.), uFlip * 3.14159 * (e - step(.5, e)));
+  }
+  float whole(float e) { return mix(1., smoothstep(0., 1., abs(1. - 2. * e)), uShrink); }
+  float glow(float e) { return mix(aWayFrom.y, aWayTo.y, side(e)); }
   // The logo's gradient, from the top left to the bottom right of the picture.
-  float tone(float e) { vec2 m = mix(aCellFrom.zw / uExtFrom, aCellTo.zw / uExtTo, e); return clamp(.5 + (m.x - m.y) * .55 + (aWayFrom.z - .5) * .14, 0., 1.); }
+  float tone(float e) { vec2 m = mix(aCellFrom.zw / uExtFrom, aCellTo.zw / uExtTo, side(e)); return clamp(.5 + (m.x - m.y) * .55 + (aWayFrom.z - .5) * .14, 0., 1.); }
 `;
 const SHADE = /* glsl */ `
   precision highp float;
   uniform vec3 uWarm, uCool, uPage, uLamp;
   uniform float uFog, uNear, uDim, uShade, uSoft;
-  uniform vec4 uShadeAt;  // The box where words stand on the screen, in pixels: its centre and half its size.
-  float clear() { return 1. - uShade * (1. - smoothstep(0., 1., length(max(abs(gl_FragCoord.xy - uShadeAt.xy) - uShadeAt.zw, 0.)) / uSoft)); }
+  uniform vec4 uShadeAt, uGlass;  // The box where words stand on the screen, and the one a picture is seen through, in pixels: a centre and half a size.
+  uniform float uClip, uRim;
+  float glass() { return 1. - uClip * smoothstep(-.5, .5, length(max(abs(gl_FragCoord.xy - uGlass.xy) - uGlass.zw + uRim, 0.)) - uRim); }
+  float clear() { return glass() * (1. - uShade * (1. - smoothstep(0., 1., length(max(abs(gl_FragCoord.xy - uShadeAt.xy) - uShadeAt.zw, 0.)) / uSoft))); }
   vec3 tint(float g) { return mix(uWarm, uCool, g); }
   float veil(vec3 world) { return exp(-max(0., distance(cameraPosition, world) - uNear) * uFog); }
   float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - .5; }
@@ -106,14 +135,11 @@ const PLATE_VERTEX = /* glsl */ `
     float e = flight();
     mat3 turn = turning(e);
     vec2 xy = mix(aSharp, aRound, uRound) * uGap, qa, qb;
-    vec3 a, b, armA, armB;
-    place(uFrom, aCellFrom, aWayFrom, uSizeFrom, xy, aDeep * uThick, turn, a, armA, qa);
-    place(uTo, aCellTo, aWayTo, uSizeTo, xy, aDeep * uThick, turn, b, armB, qb);
-    vec3 middle = mix(a, b, e) + gust(e);
-    vWorld = middle + mix(armA, armB, e) * room(middle);
+    vec3 middle = path(e), a = arm(uFrom, aCellFrom, aWayFrom, uSizeFrom, xy, aDeep * uThick, turn, qa), b = arm(uTo, aCellTo, aWayTo, uSizeTo, xy, aDeep * uThick, turn, qb);
+    vWorld = middle + mix(a, b, side(e)) * room(middle) * whole(e);
     vFrom = vec2(.5 + qa.x / uExtFrom.x, .5 - qa.y / uExtFrom.y); vTo = vec2(.5 + qb.x / uExtTo.x, .5 - qb.y / uExtTo.y);
-    vNormal = mix(mat3(uFrom) * turn * aNormal, mat3(uTo) * turn * aNormal, e);
-    vPart = aPart; vDeep = aDeep; vFly = e; vTone = tone(e); vLight = glow(e);
+    vNormal = mix(mat3(uFrom) * turn * aNormal, mat3(uTo) * turn * aNormal, side(e));
+    vPart = aPart; vDeep = aDeep; vFly = e; vTone = tone(e); vLight = glow(e) + .6 * tube(e) * step(.6, aWayFrom.w);
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
   }
 `;
@@ -156,12 +182,9 @@ const LINE_VERTEX = /* glsl */ `
     float e = flight();
     mat3 turn = turning(e);
     vec2 xy = aSharp * uGap, qa, qb;
-    vec3 a, b, armA, armB;
     float along = uToEye > .5 ? 0. : aDeep * uLength;
-    place(uFrom, aCellFrom, aWayFrom, uSizeFrom, xy, along, turn, a, armA, qa);
-    place(uTo, aCellTo, aWayTo, uSizeTo, xy, along, turn, b, armB, qb);
-    vec3 middle = mix(a, b, e) + gust(e);
-    vWorld = middle + mix(armA, armB, e) * room(middle);
+    vec3 middle = path(e), a = arm(uFrom, aCellFrom, aWayFrom, uSizeFrom, xy, along, turn, qa), b = arm(uTo, aCellTo, aWayTo, uSizeTo, xy, along, turn, qb);
+    vWorld = middle + mix(a, b, side(e)) * room(middle) * whole(e);
     if (uToEye > .5) vWorld = mix(vWorld, mix(uFrom[3].xyz, uTo[3].xyz, e), aDeep);
     // One on its way turns over: its rays go out until it is on one again.
     vDeep = aDeep; vTone = tone(e); vLight = glow(e) * pow(abs(1. - 2. * e), 6.);
@@ -181,6 +204,10 @@ const LINE_FRAGMENT = /* glsl */ `
   }
 `;
 
+// The way from a picture to the next: `rank` says who leaves first, from where it is in the picture, both between -0.5 and 0.5, and its chance. The rest is what PLACE reads.
+const PLAIN = { uSpread: 0.65, uChance: 0, uSides: 0, uTwist: 0, uTumble: 0, uFlip: 0, uHinge: 0, uShrink: 0, uCut: 0, uWind: 0, uLift: 0, uRipple: 0, uTube: 0 };
+const NOWHERE = [0, 0, 0, 0];
+
 export class Stage {
   constructor(canvas, { max, dpr }) {
     this.max = max;
@@ -193,8 +220,9 @@ export class Stage {
     const u = (value) => ({ value }), raw = (hex) => new Color((hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
     this.uniforms = {
       uFrom: u(new Matrix4()), uTo: u(new Matrix4()), uSizeFrom: u(1), uSizeTo: u(1), uExtFrom: u(new Vector2(1, 1)), uExtTo: u(new Vector2(1, 1)), uMapFrom: u(null), uMapTo: u(null),
-      uDist: u(DIST), uFly: u(0), uTime: u(0), uWind: u(1), uGap: u(1), uRound: u(1), uThick: u(0.07), uEdge: u(1), uLamp: u(new Vector3()),
-      uWarm: u(raw(0xff9a5a)), uCool: u(raw(0xe5487f)), uPage: u(raw(0x090909)), uFog: u(0.05), uNear: u(6), uDim: u(1), uShade: u(0), uShadeAt: u(new Vector4(0, 0, 1, 1)), uSoft: u(1),
+      uDist: u(DIST), uFly: u(0), uTime: u(0), uCount: u(max), uGap: u(1), uRound: u(1), uThick: u(0.07), uEdge: u(1), uLamp: u(new Vector3()),
+      uWarm: u(raw(0xff9a5a)), uCool: u(raw(0xe5487f)), uPage: u(raw(0x090909)), uFog: u(0.05), uNear: u(6), uDim: u(1), uShade: u(0), uShadeAt: u(new Vector4(0, 0, 1, 1)), uSoft: u(1), uGlass: u(new Vector4(0, 0, 1, 1)), uClip: u(0), uRim: u(0),
+      uOut: u(new Vector4()), uIn: u(new Vector4()), uKnot: u(new Vector4()), ...Object.fromEntries(Object.keys(PLAIN).map((name) => [name, u(0)])),
     };
     const build = (parts) => {
       const g = new InstancedBufferGeometry();
@@ -217,6 +245,8 @@ export class Stage {
     this.rays = mesh(rules([[0, 0]]), LINE_VERTEX, LINE_FRAGMENT, { uLength: u(1), uGlow: u(0), uToEye: u(1) }, over, LineSegments);
     this.tails.renderOrder = 1; this.rays.renderOrder = 2;
     this.pictures = [];
+    this.ways = [];
+    this.pairs = [];
   }
 
   resize(w, h) {
@@ -240,7 +270,7 @@ export class Stage {
       groups.get(`${top}`).own.push([x, y]);
     }
     const list = [];
-    const add = (own, center, depth, bright) => { const [a, b, order] = [rnd(), rnd(), center[0] / width + rnd() * 0.5]; for (const cell of own) list.push({ order, cell: [...cell, ...center], way: [depth, bright, a, b] }); };
+    const add = (own, center, depth, bright) => { const [a, b] = [rnd(), rnd()]; for (const cell of own) list.push({ cell: [...cell, ...center], way: [depth, bright, a, b] }); };
     for (const { top, own } of groups.values()) {
       const [x, y] = at(...top), center = [x, y - size], chance = rnd();
       add(own, center, rnd() < 0.5 ? mix(0.45, 1, rnd() ** 0.8) : mix(1, 2.2, rnd() ** 1.3), light(...center, chance));
@@ -252,13 +282,24 @@ export class Stage {
       const own = [[0, size], [-SQ3 / 2 * size, -size / 2], [SQ3 / 2 * size, -size / 2]].slice(0, this.max - list.length).map(([x, y]) => [center[0] + x, center[1] + y]);
       add(own, center, rnd() < dust ? mix(0.8, 3, rnd()) : mix(4, 8, rnd()), 0.02);
     }
-    list.sort((a, b) => a.order - b.order);
     const cell = new Float32Array(this.max * 4), way = new Float32Array(this.max * 4);
     list.forEach((one, j) => { cell.set(one.cell, j * 4); way.set(one.way, j * 4); });
     const back = new Vector3(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
     const right = new Vector3(0, 1, 0).cross(back).normalize(), up = back.clone().cross(right), eye = back.clone().multiplyScalar(DIST);
     this.pictures[i] = { azimuth, elevation, size, width, height, map, eye, back, matrix: new Matrix4().makeBasis(right, up, back).setPosition(eye), cell: new InstancedBufferAttribute(cell, 4), way: new InstancedBufferAttribute(way, 4) };
-    this.pair = '';
+    delete this.pairs[i - 1];
+    delete this.pairs[i];
+    this.pair = null;
+  }
+  // The fragments of two pictures, matched by their rank on the way from one to the other.
+  match(i) {
+    const { rank = (x, y, chance) => x + chance * 0.5 } = this.ways[i] ?? {};
+    const sort = ({ cell, way, width, height }) => {
+      const order = Array.from({ length: this.max }, (_, j) => [rank(cell.getZ(j) / width, cell.getW(j) / height, way.getZ(j)), j]).sort((a, b) => a[0] - b[0]);
+      return [cell, way].map(({ array }) => { const to = new Float32Array(array.length); order.forEach(([, j], k) => to.set(array.subarray(j * 4, j * 4 + 4), k * 4)); return new InstancedBufferAttribute(to, 4); });
+    };
+    const [[cellFrom, wayFrom], [cellTo, wayTo]] = [sort(this.pictures[i]), sort(this.pictures[i + 1])];
+    return { aCellFrom: cellFrom, aWayFrom: wayFrom, aCellTo: cellTo, aWayTo: wayTo };
   }
 
   // Sets the eye by angles around `target`, which shows at `x` and `y`.
@@ -274,26 +315,31 @@ export class Stage {
     camera.updateMatrixWorld();
   }
 
-  // Draws one moment. `phase` goes from one picture to the next.
-  show({ phase, tails = 0.5, rays = 0, fog = 0.05, near = 6, dim = 1, shade = 0, words = [0, 0, 1, 1], soft = 60, time = 0, ...eye }) {
+  // Draws one moment. `phase` goes from one picture to the next, and `clip` is how much of what is outside `glass` is hidden.
+  show({ phase, tails = 0.5, rays = 0, fog = 0.05, near = 6, dim = 1, shade = 0, words = [0, 0, 1, 1], soft = 60, time = 0, clip = 0, glass = [0, 0, 1, 1], rim = 0, ...eye }) {
     const i = Math.min(Math.floor(phase), this.pictures.length - 2), fly = phase - i, u = this.uniforms;
     const [A, B] = [this.pictures[i], this.pictures[i + 1]];
-    if (this.pair !== `${i}`) {
-      this.pair = `${i}`;
-      for (const { geometry: g } of [this.plates, this.tails, this.rays]) { g.setAttribute('aCellFrom', A.cell); g.setAttribute('aWayFrom', A.way); g.setAttribute('aCellTo', B.cell); g.setAttribute('aWayTo', B.way); }
+    if (this.pair !== i) {
+      this.pair = i;
+      const { rank, out = NOWHERE, in: into = NOWHERE, knot = NOWHERE, ...own } = this.ways[i] ?? {};
+      for (const { geometry } of [this.plates, this.tails, this.rays]) for (const [name, list] of Object.entries(this.pairs[i] ??= this.match(i))) geometry.setAttribute(name, list);
+      u.uOut.value.set(...out); u.uIn.value.set(...into); u.uKnot.value.set(...knot);
+      for (const [name, value] of Object.entries({ ...PLAIN, ...own })) u[name].value = value;
       u.uFrom.value = A.matrix; u.uTo.value = B.matrix; u.uSizeFrom.value = A.size; u.uSizeTo.value = B.size;
       u.uExtFrom.value.set(A.width, A.height); u.uExtTo.value.set(B.width, B.height);
     }
     u.uMapFrom.value = A.map; u.uMapTo.value = B.map;
     const { camera, h } = this;
     this.aim(eye);
-    // How far this eye is from the one that sees the picture whole.
-    const off = Math.min(fly < 0.001 ? A.eye.distanceTo(camera.position) : 9, fly > 0.999 ? B.eye.distanceTo(camera.position) : 9) / DIST;
+    // How far this eye is from the one that sees the picture whole. A flight counts as well, so that the gaps close as the fragments land.
+    const off = Math.min(A.eye.distanceTo(camera.position) / DIST + fly / 2, B.eye.distanceTo(camera.position) / DIST + (1 - fly) / 2);
     const edge = step(0.002, 0.1, off), round = step(0.006, 0.16, off);
     Object.entries({ uFly: fly, uTime: time, uEdge: edge, uRound: round, uGap: mix(1.035, 0.945, round), uFog: fog, uNear: near, uDim: mix(1, dim, edge), uShade: shade }).forEach(([name, value]) => { u[name].value = value; });
     u.uLamp.value.set(-0.52, 0.72, 0.5).normalize().applyQuaternion(camera.quaternion);
     u.uShadeAt.value.set(words[0], h - words[1], words[2], words[3]).multiplyScalar(this.dpr);
     u.uSoft.value = soft * this.dpr;
+    u.uGlass.value.set(glass[0], h - glass[1], glass[2], glass[3]).multiplyScalar(this.dpr);
+    u.uClip.value = clip; u.uRim.value = rim * this.dpr;
     this.tails.material.uniforms.uGlow.value = tails * step(0, 0.05, off);
     this.rays.material.uniforms.uGlow.value = rays;
     this.rays.visible = rays > 0.001;

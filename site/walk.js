@@ -5,6 +5,45 @@ import { Stage, hive, colours, clamp, mix, step, DIST } from './scene.js';
 const drawn = (width, height, draw) => { const c = document.createElement('canvas'); c.width = width; c.height = height; draw(c.getContext('2d')); return c; };
 const between = (a, b, e) => Object.fromEntries(Object.keys(a).map((key) => [key, Array.isArray(a[key]) ? a[key].map((x, i) => mix(x, b[key][i], e)) : mix(a[key], b[key], e)]));
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+// What goes where it is told as a thing that has weight: it starts as gently as it stops.
+const weigh = (...at) => ({ at, by: at.map(() => 0) });
+function glide({ at, by }, to, pull, dt) {
+  const e = Math.exp(-pull * dt);
+  to.forEach((goal, i) => { const x = at[i] - goal, c = (by[i] + pull * x) * dt; at[i] = goal + (x + c) * e; by[i] = (by[i] - pull * c) * e; });
+}
+
+// Every passage has a way of its own, after what it leads to. `rank` and what starts with a u are for the fragments (scene.js), `walk` is how far the eye goes around the work,
+// `dip`, `lift` and `roll` how it moves meanwhile, `words` where the words of a title go, and `go` where the rest of the text does.
+const far = (x, y) => Math.hypot(x, y * 0.6), around = ({ x, y }, turn) => { const a = turn * Math.PI / 180; return [x * (Math.cos(a) - 1) - y * Math.sin(a), x * Math.sin(a) + y * (Math.cos(a) - 1), turn]; };
+const WAYS = {
+  // The logo bursts towards the visitor: everything stands somewhere.
+  burst: { rank: far, out: [0, 0, 1.1, 4.6], in: [0, 0, 0, 1.4], uSpread: 0.35, uTumble: 1, uWind: 0.9, walk: 1.15, lift: 0.12, dip: 0.12, go: [0, 120], words: (w, f) => [w.x * 1.3 * f, w.y * 2.6 * f, (w.chance - 0.5) * 60 * f, 1 + 0.9 * f] },
+  // Nothing moves but the eye, which steps aside, then goes to the one place.
+  aside: { go: [-170, 0], words: (w, f, way) => [-way * (230 + 60 * w.deep) * f, 0, 0, 1] },
+  gather: { go: [0, -110], turn: 1, words: (w, f) => [w.deep * 330 * f, (w.chance - 0.5) * 280 * f, 0, 1] },
+  // A release goes down the line: each row leaves to the right, and the next comes from the left.
+  rails: { rank: (x, y) => { const row = Math.sin(Math.floor((y + 0.5) * 13) * 12.9898) * 43758.5453; return (row - Math.floor(row)) * 1.1 - x * 0.5; }, out: [1.9, 0, 0, 0], in: [-1.9, 0, 0, 0], uCut: 1, uSpread: 1.1, uShrink: 0.3, go: [260, 0], words: (w, f, way) => [way * (430 + 170 * (w.row % 2)) * f, 0, 0, 1] },
+  // A hand goes round, and turns over what it passes.
+  clock: { rank: (x, y) => (Math.atan2(x, y * 0.7) + Math.PI * 2) % (Math.PI * 2), uCut: 1, uFlip: 1, uHinge: 2, uSpread: 2.4, go: [0, 110], words: (w, f, way) => [...around(w, way * 75 * f), 1] },
+  // From the desk to the hand through a tunnel that is theirs alone.
+  tunnel: { rank: (x, y, chance) => chance, uTube: 1, uSpread: 0.3, go: [0, -110], words: (w, f) => [(w.toX - w.x) * f * f * 1.6, (w.toY - w.y) * f * f * 1.6, 0, Math.max(0.1, 1 - 1.6 * f)] },
+  // A voice.
+  wave: { rank: (x) => x, uCut: 1, uFlip: 1, uHinge: 1, uSpread: 1.5, uLift: 1.4, uRipple: 1.5, go: [0, 60], words: (w, f) => [0, Math.sin(w.i * 1.7 + f * 5) * 80 * f, 0, 1] },
+  // What is left goes down, and the week fills up again.
+  fall: { rank: (x, y, chance) => y + chance * 0.25, out: [0, -1.4, 0, 0], in: [0, 1.4, 0, 0], uCut: 1, uSpread: 1.2, uTumble: 1 },
+  // Everything comes home.
+  home: { rank: (x, y) => -far(x, y), knot: [0, 0, 0, 0.98], uTumble: 1, uSpread: 0.35, uShrink: 0.4, walk: 1.2, lift: 0.14, dip: 0.2 },
+  // A shutter, for what is shown.
+  iris: { rank: far, uCut: 1, uShrink: 1, uSpread: 1.7 },
+  // Two halves that part.
+  curtain: { rank: (x) => -Math.abs(x), uSides: 0.7, uCut: 1, uShrink: 0.9, uSpread: 0.3 },
+  // It changes itself, one piece here, another there.
+  mosaic: { rank: (x, y) => Math.floor((y + 0.5) * 16) + x, uCut: 1, uFlip: 1, uHinge: 3, uChance: 1, uSpread: 2 },
+  // Nothing leaves: it goes under, and comes up again.
+  tide: { rank: (x, y) => y, uCut: 1, uLift: -1.6, uShrink: 0.25, uSpread: 1.6 },
+  // All of it goes back to where it came from.
+  vortex: { rank: (x, y) => -far(x, y), out: [0, 0, 0, 0.8], in: [0, 0, 0, 0.8], uTwist: 9, uSpread: 0.8, uWind: 0.4, walk: 0.9, dip: -0.25, roll: 0.9, go: [0, -110], words: (w, f, way) => [...around(w, -way * 130 * f), 1 - 0.5 * f] },
+};
 
 export async function walk() {
   const canvas = $('scene'), small = narrow.matches;
@@ -16,11 +55,15 @@ export async function walk() {
     const near = box.querySelector('.near'), spot = document.createElement('div');
     spot.className = 'spot';
     near.append(spot);
-    return { k: i + 1, at: TASKS + i, box, near, spot, tell: box.parentNode.querySelector('.tell'), facts: [...box.parentNode.querySelectorAll('.facts li')], side: 0, map: blank, bright: () => 0.2 };
+    return { k: i + 1, at: TASKS + i, box, near, spot, tell: box.parentNode.querySelector('.tell'), facts: [...box.parentNode.querySelectorAll('.facts li')], side: 0, aim: [1, 0, 0], rim: parseFloat(getComputedStyle(near.parentNode).borderRadius), map: blank, bright: () => 0.2 };
   });
-  const LAST = views.length + 1, ROUND = Math.PI * 2;
-  const AZIMUTH = [0, 1.15, 2.2, 3.3, 4.35, ...Array.from({ length: LAST - 5 }, (_, i) => mix(4.35, ROUND, (i + 1) / (LAST - 4))), ROUND];
-  const ELEVATION = [0, 0.12, -0.16, 0.14, -0.1, 0.1, -0.08, 0.12, -0.1, 0.08, -0.12, 0.06].slice(0, LAST).concat(0);
+  const LAST = views.length + 1;
+  // From a stop to the next, then from a picture to the next: the second and the third passages keep the same one.
+  const passages = ['burst', 'aside', 'gather', 'rails', 'clock', 'tunnel', ...(small ? ['vortex'] : ['wave', 'fall', 'home', 'iris', 'curtain', 'mosaic', 'tide']), 'vortex'].map((name) => WAYS[name]);
+  const ways = passages.filter((way) => way.uSpread).slice(0, LAST);
+  stage.ways = ways.map(({ walk, dip, lift, roll, go, words, turn, ...own }) => own);
+  const AZIMUTH = [0], ELEVATION = [0];
+  ways.forEach(({ walk = 0, lift }, i) => { AZIMUTH.push(AZIMUTH[i] + walk); ELEVATION.push(i === LAST - 1 ? 0 : lift ?? ELEVATION[i]); });
 
   // The words of a title have depths of their own, and letters that turn with the eye: they line up when the picture does.
   let chance = 7;
@@ -31,21 +74,31 @@ export async function walk() {
     title.replaceChildren(...[...title.childNodes].flatMap((node) => (node.nodeType === Node.TEXT_NODE ? node.data.split(' ').flatMap((word) => {
       const one = document.createElement('span');
       Object.assign(one, { textContent: word, ariaHidden: 'true' });
-      one.style.setProperty('--deep', ((rnd() < 0.5 ? -1 : 1) * (0.35 + 0.65 * rnd())).toFixed(2));
+      Object.assign(one.dataset, { deep: ((rnd() < 0.5 ? -1 : 1) * (0.35 + 0.65 * rnd())).toFixed(2), chance: rnd().toFixed(2) });
       return [one, ' '];
     }) : [node])));
   }
-  // Between two stops, the lines of a title part like the planes they are, one to each side, and their words with them.
   function part(title) {
-    const words = [...title.querySelectorAll('span')].map((one) => ({ one, at: one.getBoundingClientRect() })), rows = [...new Set(words.map(({ at }) => Math.round(at.top)))];
-    const middle = (Math.min(...words.map(({ at }) => at.left)) + Math.max(...words.map(({ at }) => at.right))) / 2;
-    for (const { one, at } of words) {
-      const row = rows.indexOf(Math.round(at.top));
+    const words = [...title.querySelectorAll('span')], boxes = words.map((one) => one.getBoundingClientRect()), rows = [...new Set(boxes.map(({ top }) => Math.round(top)))], pin = title.closest('.pin').getBoundingClientRect();
+    const x = (Math.min(...boxes.map(({ left }) => left)) + Math.max(...boxes.map(({ right }) => right))) / 2, y = (Math.min(...boxes.map(({ top }) => top)) + Math.max(...boxes.map(({ bottom }) => bottom))) / 2;
+    title.words = words.map((one, i) => {
+      const at = boxes[i];
       // A letter seen from the side is narrower: each word keeps the room it takes from the front.
       one.style.width = `${(at.width / parseFloat(getComputedStyle(one).fontSize)).toFixed(4)}em`;
-      one.style.setProperty('--dx', row % 2 ? 190 : -190);
-      one.style.setProperty('--sx', ((at.left + at.width / 2 - middle) * 0.45).toFixed(1));
-      one.style.setProperty('--dy', ((row - (rows.length - 1) / 2) * 60).toFixed(1));
+      return { one, i, row: rows.indexOf(Math.round(at.top)), deep: +one.dataset.deep, chance: +one.dataset.chance, x: at.left + at.width / 2 - x, y: at.top + at.height / 2 - y, toX: pin.left + pin.width / 2 - x, toY: pin.top + pin.height / 2 - y };
+    });
+  }
+  // The words of a title on their way: `off` is how far the walk is past it, and the eye turns their letters.
+  function speak(title, k, off, x = 0, y = 0) {
+    const way = passages[off < 0 ? k - 1 : k] ?? WAYS.gather, f = Math.abs(off), told = `${off.toFixed(4)} ${x.toFixed(3)} ${y.toFixed(3)}`;
+    if (title.told === told) return;
+    title.told = told;
+    title.style.opacity = Math.max(0, 1 - f * 2.1).toFixed(3);
+    if (f > 0.5) return;
+    for (const w of title.words) {
+      const [dx, dy, turn, size] = f ? way.words(w, f, Math.sign(off)) : [0, 0, 0, 1];
+      w.one.style.transform = f || x || y ? `translate(${(dx + x * w.deep * 7).toFixed(1)}px, ${(dy + y * w.deep * 5).toFixed(1)}px) rotate(${turn.toFixed(2)}deg) scale(${size.toFixed(3)})` : '';
+      w.one.style.fontVariationSettings = `"XROT" ${(x * 24 + (way.turn ? off * 90 : 0)).toFixed(1)}, "YROT" ${(y * 20).toFixed(1)}`;
     }
   }
 
@@ -55,7 +108,7 @@ export async function walk() {
   const tokens = [...document.querySelectorAll('.bits li')].map((bit, i) => {
     const slot = bit.querySelector('.token'), card = slot.cloneNode(true), land = (small ? slot.dataset.landSmall : slot.dataset.land)?.split(' ').map((x) => x / 100);
     holder.append(card);
-    return { bit, slot, card, land, wish: (small ? [0, 0.33, 0.66, 1] : [0.62, 1, 0.34, 0])[i] };
+    return { bit, slot, card, land, wish: (small ? [0, 0.33, 0.66, 1] : [0.62, 1, 0.34, 0])[i], said: weigh(0), seen: weigh(0), docked: true };
   });
   document.body.append(holder);
 
@@ -87,6 +140,8 @@ export async function walk() {
       // On a phone, what comes near takes the whole width of the page.
       view.side = small ? Math.max(0, (inPin(view.box.parentNode).w - 2 * parseFloat(getComputedStyle(view.box.parentNode).paddingLeft) - view.box.clientWidth) / 2) : 0;
       view.box.style.setProperty('--side', `${view.side}px`);
+      const { x, y, w: W, h: H } = inPin(view.box);
+      view.place = { x: x - W / 2, y: y - H / 2, glass: [x, y, W / 2 + view.side, H / 2] };
       view.told = '';
     }
     for (let k = 0; k <= LAST; k++) cut(k);
@@ -106,7 +161,7 @@ export async function walk() {
       [facing(0, stops[TOP])],
       [among, { ...among, azimuth: among.azimuth + 0.42, elevation: 0.12, radius: among.radius * 0.93 }],
       [beside, { ...beside, azimuth: beside.azimuth + 0.1, elevation: 0.13, rays: 0.55 }],
-      ...views.map(({ k, box, tell }) => [stand(k, box, tell && under(tell, 1, 110, 24))]),
+      ...views.map(({ k, box, tell }) => [stand(k, box, tell && under(tell, 1, 36))]),
       ...(small ? [[adrift, { ...adrift, phase: 4.6, azimuth: 5.6, elevation: -0.1, radius: 13 }]] : []),
       [facing(LAST, stops.at(-1))],
     ];
@@ -141,19 +196,19 @@ export async function walk() {
     root.classList.remove('measured');
   }
 
-  // How close the eye passes to the middle of the fragments on its way out of each stop.
-  const DIP = [0.12, 0, 0, 0.42, 0.42, 0.36, 0.16];
-  function pose(at, read) {
-    const i = Math.min(Math.floor(at), stops.length - 1), p = at - i, own = poses[i];
-    if (p < 0.0005) return between(own[0], own.at(-1), read);
-    const a = own.at(-1), b = poses[i + 1][0], e = smoother(p), s = between(a, b, e);
-    s.radius *= 1 - (DIP[i] ?? 0.12) * Math.sin(Math.PI * e);
+  const reads = Array.from({ length: stops.length }, () => weigh(0));  // How much of each stop has been read, as the eye follows it.
+  const pose = (at) => {
+    const own = (k) => between(poses[k][0], poses[k].at(-1), reads[k].at[0]), i = Math.min(Math.floor(at), stops.length - 1), p = at - i;
+    if (p < 0.0005) return own(i);
+    const a = own(i), b = own(i + 1), e = smoother(p), s = between(a, b, e);
+    s.radius *= 1 - (passages[i].dip ?? 0) * Math.sin(Math.PI * e);
+    s.roll += (passages[i].roll ?? 0) * Math.sin(Math.PI * e);
     s.phase = mix(a.phase, b.phase, clamp(p / 0.88));  // The fragments are there before the eye.
     return s;
-  }
+  };
 
   // The pointer moves the eye. Without one, it goes for a walk and comes back.
-  const eye = { x: 0, y: 0, px: 0, py: 0, last: -1e9 };
+  const eye = { ...weigh(0, 0), px: 0, py: 0, last: -1e9 };
   addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') Object.assign(eye, { px: e.clientX, py: e.clientY, last: performance.now() }); }, { passive: true });
   const aims = () => performance.now() - eye.last < 6000;
   function aim(time, focus) {
@@ -165,29 +220,43 @@ export async function walk() {
     return [Math.cos(a) * s, Math.sin(a) * s * 0.7];
   }
 
-  // A picture that has lined up: its image takes the place of the scene, and the page itself that of the image.
-  // The eye then comes near what is being said, as near as the page itself, and goes back before it leaves.
-  function show(view, here, read) {
+  // What is said now, what of the picture shows it, and where the view goes for it: as near as the page itself. It goes back before it leaves.
+  const turn = ([s, x, y]) => `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${s.toFixed(4)})`;
+  function show(view, there, read, said) {
     const { box, near, spot, facts, side } = view, used = box.classList.contains('used'), n = facts.length;
-    const k = here && !used && read > 0.05 && read < 0.96 ? Math.min(n - 1, Math.floor(((read - 0.05) / 0.91) * n)) : -1, lit = k >= 0 ? k : read > 0.5 ? n - 1 : 0;
-    if (view.told === `${here} ${used} ${k} ${lit}`) return;
-    view.told = `${here} ${used} ${k} ${lit}`;
-    box.classList.toggle('here', here);
-    if (!here) release(box);
+    const k = there && !used && said > 0 && said < 1 ? Math.floor(said * n) : -1, lit = k >= 0 ? k : read > 0.5 ? n - 1 : 0;
+    if (view.told === `${there} ${used} ${k} ${lit}`) return;
+    view.told = `${there} ${used} ${k} ${lit}`;
     facts.forEach((fact, i) => fact.classList.toggle('on', i === lit));
     const { on, onSmall, near: close, nearSmall } = facts[k]?.dataset ?? {}, part = (small ? onSmall : on)?.split(' ').map(Number), to = (small ? nearSmall ?? onSmall : close ?? on)?.split(' ').map((x) => x / 100);
     const W = box.clientWidth, H = box.clientHeight, wide = W + 2 * side;
-    let s = 1, x = 0, y = 0;
+    view.aim = [1, 0, 0];
     if (to) {
-      s = clamp(Math.min((0.96 * wide) / (to[2] * W), 0.94 / to[3]), 1, (1.12 * parseFloat(small ? box.dataset.sizeSmall : box.dataset.size)) / W);
-      x = s * W >= wide ? clamp(W / 2 - (to[0] + to[2] / 2) * W * s, W + side - W * s, -side) : (W - W * s) / 2;
-      y = clamp(H / 2 - (to[1] + to[3] / 2) * H * s, H - H * s, 0);
+      const s = clamp(Math.min((0.96 * wide) / (to[2] * W), 0.94 / to[3]), 1, (1.12 * parseFloat(small ? box.dataset.sizeSmall : box.dataset.size)) / W);
+      view.aim = [s, s * W >= wide ? clamp(W / 2 - (to[0] + to[2] / 2) * W * s, W + side - W * s, -side) : (W - W * s) / 2, clamp(H / 2 - (to[1] + to[3] / 2) * H * s, H - H * s, 0)];
     }
-    near.style.transform = to ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(4)})` : '';
-    near.style.setProperty('--s', s.toFixed(3));
-    box.classList.toggle('close', s > 1.02);
-    spot.hidden = !part;
-    if (part) Object.assign(spot.style, { left: `${part[0]}%`, top: `${part[1]}%`, width: `${part[2]}%`, height: `${part[3]}%` });
+    box.classList.toggle('close', view.aim[0] > 1.02);
+    if (part) {
+      // One that was out comes in where it is, rather than from where it was.
+      if (!spot.classList.contains('lit')) spot.style.transition = 'none';
+      Object.assign(spot.style, { left: `${part[0]}%`, top: `${part[1]}%`, width: `${part[2]}%`, height: `${part[3]}%` });
+      near.style.setProperty('--s', view.aim[0].toFixed(3));
+      spot.offsetWidth;
+      spot.style.transition = '';
+    }
+    spot.classList.toggle('lit', Boolean(part));
+  }
+
+  // The view that comes near: how large, and from where in the frame. The scene draws every motion, and the page itself shows over it once nothing moves.
+  const lens = { ...weigh(1, 0, 0), view: null, clip: weigh(0) };
+  function look(there, dt) {
+    const near = (to) => Math.abs(lens.at[0] - to[0]) < 0.001 && Math.hypot(lens.at[1] - to[1], lens.at[2] - to[2]) < 0.4 && Math.hypot(...lens.by) < 4;
+    if (there && lens.view !== there && near([1, 0, 0])) Object.assign(lens, weigh(1, 0, 0), { view: there });
+    const to = there && lens.view === there ? there.aim : [1, 0, 0], rests = near(to);
+    if (rests) Object.assign(lens, weigh(...to)); else glide(lens, to, 6.5, dt);
+    if (there && lens.view === there) lens.clip = weigh(1); else glide(lens.clip, [0], 8, dt);
+    if (lens.view) Object.assign(lens.view.near.style, { transform: turn(lens.at), willChange: rests ? '' : 'transform' });
+    return rests && lens.view === there;
   }
 
   let still = false;
@@ -198,12 +267,14 @@ export async function walk() {
     if (still) for (const box of frames.keys()) leave(box);
   };
 
-  const HINT = $('hint').textContent, ARRIVES = 3200, LATE = 0.042, sharp = stage.dpr;
+  // The browser moves the page a moment before this code knows: within EDGE pixels of the ends of its hold, the page itself waits for a rest.
+  const HINT = $('hint').textContent, ARRIVES = 3200, LATE = 0.042, EDGE = 160, sharp = stage.dpr;
   // When each of the four comes, and how far it has slid.
-  const BIT = (k) => 0.02 + k * 0.17, slide = (k, u) => (small ? (1 - step(BIT(k), BIT(k) + 0.2, u)) * (k % 2 ? 60 : -60) : (BIT(k) + 0.2 - u) * [200, 320, 260, -260][k]);
+  const BIT = (k) => 0.02 + k * 0.17, slide = (k, u, said) => (small ? (1 - said) * (k % 2 ? 40 : -40) : (BIT(k) + 0.2 - u) * [200, 320, 260, -260][k]);
   // Near enough is there: a picture a hair from whole would only look broken.
-  const snap = (x, from) => x * step(0, from, Math.abs(x)), whole = ({ x, y }) => { const k = step(0.03, 0.3, Math.hypot(x, y)); return [x * k, y * k]; };
-  let t = 0, seen = -1, clock = 0, before = 0, held = 0, from = 0, pace = 0.016, slow = 0, first = 0, steady = false, gone = false;
+  const snap = (x, from) => x * step(0, from, Math.abs(x)), whole = ([x, y]) => { const k = step(0.03, 0.3, Math.hypot(x, y)); return [x * k, y * k]; };
+  const walked = weigh(0);
+  let t = 0, seen = -1, clock = 0, before = 0, was = -1, moved = 0, idle = 0, from = 0, pace = 0.016, slow = 0, first = 0, steady = false, gone = false;
   function frame(now) {
     if (gone) return;
     requestAnimationFrame(frame);
@@ -211,60 +282,84 @@ export async function walk() {
     before = now;
     if (document.hidden || !root.classList.contains('live')) return;
     if (!still) clock += dt;
-    const { at, read } = where(scrollY), far = Math.abs(at - t), INSTALL = stops.length - 1;
-    t = far < 0.0004 ? at : t + (at - t) * (1 - Math.exp(-dt * (far > 1.5 ? 3.4 : 6.5)));
+    let { at, read } = where(scrollY);
+    // The page in use keeps its stop a little longer: a wheel that goes past its end is no way to leave it.
+    const kept = views.find(({ box }) => box.classList.contains('used')), INSTALL = stops.length - 1;
+    if (kept && at !== kept.at && scrollY > stops[kept.at].from - 200 && scrollY < stops[kept.at].to + 200) { read = at < kept.at ? 0 : 1; at = kept.at; }
+    glide(walked, [at], 8, dt);
+    if (Math.abs(walked.at[0] - at) < 0.002 && Math.abs(walked.by[0]) < 0.02) Object.assign(walked, weigh(at));
+    t = walked.at[0];
+    reads.forEach((one, k) => glide(one, [at > k ? 1 : at === k ? read : 0], 6, dt));
     const settled = t === at, close = Math.round(t);
 
     dial(t);
     stops.forEach(({ node }, k) => {
       if (Math.abs(t - k) > 2.6 && Math.abs(seen - k) > 2.6) return;
       node.style.setProperty('--off', (t - k).toFixed(4)); node.style.setProperty('--far', Math.abs(t - k).toFixed(4));
+      const [gx, gy] = passages[t < k ? k - 1 : k]?.go ?? [0, -110];
+      node.style.setProperty('--gx', gx); node.style.setProperty('--gy', gy);
+      const title = node.querySelector(':scope > .pin .words');
+      if (title) speak(title, k, t - k, ...(k === TOP || k === INSTALL ? whole(eye.at) : []));
     });
+    const chapter = stops[close].node.closest('.stop');
+    if (!chapter.classList.contains('now')) { document.querySelector('.stop.now')?.classList.remove('now'); chapter.classList.add('now'); }
     if (!small) $('more').style.setProperty('--out', Math.max(0, MORE - t, t - INSTALL + 1).toFixed(3));
     seen = t;
-    holder.classList.toggle('landed', settled && at >= TASKS);
+    if (scrollY !== was) { was = scrollY; moved = now; }
+    const there = settled ? views.find((view) => view.at === at) : undefined;
+    // What a picture shows is said between its two ends, so that the view has gone back when the page moves on.
+    const { from: head, to: foot } = stops[Math.floor(at)], said = (scrollY - head - EDGE * 0.7) / (foot - head - EDGE * 1.7);
     for (const view of views) {
-      const here = settled && view.at === at;
-      show(view, here, at >= view.at + 1 ? 1 : at >= view.at ? read : 0);
-      if (here && !still && held && now - held > 500) bring(view.box);
+      show(view, view === there, at >= view.at + 1 ? 1 : at >= view.at ? read : 0, said);
       if (Math.abs(t - view.at) > 2.2) leave(view.box);
     }
-    // While an image stands in for the scene, nothing is drawn behind it.
-    if (settled && views.some((view) => view.at === at)) { if (held && now - held > 250) return; held ||= now; } else held = 0;
+    const rests = look(there, dt) && there, inside = there && scrollY > head + EDGE && scrollY < foot - EDGE;
+    for (const view of views) {
+      if (view !== there) release(view.box);
+      view.box.classList.toggle('here', view === rests && (inside || now - moved > 180 || view.box.classList.contains('used')));
+    }
+    idle = rests ? idle || now : 0;
+    // The page itself takes a moment to start: it waits for a visitor who has stopped.
+    if (rests && !still && Math.min(now - moved, now - idle) > 800) bring(rests.box);
+    // A picture that has lined up is drawn, and nothing in it moves.
+    if (rests && now - idle > 250 && tokens.every(({ seen: { at: [o] } }) => o < 0.002)) return;
 
     from ||= now;
-    const arrival = t < 0.5 ? snap((1 - clamp((now - from) / ARRIVES)) ** 3, 0.22) : 0, s = pose(t, read), [x, y] = aim(clock, poses[close <= SCATTER ? TOP : INSTALL][0]);
-    if (!still) { const ease = 1 - Math.exp(-dt * 4); eye.x += (x - eye.x) * ease; eye.y += (y - eye.y) * ease; }
+    const arrival = t < 0.5 ? snap((1 - clamp((now - from) / ARRIVES)) ** 3, 0.22) : 0, s = pose(t), [x, y] = aim(clock, poses[close <= SCATTER ? TOP : INSTALL][0]);
+    if (!still) glide(eye, [x, y], 3.6, dt);
     const down = Math.max(0, scrollY - stops[INSTALL].from);  // The last chapter may be taller than the window: its mark goes up with it.
     s.y -= down; s.words[1] -= down;
-    const [ex, ey] = whole(eye);
+    const [ex, ey] = whole(eye.at), [z, zx, zy] = lens.at, place = lens.view?.place ?? { x: 0, y: 0 }, through = ({ x, y, ...more }, k = 1) => ({ ...more, x: place.x + zx + (x - place.x) * z, y: place.y + zy + (y - place.y) * z, s: k * z });
     s.azimuth += ex * 0.3 * s.loose - arrival * 1.1;
     s.elevation += ey * -0.2 * s.loose + arrival * 0.35;
     s.radius *= 1 + arrival * 0.5;
-    const off = stage.show({ ...s, focal, time: clock });
+    const off = stage.show({ ...through(s), focal: focal * z, time: clock, clip: lens.clip.at[0], glass: place.glass, rim: lens.view?.rim });
     root.classList.add('drawn');
 
     const hint = off < 0.012 && aims() && !arrival ? 'There. That is the place.' : HINT;
     if ($('hint').textContent !== hint) $('hint').textContent = hint;
-    for (const k of [TOP, INSTALL]) { stops[k].node.style.setProperty('--px', (ex - arrival * 1.5).toFixed(3)); stops[k].node.style.setProperty('--py', ey.toFixed(3)); }
-    const u = t < SCATTER ? (t - SCATTER) * 0.8 : t > SCATTER ? 1 + (t - SCATTER) * 0.8 : read;
-    tokens.forEach(({ bit }, k) => {
-      bit.style.setProperty('--o', (step(BIT(k), BIT(k) + 0.12, u) * (1 - step(1.02, 1.16, u))).toFixed(3));
-      bit.style.setProperty('--slide', slide(k, u).toFixed(1));
-    });
-    const apex = stage.spot(stage.pictures[1].eye.toArray()), shown = t > SCATTER + 0.25 && t < TASKS && apex.ahead;
-    $('eye').style.cssText = shown ? `opacity: ${(step(SCATTER + 0.3, PLACE, t) * step(1.2, 6, apex.far)).toFixed(3)}; transform: translate(${apex.x.toFixed(1)}px, ${apex.y.toFixed(1)}px) scale(${clamp(27 / apex.far, 0.6, 6).toFixed(3)})` : 'opacity: 0';
-    const top = t < SCATTER ? Math.max(0, stops[SCATTER].from - scrollY) : Math.min(0, stops[SCATTER].to - scrollY);
+    const u = reads[SCATTER].at[0] + (t - SCATTER) * 0.8;
+    const apex = stage.spot(stage.pictures[1].eye.toArray());
+    $('eye').style.cssText = t > SCATTER + 0.25 && t < TASKS && apex.ahead ? `opacity: ${(step(SCATTER + 0.3, PLACE, t) * step(1.2, 6, apex.far)).toFixed(3)}; transform: translate(${apex.x.toFixed(1)}px, ${apex.y.toFixed(1)}px) scale(${clamp(27 / apex.far, 0.6, 6).toFixed(3)})` : 'opacity: 0';
+    // Each card stands in its sentence until the page goes on, then leaves it, and is in the board's hands once it has landed.
     tokens.forEach((one, k) => {
-      const out = step(SCATTER + 0.08 + k * 0.05, SCATTER + 0.62 + k * 0.05, t), back = one.end ? step(TASKS - 0.7 + k * 0.03, TASKS - 0.03, t) : 0;
-      const o = (t <= SCATTER ? step(BIT(k), BIT(k) + 0.12, u) : t > TASKS ? 0 : 1) * (one.end ? 1 : 1 - (crowded ? step(SCATTER + 0.3, SCATTER + 0.7, t) : step(TASKS - 0.7, TASKS - 0.4, t)));
-      one.card.style.opacity = o.toFixed(3);
-      if (!o) return;
-      const { start, end, half } = one, spot = stage.spot(one.point), there = { x: spot.x - half[0] * aloft, y: spot.y - half[1] * aloft, s: aloft };
-      let at = between({ ...start, x: start.x + slide(k, u), y: start.y + top }, there, out);
-      if (back) at = between(at, end, back);
-      one.card.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) scale(${at.s.toFixed(4)})`;
-      one.card.style.setProperty('--lit', back.toFixed(3));
+      const { bit, card, said, seen: visible, start, end, half } = one, on = u > BIT(k) && u < 1.04;
+      glide(said, [on ? 1 : 0], 8, dt);
+      if (t > SCATTER) one.docked = false;
+      else if (said.at[0] > 0.97 || visible.at[0] < 0.03) one.docked = true;
+      if (one.docked) visible.at[0] = said.at[0];
+      else glide(visible, [(t > SCATTER ? t < (end ? TASKS - 0.02 : crowded ? SCATTER + 0.4 : TASKS - 0.6) : on) ? 1 : 0], 8, dt);
+      bit.style.setProperty('--o', said.at[0].toFixed(3));
+      bit.style.setProperty('--slide', slide(k, u, said.at[0]).toFixed(1));
+      bit.classList.toggle('empty', !one.docked);
+      const o = one.docked ? 0 : visible.at[0];
+      card.style.opacity = o.toFixed(3);
+      if (o < 0.002) return;
+      const out = step(SCATTER + 0.02 + k * 0.05, SCATTER + 0.6 + k * 0.05, t), back = end ? step(TASKS - 0.7 + k * 0.03, TASKS - 0.03, t) : 0, spot = stage.spot(one.point);
+      let at = between({ ...start, x: start.x + slide(k, u, said.at[0]), y: start.y }, { x: spot.x - half[0] * aloft, y: spot.y - half[1] * aloft, s: aloft }, out);
+      if (back) at = between(at, lens.view === views[0] ? through(end, end.s) : end, back);
+      card.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) scale(${at.s.toFixed(4)})`;
+      card.style.setProperty('--lit', back.toFixed(3));
     });
 
     // A computer that cannot keep up draws fewer pixels, then gets the ordinary page.
@@ -300,9 +395,12 @@ export async function walk() {
     if (small && innerWidth === wide && !back) return measure();
     wide = innerWidth;
     layout();
+    idle = 0;
     for (const box of frames.keys()) fit(box);
   });
-  t = where(scrollY).at;
+  canvas.addEventListener('webglcontextrestored', () => { idle = 0; });
+  Object.assign(walked, weigh(where(scrollY).at));
+  reads.forEach((one, k) => { one.at[0] = walked.at[0] > k ? 1 : 0; });
   requestAnimationFrame((now) => { before = now; frame(now); });
 
   for (const view of views) {
@@ -313,6 +411,7 @@ export async function walk() {
     view.map = stage.texture(radius ? drawn(image.width, image.height, (c) => { c.fillStyle = '#090909'; c.fillRect(0, 0, image.width, image.height); c.beginPath(); c.roundRect(0, 0, image.width, image.height, radius); c.clip(); c.drawImage(image, 0, 0); }) : image);
     view.bright = colours(image);
     cut(view.k);
+    idle = 0;
     if (view.k === 4) root.classList.add('ready');
   }
 }
