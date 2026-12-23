@@ -448,6 +448,12 @@ class Workspace:
         efforts = list(efforts_of(model))
         return {"model": model, "effort": saved["effort"] if saved.get("effort") in efforts else next(iter(efforts), "")}
 
+    def quiet_pace(self):
+        """The model and effort of an agent that closes or renames a task: those of the next agents, unless that model has nothing left of its week, as nobody watches it fail."""
+        choices = self.choices()
+        spent = [id for id, week in choices["left"].items() if not week["left"]]
+        return {**self.read_pace({**choices, "off": {**choices["off"], **dict.fromkeys(spent, "")}}), "effort": CLOSE_EFFORT}
+
     def set_pace(self, name, value):
         with self.staffing:
             choices = self.choices()
@@ -495,7 +501,7 @@ Take this task of the {self.name} board: "{card["text"]}", from {card["file"]}. 
         return starter(pace)(self.root, name, pace, prompt=prompt)
 
     def start_closer(self, card):
-        pace, notes = {**self.read_pace(), "effort": CLOSE_EFFORT}, self.named("notes.json")
+        pace, notes = self.quiet_pace(), self.named("notes.json")
         own = " The board has just removed that line itself." if card["file"] == notes else f" Remove its line from {notes} too, if it has one."
         prompt = f"""{self.role(card["project"])}
 
@@ -503,7 +509,7 @@ The owner closes this task of the {self.name} board as done: "{card["text"]}", f
         return starter(pace)(self.root, f"{card['project']}: Close {card['text'][:NAME_MAX]}", pace, prompt=prompt)
 
     def start_renamer(self, card, text):
-        pace = {**self.read_pace(), "effort": CLOSE_EFFORT}
+        pace = self.quiet_pace()
         prompt = f"""{self.role(card["project"])}
 
 The owner renames this task of the {self.name} board: "{card["text"]}", from {card["file"]}, which should now read "{text}". The board takes a task's title from the start of its entry, so make that entry, in the trackers of {self.specs[card["project"]]["folder"]}, start with the new title, following the repository's rules, and commit those files alone, by path, without pushing. Do no other work. If the entry cannot take that title, leave it as it is and say in two lines, in {self.language}, why."""
