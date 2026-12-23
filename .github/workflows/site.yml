@@ -1,0 +1,27 @@
+# Publishes site/ on GitHub Pages, with the page of Margot of the same commit running in it.
+name: Site
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/site.yml, "site/**", index.html, docs/screenshots/acme.mjs, "vendor/**", logo.svg, icon.png]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: site
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: node site/make.mjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v5

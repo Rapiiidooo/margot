@@ -6,7 +6,7 @@ python3 -m http.server 4795 -d site     # http://localhost:4795
 node site/make.mjs pictures             # takes the pictures of img/ again, after a change they show
 ```
 
-The site is the folder itself, once `live/` is built: static files, with nothing to install. `pictures` drives a Chromium browser with Playwright, named by `PLAYWRIGHT` and `BROWSER` as for `docs/screenshots/take.mjs`, and needs `cwebp`.
+The site is the folder itself, once `live/` is built: static files, with nothing to install. `.github/workflows/site.yml` publishes it on GitHub Pages at each push to `main` that changes what it shows. `pictures` drives a Chromium browser with Playwright, named by `PLAYWRIGHT` and `BROWSER` as for `docs/screenshots/take.mjs`, and needs `cwebp`.
 
 - `scene.js` is the anamorphosis: a picture is cut into hexagons, three by three as in the logo, and each fragment goes away along the ray that an eye sends through it, growing as it goes. That eye alone sees the picture whole. Everything else follows from how far the camera is from it: the light, the gaps, the corners.
 - `page.js` walks. A chapter holds while it is read, the camera on the eye of its picture, then scrolling flies to the next. Once a picture has lined up, its image covers the scene, then the page itself covers the image, and nothing is drawn behind them.
