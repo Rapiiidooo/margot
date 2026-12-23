@@ -332,6 +332,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # The five of http.server let connections drop, and a tab of images opens more at once.
+
+
 if __name__ == "__main__":
     if not WORKSPACES:
         if REGISTER.exists() and json.loads(REGISTER.read_text()):
@@ -341,4 +345,4 @@ if __name__ == "__main__":
         os.setsid()  # Started by the command, it outlives the terminal or the session that called it.
     except PermissionError:
         pass
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    Server(("127.0.0.1", PORT), Handler).serve_forever()
