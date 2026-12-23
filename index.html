@@ -607,8 +607,8 @@
   .arrived :is(.card, .project, .lives .agent-row, #margot, #pace) { animation: arrive .3s ease-out }
   @keyframes arrive { from { opacity: 0 } }
 
-  /* A workspace without a repository has no CI and no releases, and shows its tasks or its images, in any window. */
-  .solo :is(nav a[data-view=ci], nav a[data-view=releases], #ci, #themes, #gutter), .solo main[data-view=images] #tasks { display: none !important }
+  /* A workspace without a repository has no CI and no releases. Without an image either, it is bare: nothing sits beside its tasks, in any window. */
+  .solo :is(nav a[data-view=ci], nav a[data-view=releases], #ci, #themes), .bare #gutter, .bare main[data-view=images] #tasks { display: none !important }
 
   .changed { animation: flash 2.4s ease-out }
   @keyframes flash { from { background: rgb(54 113 254 / .22) } }
@@ -623,9 +623,9 @@
      Without that tab the first line has room for the projects, and the rules stand up, after the workspace and after its views. */
   @container board (width >= 2488px) {
     main { display: grid; grid-template-columns: var(--releases, clamp(1260px, 30%, 1500px)) 16px minmax(0, 1fr); align-items: start }
-    .solo main { grid-template-columns: minmax(0, 1fr) }
+    .bare main { grid-template-columns: minmax(0, 1fr) }
     .top { grid-column: 1 / -1 }
-    main:not([data-left=ci]) #ci, main:not([data-left=releases]) #themes, main:not([data-left=images]) #images, body:not(.solo) nav a[data-view=tasks] { display: none }
+    main:not([data-left=ci]) #ci, main:not([data-left=releases]) #themes, main:not([data-left=images]) #images, body:not(.bare) nav a[data-view=tasks] { display: none }
     main[data-view=tasks][data-left=ci] nav a[data-view=ci], main[data-view=tasks][data-left=releases] nav a[data-view=releases], main[data-view=tasks][data-left=images] nav a[data-view=images] { background: var(--high); color: var(--ink) }
     #tasks, #gutter { position: sticky; top: 16px }
     #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
@@ -651,8 +651,7 @@
     nav a { position: relative } nav a::after { content: ""; position: absolute; inset: -4px -16px }
     nav a { --in: 12px; padding: 0 var(--in) }
     nav a:first-child:not([aria-current]) { margin-left: calc(-1 * var(--in)) } nav a:last-child:not([aria-current]) { margin-right: calc(-1 * var(--in)) }
-    /* Two views alone stay together. */
-    .solo nav { justify-content: start } .solo nav a[data-view=tasks]:not([aria-current]) { margin-left: calc(-1 * var(--in)) }
+    .solo nav a[data-view=tasks]:not([aria-current]) { margin-left: calc(-1 * var(--in)) }
   }
   /* The model's name gives way to the workspace's: its mark and the effort still say it. The first line and the projects' icons close up, to hold on one line each. */
   @container board (width <= 480px) {
@@ -1565,6 +1564,7 @@ $('images').onanimationend = (e) => e.target.classList.remove('changed');  // On
 // The images that agents show with `margot show`, by the conversation each comes from, the last one first. The tab counts those this browser has not shown yet.
 function gallery(s) {
   const seen = memo.get('images', 0);
+  beside(s.images.length);
   if (s.images.length && $('images').checkVisibility()) memo.set('images', s.images[0].at);
   $('images-n').textContent = s.images.filter((one) => one.at > memo.get('images', 0)).length || '';
   tip($('images-n'), 'Images you have not seen yet');
@@ -3081,14 +3081,21 @@ function reopen(id) {
   hide();
   say('that agent has gone: its task was closed, or started over');
 }
-// A workspace's root opens the view seen last, under its own address. Side by side, Tasks shows beside the view chosen last among the others.
+// What a wide window shows beside Tasks: the view chosen last among the others, or without a repository its images, once it has `some`.
+function beside(some) {
+  const bare = !WS.themes.length && !some;
+  document.body.classList.toggle('bare', bare);
+  $('board').dataset.left = bare ? $('board').dataset.view : WS.themes.length ? memo.get('left', 'releases') : 'images';
+}
+// A workspace's root opens the view seen last, under its own address.
 function view() {
   const [at, agent] = addressed();
   const id = [at, memo.get('view'), VIEWS[0]].find((one) => VIEWS.includes(one));
   if (location.pathname !== address(id, agent) || location.hash) history.replaceState(history.state, '', address(id, agent));
   memo.set('view', id);
   if (id !== 'tasks') memo.set('left', id);
-  Object.assign($('board').dataset, { view: id, left: WS.themes.length ? memo.get('left', 'releases') : id });
+  $('board').dataset.view = id;
+  beside(now ? now.images.length : memo.get('images', 0));  // Until the first reading, as the last visit saw it.
   for (const a of document.querySelectorAll('nav a')) a.dataset.view === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   readCi();
   if (now) gallery(now);
