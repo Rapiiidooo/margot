@@ -131,6 +131,7 @@ Tailscale runs on the computer and on the phone, signed in to one account. `marg
 - Tailscale carries the page between the owner's devices, encrypted, and names who asks for it. Margot answers only the login that ran `margot phone`, at the address it was given, both kept in `phone.json` beside the list of workspaces: anyone else gets a 403, and nothing is on the internet.
 - The address has a certificate, and certificates are public: give the computer a name that says nothing. Run `margot phone` again once its name or its account changes.
 - An agent fills the screen, a finger scrolls it, its icon goes to another one, and going back closes it. Under it, a message is typed, or dictated to its microphone, beside the keys that a phone's keyboard lacks or keeps for the message. The message goes to the prompt as a paste, and Enter follows only once the prompt shows it, so that a question never takes it for its answer: one that has a line to write on holds it there, until Enter.
+- A finger that holds a card still for a moment lifts it, and carries it to another place or another column: the page and the column under it roll near their edges.
 - An arrow or the backspace goes on while it is held, the backspace by whole words after a second. A message that the up arrow brings back is corrected so: erase what is wrong, move to where the rest goes, and write that as the message, which is sent with what the prompt holds.
 - An agent open on two devices is drawn for the one used last.
 

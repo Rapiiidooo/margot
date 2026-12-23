@@ -461,6 +461,9 @@
   /* The projects take the place of the line under the title. */
   .card .rewording { display: grid; gap: 9px }
   .rewording .wording:has(+ .picks) { min-height: 0 }
+  .card.lifted { position: fixed; z-index: 3; scale: 1.03; box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 14px 40px rgb(0 0 0 / .65); pointer-events: none }
+  /* The browser would keep in place what the card leaves or joins, against the page that rolls. */
+  body:has(> .lifted) :is(#room, .column ul) { overflow-anchor: none }
   .rewording .picks { gap: 5px; outline: 0 }
   .card .agent + .agent { margin-left: 0 }
   .card.linked { cursor: pointer }
@@ -592,6 +595,8 @@
     #panel h2 { flex: 1 1 0 }
     #panel .mood { flex: none; width: 11px; margin: 0 4px 0 0 }
     #screen { margin: 6px 0 0 10px; padding-bottom: 6px }
+  /* A finger that rests on a card lifts it, instead of selecting its words. */
+  @media (pointer: coarse) { .card:not(.compose, .editing) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none } }
   }
 
   #tip { position: fixed; inset: auto; margin: 0; border: 0; color: var(--ink); width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
@@ -1311,20 +1316,21 @@ const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map((
     title.focus();
     arrange();
   };
-  box.ondragover = (e) => {
-    if (!held) return;
-    e.preventDefault();
+  // The card held takes its place under the pointer, a mouse or a finger.
+  const hover = (x, y) => {
     for (const c of columns) c.box.classList.toggle('over', c.box === box);
     if (folded.has(id)) return;
     const wide = getComputedStyle(list).gridTemplateColumns.includes(' ');
     const next = [...list.children].find((c) => {
       const r = c.getBoundingClientRect();
-      return c !== held && (wide ? e.clientY < r.top || (e.clientY < r.bottom && e.clientX < r.left + r.width / 2) : e.clientY < r.top + r.height / 2);
+      return c !== held && (wide ? y < r.top || (y < r.bottom && x < r.left + r.width / 2) : y < r.top + r.height / 2);
     }) || null;
     if (held.parentNode !== list || held.nextElementSibling !== next) list.insertBefore(held, next);
   };
-  box.ondrop = (e) => { if (!held) return; e.preventDefault(); const card = held; held = null; move(card.dataset.key, id, folded.has(id) ? null : card.nextElementSibling?.dataset.key ?? null); };
-  return { id, box, list, count, label, fold };
+  const drop = () => { const card = held; held = null; move(card.dataset.key, id, folded.has(id) ? null : card.nextElementSibling?.dataset.key ?? null); };
+  box.ondragover = (e) => { if (!held) return; e.preventDefault(); hover(e.clientX, e.clientY); };
+  box.ondrop = (e) => { if (!held) return; e.preventDefault(); drop(); };
+  return { id, box, list, count, label, fold, hover, drop };
 });
 $('kanban').append(...columns.map((c) => c.box));
 const folded = new Set(memo.get('folded', []));
@@ -1362,6 +1368,72 @@ columns.forEach(({ list }, c) => list.append(...Array.from({ length: Math.ceil(i
   const lines = [1, 2, 1, 3, 2, 1, 2][(i * 3 + c * 2) % 7];
   return ghost('li', 'card', bone('26px', 26, 8), el('span', '', ...Array.from({ length: lines }, (_, k) => bone(k === lines - 1 ? `${45 + ((i * 17 + c * 11) % 35)}%` : '92%', 11)), bone('38%', 9)));
 })));
+// A finger that holds a card still lifts it, as it would scroll otherwise: the card follows it, the page and the column under it roll near their
+// edges, and it stays where it is let go.
+const LIFT_MS = 300, STILL_PX = 10, EDGE_PX = 80;
+if (TOUCH) {
+  const board = $('kanban');
+  let card = null, copy = null, over = null, from = null, at = null, home = null, waiting = 0, rolling = 0, then = 0;
+  // From -1 at the top edge to 1 at the bottom one, 0 away from both.
+  const near = (top, bottom, edge) => Math.max(-1, Math.min(1, at.y < top + edge ? (at.y - top - edge) / edge : at.y > bottom - edge ? (at.y - bottom + edge) / edge : 0));
+  const roll = (now) => {
+    const took = Math.min(now - then, 50), was = scrollY;
+    then = now;
+    copy.style.translate = `${at.x - from.x}px ${at.y - from.y}px`;
+    scrollBy(0, near(0, innerHeight, EDGE_PX) * took * .9);
+    over = columns.find((c) => c.box.contains(document.elementFromPoint(at.x, at.y))) || over;
+    if (over) {
+      const { top, bottom } = over.list.getBoundingClientRect();
+      if (scrollY === was) over.list.scrollTop += near(top, bottom, EDGE_PX / 2) * took * .5;
+      over.hover(at.x, at.y);
+    }
+    rolling = requestAnimationFrame(roll);
+  };
+  const lift = () => {
+    if (!card.isConnected || held) return end();
+    held = card;
+    home = { list: card.parentNode, next: card.nextElementSibling };
+    const { left, top, width } = card.getBoundingClientRect();
+    copy = card.cloneNode(true);
+    copy.classList.add('lifted');
+    Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });
+    document.body.append(copy);
+    card.classList.add('held');
+    from = at;
+    roll(then = performance.now());
+  };
+  const end = (dropped) => {
+    clearTimeout(waiting);
+    cancelAnimationFrame(rolling);
+    if (card) card.draggable = true;
+    if (copy) {
+      copy.remove();
+      card.classList.remove('held');
+      for (const { box } of columns) box.classList.remove('over');
+      const moved = over && (over.list !== home.list || card.nextElementSibling !== home.next);
+      if (dropped && moved) over.drop(); else { held = null; shown = ''; redraw(); }
+    }
+    card = copy = over = null;
+  };
+  const finger = ({ touches: [one] }) => ({ x: one.clientX, y: one.clientY });
+  board.addEventListener('touchstart', (e) => {
+    end();
+    card = e.touches.length > 1 ? null : e.target.closest('.card[data-key]:not(.editing)');
+    if (!card) return;
+    card.draggable = false;  // The browser's own drag would start too.
+    from = at = finger(e);
+    waiting = setTimeout(lift, LIFT_MS);
+  }, { passive: true });
+  // Always there, as iOS heeds none that comes with the finger.
+  board.addEventListener('touchmove', (e) => {
+    if (!card) return;
+    at = finger(e);
+    if (copy) e.preventDefault(); else if (Math.hypot(at.x - from.x, at.y - from.y) > STILL_PX) end();
+  }, { passive: false });
+  board.addEventListener('touchend', (e) => { if (copy) e.preventDefault(); end(true); });  // Let go, a card is not tapped.
+  board.addEventListener('touchcancel', () => end());
+  board.addEventListener('contextmenu', (e) => { if (card) e.preventDefault(); });
+}
 $('themes').append(...WS.themes.map(({ name, projects }) => ghost('section', '', el('div', 'heads', el('h2', '', name)),
   ...projects.map((_, i) => el('div', 'project', el('div', 'row', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))), bone('72px', 22, 11), bone(`${88 - i * 9}%`, 10)))))));
 $('ci').append(ghost('section', '', el('header', '', el('h2', '', 'Under way')), ...[0, 1].map((i) => el('div', 'run', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))),
