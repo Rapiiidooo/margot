@@ -461,14 +461,14 @@
   .card:hover .tools, .tools:focus-within { opacity: 1 }
   .tools button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer }
   .card.held { opacity: .4 }
+  .card.lifted { position: fixed; z-index: 3; scale: 1.03; box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 14px 40px rgb(0 0 0 / .65); pointer-events: none }
+  /* The browser would keep in place what the card leaves or joins, against the page that rolls. */
+  body:has(> .lifted) :is(#room, .column ul) { overflow-anchor: none }
   .card.editing { box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
   .card.editing .tools { display: none }
   /* The projects take the place of the line under the title. */
   .card .rewording { display: grid; gap: 9px }
   .rewording .wording:has(+ .picks) { min-height: 0 }
-  .card.lifted { position: fixed; z-index: 3; scale: 1.03; box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 14px 40px rgb(0 0 0 / .65); pointer-events: none }
-  /* The browser would keep in place what the card leaves or joins, against the page that rolls. */
-  body:has(> .lifted) :is(#room, .column ul) { overflow-anchor: none }
   .rewording .picks { gap: 5px; outline: 0 }
   .card .agent + .agent { margin-left: 0 }
   .card.linked { cursor: pointer }
@@ -595,6 +595,8 @@
     /* iOS zooms into a smaller field. */
     input:not([type=radio], [type=checkbox]), textarea { font-size: 16px !important }
   }
+  /* A finger that rests on a card lifts it, instead of selecting its words. */
+  @media (pointer: coarse) { .card:not(.compose, .editing) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none } }
   /* A first tap only shows a card's tools: a card with an agent opens it instead, whose panel has them. */
   @media (hover: none) { .card:not(:hover, :focus-within) .tools { pointer-events: none } .card.linked .tools { display: none } }
   /* On a phone the panel takes the screen, less what its keyboard covers. */
@@ -604,8 +606,6 @@
     #panel h2 { flex: 1 1 0 }
     #panel .mood { flex: none; width: 11px; margin: 0 4px 0 0 }
     #screen { margin: 6px 0 0 10px; padding-bottom: 6px }
-  /* A finger that rests on a card lifts it, instead of selecting its words. */
-  @media (pointer: coarse) { .card:not(.compose, .editing) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none } }
   }
 
   #tip { position: fixed; inset: auto; margin: 0; border: 0; color: var(--ink); width: max-content; max-width: min(600px, 100vw - 16px); padding: 6px 11px; border-radius: 10px; background: var(--top); box-shadow: 0 4px 20px rgb(0 0 0 / .45); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none }
@@ -1368,15 +1368,6 @@ $('kanban').ondragover = (e) => {
   if (heldColumn.nextElementSibling !== next) place(heldColumn, next);
 };
 $('kanban').ondrop = (e) => { if (!heldColumn) return; e.preventDefault(); heldColumn = null; arrange(); };
-// A box put back in the page starts at its top again.
-function place(box, next) { const at = box.lastChild.scrollTop; $('kanban').insertBefore(box, next); box.lastChild.scrollTop = at; }
-// The shapes of what comes, at its size, until the first reading replaces them.
-const bone = (width, height, radius) => { const b = el('i', 'bone'); Object.assign(b.style, { width, height: `${height}px`, ...(radius && { borderRadius: `${radius}px`, flex: 'none' }) }); return b; };
-const ghost = (tag, cls, ...kids) => { const g = el(tag, `ghost ${cls}`, ...kids); g.setAttribute('aria-hidden', 'true'); return g; };
-columns.forEach(({ list }, c) => list.append(...Array.from({ length: Math.ceil(innerHeight / 72) }, (_, i) => {
-  const lines = [1, 2, 1, 3, 2, 1, 2][(i * 3 + c * 2) % 7];
-  return ghost('li', 'card', bone('26px', 26, 8), el('span', '', ...Array.from({ length: lines }, (_, k) => bone(k === lines - 1 ? `${45 + ((i * 17 + c * 11) % 35)}%` : '92%', 11)), bone('38%', 9)));
-})));
 // A finger that holds a card still lifts it, as it would scroll otherwise: the card follows it, the page and the column under it roll near their
 // edges, and it stays where it is let go.
 const LIFT_MS = 300, STILL_PX = 10, EDGE_PX = 80;
@@ -1443,6 +1434,15 @@ if (TOUCH) {
   board.addEventListener('touchcancel', () => end());
   board.addEventListener('contextmenu', (e) => { if (card) e.preventDefault(); });
 }
+// A box put back in the page starts at its top again.
+function place(box, next) { const at = box.lastChild.scrollTop; $('kanban').insertBefore(box, next); box.lastChild.scrollTop = at; }
+// The shapes of what comes, at its size, until the first reading replaces them.
+const bone = (width, height, radius) => { const b = el('i', 'bone'); Object.assign(b.style, { width, height: `${height}px`, ...(radius && { borderRadius: `${radius}px`, flex: 'none' }) }); return b; };
+const ghost = (tag, cls, ...kids) => { const g = el(tag, `ghost ${cls}`, ...kids); g.setAttribute('aria-hidden', 'true'); return g; };
+columns.forEach(({ list }, c) => list.append(...Array.from({ length: Math.ceil(innerHeight / 72) }, (_, i) => {
+  const lines = [1, 2, 1, 3, 2, 1, 2][(i * 3 + c * 2) % 7];
+  return ghost('li', 'card', bone('26px', 26, 8), el('span', '', ...Array.from({ length: lines }, (_, k) => bone(k === lines - 1 ? `${45 + ((i * 17 + c * 11) % 35)}%` : '92%', 11)), bone('38%', 9)));
+})));
 $('themes').append(...WS.themes.map(({ name, projects }) => ghost('section', '', el('div', 'heads', el('h2', '', name)),
   ...projects.map((_, i) => el('div', 'project', el('div', 'row', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))), bone('72px', 22, 11), bone(`${88 - i * 9}%`, 10)))))));
 $('ci').append(ghost('section', '', el('header', '', el('h2', '', 'Under way')), ...[0, 1].map((i) => el('div', 'run', el('span', 'who', bone('38px', 38, 11), el('span', '', bone('64px', 12), bone('46px', 9))),
