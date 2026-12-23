@@ -236,10 +236,12 @@
 
   .top ul { padding: 0 }
   .lives:has(#agents:empty) { display: none }
-  #apps, .lives { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; margin-left: -6px }
-  #apps { grid-area: apps }
-  .lives { grid-area: agents; margin-top: 6px }
-  #agents { display: contents }
+  #apps, #agents { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px }
+  #apps { grid-area: apps; margin-left: -6px }
+  /* Folded, the agents leave the end of their line to the button that shows the others. Unfolded, they take whole lines before it. */
+  .lives { grid-area: agents; display: flex; gap: 6px 4px; margin: 6px 0 0 -6px }
+  #agents { flex: 1; min-width: 0 }
+  .lives:has([aria-expanded=true]) { flex-wrap: wrap } .lives:has([aria-expanded=true]) #agents { display: contents }
   .corner { grid-area: pace; display: flex; align-items: center; gap: 4px; margin-right: -6px }
   #margot { padding: 0 5px }
   /* Alone and without a name, a dimmed mark would read as a disabled button. */
@@ -383,12 +385,13 @@
   :is(.agent-row:is(.idle, .off), #apps .agent-row) .tile::after { display: none }
   /* A project's button starts a task, which the plus that takes the dot's place says. */
   #apps .agent-row:is(:hover, :focus-visible, .shown) .tile::after { content: "+"; display: grid; place-items: center; width: 12px; height: 12px; right: -7px; bottom: -7px; background: var(--ink); color: #161514; font: 700 11px/1 -apple-system, system-ui, sans-serif }
-  #agents-more { margin-left: 6px }
   /* A local model in memory, with its stop, at the head of the line. */
   .top .local { align-items: center; gap: 4px; margin-right: 8px }
   .local b { flex: none }
   .local .agent-row i { flex: 0 1 auto; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap }
   :is(#agents-more, .local button) { height: 28px; padding: 0 11px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
+  /* As tall as the agents beside it. */
+  #agents-more { flex: none; height: 36px; margin-left: auto; border-radius: 12px; font-size: inherit; font-weight: inherit }
   :is(#agents-more, .local button):hover { background: var(--top); color: var(--ink) }
   .local button:disabled { opacity: .6; cursor: progress }
   @keyframes breathe { 50% { opacity: .3 } }
@@ -3050,25 +3053,24 @@ function switches(s) {
   $('panel-menu').replaceChildren(el('p', '', 'Agents'), ...rows, rows.some((b) => !b.classList.contains('shown')) ? '' : el('p', 'hint', 'No other agent is open.'));
 }
 $('panel-menu').onclick = (e) => { if (e.target.closest('button')) $('panel-menu').hidePopover(); };
-// One line of agents, the rest behind the button, which itself takes room from the line.
+// One line of agents, the rest behind the button at its end, whose room they leave.
 let unfolded = false;
 function fold() {
   const all = [...$('agents').children];
   const more = $('agents-more');
   for (const li of all) li.hidden = false;
   more.hidden = true;
+  more.setAttribute('aria-expanded', unfolded);  // The layout goes by it.
   const first = (node) => node.offsetTop < all[0].offsetTop + all[0].offsetHeight;
   // The local models stay in sight, for the room they take.
   const least = Math.max(1, all.filter((li) => li.matches('.local')).length);
   if (all.length <= least || first(all.at(-1))) return;
   more.hidden = false;
   more.textContent = 'Show less';
-  for (let kept = all.length; !unfolded && kept > least; kept--) {
-    if (kept < all.length && first(more)) break;
+  for (let kept = all.length; !unfolded && kept > least && !first(all[kept - 1]); kept--) {
     all[kept - 1].hidden = true;
     more.textContent = `Show ${all.length - kept + 1} more`;
   }
-  more.setAttribute('aria-expanded', unfolded);
 }
 $('agents-more').onclick = () => { unfolded = !unfolded; fold(); };
 function draw(s) {
