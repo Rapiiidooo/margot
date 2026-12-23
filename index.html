@@ -522,6 +522,8 @@
   #panel header button:hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
   #panel header button[hidden] { display: none }
+  #panel header #panel-media { grid-auto-flow: column; gap: 5px; width: auto; padding: 0 8px; font: inherit; font-size: 13px }
+  #panel-media i { font-style: normal }
   /* The icon opens the list of the agents, each on its line as at the top. */
   #panel header #panel-switch { margin: 0 -2px; padding: 0 }
   @container (width < 520px) { #panel header { gap: 5px } #panel header #panel-switch { margin-right: 4px } }
@@ -720,7 +722,7 @@
 </div>
 <aside id="panel" aria-label="Agent" hidden>
   <div id="grip" role="separator" aria-orientation="vertical" aria-controls="panel" tabindex="0"></div>
-  <header><button id="panel-switch" popovertarget="panel-menu" aria-haspopup="dialog"><span class="tile"></span></button><h2 id="panel-title"></h2><button id="panel-rename"></button><span class="mood" id="panel-mood" role="status"></span><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
+  <header><button id="panel-switch" popovertarget="panel-menu" aria-haspopup="dialog"><span class="tile"></span></button><h2 id="panel-title"></h2><button id="panel-rename"></button><span class="mood" id="panel-mood" role="status"></span><button id="panel-media"></button><button id="panel-task"></button><button id="panel-done"></button><button id="panel-renew"></button><button id="panel-stop"></button><button id="panel-close"></button></header>
   <div id="screen"></div>
   <form id="reply" aria-label="Reply to the agent">
     <p id="reply-said" role="status"></p>
@@ -1697,20 +1699,21 @@ function gallery(s) {
   const drawn = JSON.stringify([...parts.values()]);
   if (drawn === pictured) return;
   pictured = drawn;
-  $('media').replaceChildren(...[...parts.values()].map(({ on, name, all }) => {
+  $('media').replaceChildren(...[...parts].map(([id, { on, name, all }]) => {
     const bin = el('button', '', svg(BIN, 'currentColor'));
     bin.firstChild.setAttribute('width', 18);
     tip(bin, `Remove ${counted(all)}`);
     bin.onclick = async () => {
       if (await ask({ head: `Remove ${counted(all)}?`, text: `What “${name}” shows leaves this page for good.`, yes: 'Remove' })) send('/media/remove', { ids: all.map((one) => one.id) });
     };
-    return el('section', '', el('header', '', tile(app(on)), el('h2', '', name), el('p', '', counted(all)), bin), el('ul', '', ...all.map((one) => el('li', seen && one.at > seen ? 'changed' : '', thumb(one), el('p', '', one.title, age(one.at))))));
+    const part = el('section', '', el('header', '', tile(app(on)), el('h2', '', name), el('p', '', counted(all)), bin), el('ul', '', ...all.map((one) => el('li', seen && one.at > seen ? 'changed' : '', thumb(one), el('p', '', one.title, age(one.at))))));
+    part.dataset.from = id;
+    return part;
   }));
   if (!parts.size) $('media').append(el('section', '', el('p', 'nothing', 'Nothing yet: an agent puts an image or a video here with margot show <file> "<title>".')));
 }
-// One over the whole window: an image at the size that fits, then at its own on a click, or a video with its controls.
-function look(a) {
-  const all = [...$('media').querySelectorAll('a')];
+// One of `all` over the whole window: an image at the size that fits, then at its own on a click, or a video with its controls.
+function look(a, all = [...$('media').querySelectorAll('a')]) {
   const at = all.indexOf(a);
   const box = $('viewer');
   const title = a.ariaLabel;
@@ -1723,7 +1726,7 @@ function look(a) {
   const stage = el('div', '', video || img);
   stage.tabIndex = -1;  // The keyboard scrolls it.
   const button = (path, text, act) => { const b = el('button', '', svg(path, 'currentColor')); b.firstChild.setAttribute('width', 18); b.disabled = !act; b.onclick = act; return tip(b, text); };
-  const to = (next) => next && (() => look(next));
+  const to = (next) => next && (() => look(next, all));
   box.replaceChildren(el('header', '', el('b', '', title), el('span', '', `${at + 1} / ${all.length}`), button('<path d="M11 4.5 6.5 9l4.5 4.5"/>', 'The one before', to(all[at - 1])), button('<path d="M7 4.5 11.5 9 7 13.5"/>', 'The next one', to(all[at + 1])), button(CROSS, 'Close', () => box.hidePopover())), stage);
   box.setAttribute('aria-label', title);
   stage.onclick = (e) => { if (e.target === stage) box.hidePopover(); };
@@ -1731,14 +1734,21 @@ function look(a) {
   box.onkeydown = (e) => {
     if (e.target === video) return;
     const next = { ArrowLeft: all[at - 1], ArrowRight: all[at + 1] }[e.key];
-    if (next) { e.preventDefault(); look(next); }
+    if (next) { e.preventDefault(); look(next, all); }
     if (e.key === ' ' && video && e.target === stage) { e.preventDefault(); if (video.paused) video.play(); else video.pause(); }
   };
-  if (!box.matches(':popover-open')) box.showPopover();
+  if (!box.matches(':popover-open')) {
+    box.showPopover();
+    if (TOUCH) history.pushState({ ...history.state, looking: true }, '');  // Going back closes it, and leaves the agent under it.
+  }
   stage.focus();
   if (video) video.play().catch(() => {});
 }
-$('viewer').ontoggle = (e) => { if (e.newState === 'closed') $('viewer').replaceChildren(); };  // A video would go on out of sight.
+$('viewer').ontoggle = (e) => {
+  if (e.newState !== 'closed') return;
+  $('viewer').replaceChildren();  // A video would go on out of sight.
+  if (history.state?.looking) history.back();
+};
 const CHECK = '<path d="m4 9.5 3.4 3.4L14 6"/>';
 const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>';
 // Closing a task that comes from a repository's files takes an agent.
@@ -2408,6 +2418,7 @@ addEventListener('pagehide', () => { for (const v of views.values()) v.drop(); v
 addEventListener('pageshow', (e) => { if (e.persisted && setupOf.running) location.reload(); });
 for (const [id, path, text, act] of [
   ['panel-rename', PENCIL, 'Rename the task', () => retitle()],
+  ['panel-media', '<rect x="2.6" y="3.2" width="12.8" height="11.6" rx="2.2"/><circle cx="6.5" cy="7.1" r="1.1"/><path d="m3.4 13.2 3.5-3.3 2.3 2 2.7-2.8 3.3 3.2"/>', '', () => { const all = [...$('media').querySelectorAll(`[data-from="${CSS.escape(desk.id)}"] a`)]; if (all.length) look(all[0], all); }],
   ['panel-task', '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M9 6.2v5.6M6.2 9h5.6"/>', 'Make a task of this conversation', () => adopt()],
   ['panel-done', CHECK, 'Close the task', () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id))],
   ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over, on the model you choose', () => launch($('panel-renew'), { key: desk.key, renew: true })],
@@ -2421,6 +2432,7 @@ for (const [id, path, text, act] of [
   b.onclick = act;
 }
 tip($('panel-switch'), 'Go to another agent');
+$('panel-media').append(el('i'));
 // The owner's width, as a share of the window, or the page's own when there is none.
 let share = memo.get('panel', 0);
 function widen(to) {
@@ -2498,6 +2510,10 @@ function panel(s) {
     $('panel-mood').replaceChildren(text, ...(since ? [age(since)] : []));
   }
   $('panel-stop').hidden = !one;
+  const shows = desk.id ? s.media.filter((one) => one.agent === desk.id) : [];
+  $('panel-media').hidden = !shows.length;
+  $('panel-media').lastChild.textContent = shows.length;
+  tip($('panel-media'), `${counted(shows)} in this conversation, click to open`);
   $('panel-rename').hidden = !c || closing || !!pending || !!starting || naming;
   if (c) tip($('panel-rename'), renameTip(c));
   $('panel').querySelector('header').classList.toggle('unnamed', !!c?.own && isUnnamed(c.text));
@@ -3228,6 +3244,7 @@ function go(id) {
 for (const a of document.querySelectorAll('nav a')) a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a.dataset.view); };
 view();
 addEventListener('popstate', () => {
+  if (!history.state?.looking && $('viewer').matches(':popover-open')) $('viewer').hidePopover();
   view();
   const [, agent] = addressed();
   if (!agent) { if (desk) hide(); } else if (now && agent !== desk?.id) reopen(agent);

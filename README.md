@@ -75,7 +75,7 @@ A task comes from four places, and starts in the column its source gives it unti
 margot show <file> "Title"   # run by an agent, or from a folder of the workspace
 ```
 
-The Media tab holds what the agents show, screenshots most often, so that none of them opens a window over the owner's work. Each conversation has its section, under the title of its card, its last file first, and the tab counts those this browser has not shown yet. A click shows one over the whole window, where the arrows go to the others: a second click gives a large image its own size, and a video plays with its controls. With ⌘ or Ctrl, it opens in a tab of the browser.
+The Media tab holds what the agents show, screenshots most often, so that none of them opens a window over the owner's work. Each conversation has its section, under the title of its card, its last file first, and the tab counts those this browser has not shown yet. A click shows one over the whole window, where the arrows go to the others: a second click gives a large image its own size, and a video plays with its controls. With ⌘ or Ctrl, it opens in a tab of the browser. In an agent's panel, the picture with a number opens what this conversation alone shows, its last file first.
 
 Margot keeps a copy of each in `media/`, beside the list of workspaces, where only the owner reads it: a PNG, a JPEG, a WebP or a GIF of 50 MB at most, an MP4, a MOV or a WebM of 500 MB at most. It holds the last 200 of a workspace, up to 3 GB, for 30 days, unless the bin of a conversation removes its own before. An agent does it once its instructions say so, as the AGENTS.md of a new workspace does.
 
