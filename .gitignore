@@ -4,6 +4,7 @@ margot.log
 *.tmp
 hosted.json
 workspaces/
+site/live/
 
 # The instructions, settings, memories, skills and trackers of whoever works on Margot stay theirs: its own rules are in skills/margot.
 AGENTS*.md

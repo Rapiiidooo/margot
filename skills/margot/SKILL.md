@@ -23,7 +23,8 @@ description: Change Margot itself, its page, its server or its setup, and check 
 - Check it as a phone shows it too, 390 px wide with a touch screen, in Chromium and in WebKit. Safari spends the first tap on what `:hover` reveals, so a control stays in sight under `(hover: none)`; `(pointer: coarse)` brings the message and the keys under an agent.
 - `margot phone` has Tailscale pass the page on: a request with `X-Forwarded-Host` counts only with the host and the `Tailscale-User-Login` of `phone.json`, beside the register. Try both with `curl` on the test server, never with `margot phone`, which changes the real one.
 - Lay the page out by the width the panel leaves it, with `@container board` or the container of `#tasks`, `#themes`, `#ci` or `#images`, never by the window's: a panel dragged wide would push the page's content under it.
-- The README's screenshots show a made-up workspace that `docs/screenshots/take.mjs` draws: run it again after a change they show.
+- The README's screenshots show the made-up workspace of `docs/screenshots/acme.mjs`: run `docs/screenshots/take.mjs` again after a change they show.
+- The site, `site/`, runs `index.html` in the visitor's browser on that same workspace. After an edit of what the page asks its server, answer it in `site/stand-in.js` too, and run `node site/make.mjs`, which stops when the page has moved under it.
 - Grep `index.html` for a class before naming one, as its styles reach the whole page.
 - Confirm what the page cannot undo with its `ask()` dialog.
 - Nothing of the person who runs Margot goes into a tracked file: no name, path, workspace or task. `workspaces/` and `~/.config/margot/` stay out of Git.
