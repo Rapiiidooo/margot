@@ -83,11 +83,12 @@ def inner(path):
 
 
 def locked(path, wrong=False):
-    """The page of a browser that has no key."""
+    """The page of a browser that has no key. It opens by itself once another tab of that browser has brought it."""
     said = "That code is wrong, or its ten minutes are over" if wrong else "This browser needs a code, once"
     return f"""{HEAD}{STYLE}<main><img src="/logo.svg" width="44" height="44" alt=""><h1>{said}</h1>
 <p>Run <code>margot key</code> in a terminal of the computer, then type the code it prints.</p>
-<form method="post" action="{DOOR}"><input type="hidden" name="to" value="{html.escape(inner(path))}"><input name="code" aria-label="The code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" required autofocus><button>Open</button></form></main>""".encode()
+<form method="post" action="{DOOR}"><input type="hidden" name="to" value="{html.escape(inner(path))}"><input name="code" aria-label="The code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" required autofocus><button>Open</button></form></main>
+<script>addEventListener('storage', (e) => e.key === 'margot:key' && location.replace({json.dumps(inner(path))}));</script>""".encode()
 
 
 def entered(path, key):
