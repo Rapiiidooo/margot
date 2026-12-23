@@ -295,8 +295,9 @@ class Handler(BaseHTTPRequestHandler):
         if at and path.startswith("image/"):
             found = images.find(at.id, path.removeprefix("image/"))
             return self.send_image(*found) if found else self.send_error(404)
-        if path in ("", *VIEWS):
-            # Without a workspace in the address, the one opened last, which the page names in a cookie.
+        view, _, agent = path.partition("/")
+        if not path or view in VIEWS and "/" not in agent:
+            # The page reads the view and the agent of its address by itself. Without a workspace in the address, the one opened last, which the page names in a cookie.
             last = re.search(r"workspace=([a-z0-9-]+)", self.headers.get("Cookie", ""))
             at = at or WORKSPACES.get(last[1] if last else "") or next(iter(WORKSPACES.values()))
             return self.answer(page(at), "text/html; charset=utf-8")

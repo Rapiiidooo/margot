@@ -1837,6 +1837,7 @@ function hide() {
   sessionStorage.removeItem(url('/agent'));
   $('panel').hidden = true;
   $('panel-menu').hidePopover();
+  locate();
   if (history.state?.agent) history.back();
   onScreen = null;
   listening?.abort();
@@ -1849,7 +1850,7 @@ async function show({ key, id, renew, pace }) {
   const mine = desk = { key, id, leave() {} };
   sessionStorage.setItem(url('/agent'), JSON.stringify({ key, id }));
   $('panel').hidden = false;
-  if (TOUCH && !history.state?.agent) history.pushState({ agent: true }, '');  // Going back closes it.
+  if (TOUCH && !history.state?.agent) { history.replaceState(null, '', address($('board').dataset.view)); history.pushState({ agent: true }, ''); }  // Going back closes it, even one that its address opened.
   document.body.dataset.agent = '';
   note('');
   const kept = key && !renew && now?.linked[key];
@@ -1925,6 +1926,7 @@ function note(text) {
   if (text) $('screen').append(el('p', '', text));
 }
 function attach(mine) {
+  locate();
   const v = views.get(mine.id) || makeView({ agent: mine.id });
   views.delete(mine.id);
   views.set(mine.id, v);
@@ -3062,11 +3064,28 @@ async function read() {
   clearTimeout(timer);
   timer = setTimeout(read, 10000);
 }
-// A workspace's root opens the view seen last, under its own address. Side by side, Tasks shows beside the view chosen last among the others.
+// The address names the view, then the agent open in it by its id, which a task keeps when it is renamed.
 const VIEWS = WS.themes.length ? ['releases', 'ci', 'tasks', 'images'] : ['tasks', 'images'];
+const address = (view, agent) => url(`/${view}${agent ? `/${agent}` : ''}`);
+const addressed = () => location.pathname.match(new RegExp(`^(?:/${WS.id})?/(${VIEWS.join('|')})(?:/([\\w-]*))?$`))?.slice(1) || [];
+// Each address is a step of the browser's history. On a phone the agents share one, whichever is shown, so that going back closes it.
+function locate(view = $('board').dataset.view) {
+  const to = address(view, desk?.id);
+  if (location.pathname !== to) history[history.state?.agent ? 'replaceState' : 'pushState'](history.state, '', to);
+}
+// Opens the agent an address names, unless its conversation is over.
+function reopen(id) {
+  const known = !now || [...Object.values(now.linked), ...now.agents.map((a) => a.id), ...[now.closing, now.renaming].flatMap(Object.values).map((one) => one.agent)].includes(id);
+  if (known) return show({ key: now && keyOn(now, { id }), id });
+  history.replaceState(history.state, '', address($('board').dataset.view));
+  hide();
+  say('that agent has gone: its task was closed, or started over');
+}
+// A workspace's root opens the view seen last, under its own address. Side by side, Tasks shows beside the view chosen last among the others.
 function view() {
-  const id = [location.pathname.split('/').pop(), memo.get('view'), VIEWS[0]].find((one) => VIEWS.includes(one));
-  if (location.pathname !== url(`/${id}`) || location.hash) history.replaceState(history.state, '', url(`/${id}`));
+  const [at, agent] = addressed();
+  const id = [at, memo.get('view'), VIEWS[0]].find((one) => VIEWS.includes(one));
+  if (location.pathname !== address(id, agent) || location.hash) history.replaceState(history.state, '', address(id, agent));
   memo.set('view', id);
   if (id !== 'tasks') memo.set('left', id);
   Object.assign($('board').dataset, { view: id, left: WS.themes.length ? memo.get('left', 'releases') : id });
@@ -3075,18 +3094,26 @@ function view() {
   if (now) gallery(now);
 }
 function go(id) {
-  if (location.pathname !== url(`/${id}`)) history[history.state?.agent ? 'replaceState' : 'pushState'](history.state, '', url(`/${id}`));
+  locate(id);
   view();
 }
 for (const a of document.querySelectorAll('nav a')) a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a.dataset.view); };
-view(); addEventListener('popstate', () => { view(); if (desk && TOUCH && !history.state?.agent) hide(); });
+view();
+addEventListener('popstate', () => {
+  view();
+  const [, agent] = addressed();
+  if (!agent) { if (desk) hide(); } else if (now && agent !== desk?.id) reopen(agent);
+});
 // The columns of Tasks end where the agent's panel does, under however many lines the strip takes.
 const above = new ResizeObserver(() => { fold(); document.documentElement.style.setProperty('--above', `${document.querySelector('.top').getBoundingClientRect().bottom + scrollY}px`); });
 above.observe(document.querySelector('.top'));
-// The setup opens over an agent's panel once it is drawn, as its terminal takes the keyboard.
+// The agent opened is the one in the address, or else the one this tab had, as when it comes back from another workspace. The setup opens over its
+// panel once it is drawn, as its terminal takes the keyboard.
+const [, asked] = addressed();
 read().then(async () => {
-  const was = sessionStorage.getItem(url('/agent'));
-  if (was) await show(JSON.parse(was));
+  const was = JSON.parse(sessionStorage.getItem(url('/agent')));
+  const id = asked || was && (now?.linked[was.key] ?? was.id);
+  if (id) { history.replaceState(history.state, '', address($('board').dataset.view, id)); await reopen(id); } else if (was) await show(was);
   if (now && (!TOUCH && !localStorage.getItem('margot:setup') || Object.keys(now.choices.model).every((id) => now.choices.off[id]))) openSetup();
 }); setInterval(() => { fresh(); aging(); timing(); }, 1000);
 document.addEventListener('visibilitychange', () => { read(); readCi(); if (!document.hidden) onScreen?.again(); else if (TOUCH) listening?.stop(); });
