@@ -243,7 +243,7 @@
   .corner { grid-area: pace; display: flex; align-items: center; gap: 4px; margin-right: -6px }
   #margot { padding: 0 5px }
   /* Alone and without a name, a dimmed mark would read as a disabled button. */
-  #margot.off .tile { opacity: 1 }
+  #margot .tile { opacity: 1 }
   #pace { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 11px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
   #pace span { color: var(--ink-2); font-weight: 450 }
   #pace .down { margin-left: -3px }
@@ -372,25 +372,27 @@
   .agent-row i { flex: none; color: var(--ink-3); font-size: 13px; font-style: normal }
   .agent-row .tile { position: relative; width: 26px; height: 26px; border-radius: 8px }
   .agent-row .tile svg { width: 15px; height: 15px }
-  .agent-row .tile::after { content: ""; position: absolute; right: -5px; bottom: -5px; box-sizing: content-box; width: 8px; height: 8px; border: 2.5px solid var(--card); border-radius: 50%; background: var(--top) }
-  .agent-row.busy .tile::after { background: var(--live); animation: breathe 1.8s ease-in-out infinite }
-  .agent-row.shell .tile::after { background: var(--live) }
+  .agent-row .tile::after { content: ""; position: absolute; right: -5px; bottom: -5px; box-sizing: content-box; width: 8px; height: 8px; border: 2.5px solid var(--card); border-radius: 50%; background: var(--live) }
+  /* An agent at work is green, one that waits for the owner amber, and one that does nothing fades. The dot beats while a turn is under way, and never pales into the others' grey. */
+  .agent-row.busy .tile::after { animation: beat 1.4s ease-in-out infinite }
   .agent-row.asks .tile::after { background: var(--wait) }
+  .agent-row:is(.busy, .shell) i { color: var(--live) }
   .agent-row.asks i { color: var(--wait); font-weight: 560 }
-  .agent-row.idle b, .agent-row.off b { color: var(--ink-2) }
-  .agent-row.off .tile { opacity: .45 }
-  :is(.agent-row.off, #apps .agent-row) .tile::after { display: none }
+  .agent-row:is(.idle, .off) b { color: var(--ink-3) }
+  .agent-row:is(.idle, .off) .tile { opacity: .4 }
+  :is(.agent-row:is(.idle, .off), #apps .agent-row) .tile::after { display: none }
   /* A project's button starts a task, which the plus that takes the dot's place says. */
   #apps .agent-row:is(:hover, :focus-visible, .shown) .tile::after { content: "+"; display: grid; place-items: center; width: 12px; height: 12px; right: -7px; bottom: -7px; background: var(--ink); color: #161514; font: 700 11px/1 -apple-system, system-ui, sans-serif }
   #agents-more { margin-left: 6px }
   /* A local model in memory, with its stop, at the head of the line. */
   .top .local { align-items: center; gap: 4px; margin-right: 8px }
   .local b { flex: none }
-  .local i { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .local .agent-row i { flex: 0 1 auto; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap }
   :is(#agents-more, .local button) { height: 28px; padding: 0 11px; border: 0; border-radius: 9px; background: var(--high); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; cursor: pointer }
   :is(#agents-more, .local button):hover { background: var(--top); color: var(--ink) }
   .local button:disabled { opacity: .6; cursor: progress }
   @keyframes breathe { 50% { opacity: .3 } }
+  @keyframes beat { 50% { scale: .6 } }
 
   #tasks { margin-top: 16px; container-type: inline-size }
   /* The columns that do not fit beside the others take another row, and the rows share the height down to the panel's end. */
@@ -479,12 +481,16 @@
   .card .agent { display: flex; align-items: center; gap: 6px; height: 22px; margin-left: auto; padding: 0 9px 0 8px; border: 0; border-radius: 11px; background: rgb(255 255 255 / .08); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer }
   .card .agent svg { width: 13px; height: 13px }
   .card .agent:disabled { cursor: progress }
-  .mood::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--ink-3) }
-  .mood.busy::before { border: 0; background: var(--live); animation: breathe 1.8s ease-in-out infinite }
-  .mood.shell::before { border: 0; background: var(--live) }
-  .mood.idle::before { border: 0; background: var(--top) }
-  .mood.left::before, .mood.asks::before { border: 0; background: var(--wait) }
-  .mood .age { color: var(--ink-3) }
+  .mood::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
+  .mood.busy::before { animation: beat 1.4s ease-in-out infinite }
+  .mood:is(.idle, .off)::before { background: none; box-shadow: inset 0 0 0 1.5px currentColor }
+  .mood:is(.busy, .shell) { color: var(--live) }
+  .mood:is(.asks, .left) { color: var(--wait) }
+  .mood:is(.idle, .off) { color: var(--ink-3) }
+  .card .mood:is(.busy, .shell) { background: rgb(62 246 166 / .13) }
+  .card .mood:is(.asks, .left) { background: rgb(245 158 11 / .16) }
+  .card .mood:is(.idle, .off) { background: rgb(255 255 255 / .05) }
+  .mood .age { opacity: .75 }
   .card.open { box-shadow: inset 0 0 0 1.5px var(--you) }
   .column h2 .fold { margin-right: -8px; opacity: 1 }
   .column h2 .plus { margin-right: -6px; opacity: 1 }
@@ -500,7 +506,7 @@
   #panel header { display: flex; align-items: center; gap: 12px; padding: 10px 14px 9px 18px; border-bottom: 1px solid var(--hair) }
   /* The title gives its room first, the state last. */
   #panel h2 { flex: 0 99999 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  #panel .mood { margin-left: auto; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap }
+  #panel .mood { margin-left: auto; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap }
   #panel header button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer }
   #panel header button:hover { background: var(--high); color: var(--ink) }
   #panel header button:focus-visible { outline: 2px solid var(--you) }
@@ -680,7 +686,7 @@
     .live { font-size: 12.5px; gap: 6px } .live small { font-size: 12px } .staging small { display: none }
     #images header { padding-inline: 14px 8px } #images ul { padding-inline: 14px }
   }
-  @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important } }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 </style>
 </head>
 <body>
