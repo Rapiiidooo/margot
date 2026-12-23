@@ -19,7 +19,7 @@ UNDER_WAY = ("queued", "in_progress", "waiting", "pending", "requested")
 FAILED = ("failure", "timed_out", "startup_failure")
 NOTES = [".", ":(exclude)tasks", ":(exclude)docs", ":(exclude)*.md"]
 LISTS = ("todo", "todo-backlog", "milestones")  # Trackers that hold many subjects: any other is one.
-LATER = re.compile(r"parked|blocked|waiting|later|optional|proposal|deferral|\bheld\b|after the 20", re.I)
+LATER = re.compile(r"parked|blocked|waiting|later|optional|proposal|deferral|\bheld\b|\bafter (?:the )?20\d\d", re.I)
 OWNER = re.compile(r"\([^)]*\bowner\b|owner's decisions", re.I)
 
 
