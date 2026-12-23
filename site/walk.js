@@ -19,8 +19,8 @@ const WAYS = {
   // The logo bursts towards the visitor: everything stands somewhere.
   burst: { rank: far, out: [0, 0, 1.1, 4.6], in: [0, 0, 0, 1.4], uSpread: 0.35, uTumble: 1, uWind: 0.9, walk: 1.15, lift: 0.12, dip: 0.12, go: [0, 120], words: (w, f) => [w.x * 1.3 * f, w.y * 2.6 * f, (w.chance - 0.5) * 60 * f, 1 + 0.9 * f] },
   // Nothing moves but the eye, which steps aside, then goes to the one place.
-  aside: { go: [-170, 0], words: (w, f, way) => [-way * (230 + 60 * w.deep) * f, 0, 0, 1] },
-  gather: { go: [0, -110], turn: 1, words: (w, f) => [w.deep * 330 * f, (w.chance - 0.5) * 280 * f, 0, 1] },
+  aside: { go: [-170, 0], words: (w, f, way) => [(w.x * 0.7 - way * 230) * f, 0, 0, 1] },
+  gather: { go: [0, -110], turn: 1, words: (w, f) => [(w.x * 0.9 + (w.row % 2 ? 240 : -240)) * f, w.y * 0.8 * f, 0, 1] },
   // A release goes down the line: each row leaves to the right, and the next comes from the left.
   rails: { rank: (x, y) => { const row = Math.sin(Math.floor((y + 0.5) * 13) * 12.9898) * 43758.5453; return (row - Math.floor(row)) * 1.1 - x * 0.5; }, out: [1.9, 0, 0, 0], in: [-1.9, 0, 0, 0], uCut: 1, uSpread: 1.1, uShrink: 0.3, go: [260, 0], words: (w, f, way) => [way * (430 + 170 * (w.row % 2)) * f, 0, 0, 1] },
   // A hand goes round, and turns over what it passes.
