@@ -116,7 +116,7 @@ async function walk() {
     return { k: i + 1, at: chapters.indexOf($(id)), box, spot, facts: [...$(id).querySelectorAll('.facts li')], fact: -1, map: blank, bright: () => 0.2 };
   });
 
-  // The words of a title have depths of their own: they line up when the picture does.
+  // The words of a title have depths of their own, and letters that turn with the eye: they line up when the picture does.
   let chance = 7;
   const rnd = () => { chance = (chance * 16807) % 2147483647; return chance / 2147483647; };
   for (const title of document.querySelectorAll('.words')) {
@@ -294,6 +294,12 @@ async function walk() {
   }
 
   await document.fonts.ready;
+  // A letter seen from the side is narrower: each word keeps the room it takes from the front.
+  for (const word of document.querySelectorAll('.words span')) {
+    word.style.fontVariationSettings = 'normal';
+    word.style.width = `${(word.getBoundingClientRect().width / parseFloat(getComputedStyle(word).fontSize)).toFixed(4)}em`;
+    word.style.fontVariationSettings = '';
+  }
   layout();
   let wide = innerWidth;
   addEventListener('resize', () => {

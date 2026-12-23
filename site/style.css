@@ -1,4 +1,4 @@
-@font-face { font-family: Savate; src: url("fonts/savate.woff2") format("woff2"); font-weight: 300 700; font-display: swap }
+@font-face { font-family: "Tilt Warp"; src: url("fonts/tilt-warp.woff2") format("woff2"); font-display: swap }
 
 /* The colours are those of Margot's own page. */
 :root {
@@ -9,7 +9,7 @@
   --margot: linear-gradient(135deg, #ff9a5a, #e5487f);
   --wait: #f59e0b; --you: #f2716c; --live: #3ef6a6;
   --edge: clamp(20px, 3.6vw, 72px);
-  --big: Savate, ui-rounded, system-ui, sans-serif;
+  --big: "Tilt Warp", ui-rounded, system-ui, sans-serif;
   --bar: 92px;
 }
 * { box-sizing: border-box; margin: 0 }
@@ -20,9 +20,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 ul, ol { list-style: none; padding: 0 }
 img { display: block; max-width: 100%; height: auto }
 :focus-visible { outline: 2px solid var(--you); outline-offset: 4px; border-radius: 8px }
-h1, h2, h3 { font-family: var(--big); font-weight: 560; letter-spacing: -.022em; text-wrap: balance }
-h1 { font-size: clamp(44px, 6.05vw, 128px); line-height: .95 }
-h2 { font-size: clamp(38px, 4.5vw, 88px); line-height: .98 }
+h1, h2, h3 { font-family: var(--big); font-weight: 400; letter-spacing: -.012em; text-wrap: balance }
+h1 { font-size: clamp(34px, 5.5vw, 118px); line-height: .99 }
+h2 { font-size: clamp(34px, 4vw, 80px); line-height: 1.02 }
 .lead { max-width: 33em; color: var(--ink-2); font-size: clamp(17px, 1.3vw, 28px); text-wrap: pretty }
 .skip { position: fixed; z-index: 9; top: 12px; left: 12px; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: #111 }
 .skip:not(:focus) { transform: translateY(-80px) }
@@ -102,8 +102,8 @@ code { padding: .1em .4em; border-radius: 6px; background: var(--high); font: .8
 .live .stop:last-child { margin-bottom: 0 }
 .live .pin { position: sticky; top: 0; height: 100svh; padding: calc(var(--bar) + 12px) var(--edge) 40px; overflow: clip }
 .live .mark { display: block; aspect-ratio: 1 }
-/* The words of a title stand at depths of their own as well: they line up when the picture does. */
-.live .words span { display: inline-block; translate: calc(var(--off, 0) * var(--dx) * 1px + var(--px, 0) * var(--dx) * .022px) calc(var(--off, 0) * var(--dy) * 1px + var(--py, 0) * var(--dx) * .018px); opacity: calc(1 - var(--far, 0) * var(--fade)); will-change: translate }
+/* The words of a title stand at depths of their own as well, and Tilt Warp turns their letters: they line up when the picture does. */
+.live .words span { display: inline-block; white-space: nowrap; text-align: center; translate: calc(var(--off, 0) * var(--dx) * 1px + var(--px, 0) * var(--dx) * .022px) calc(var(--off, 0) * var(--dy) * 1px + var(--py, 0) * var(--dx) * .018px); opacity: calc(1 - var(--far, 0) * var(--fade)); will-change: translate; font-variation-settings: "XROT" calc(var(--px, 0) * 24 + var(--off, 0) * 90), "YROT" calc(var(--py, 0) * 20) }
 .live .pin > *, .live .said > * { will-change: opacity }
 .live .pin :is(.lead, .acts, .facts, .hint, .card, .code, footer) { opacity: calc(1 - var(--far, 0) * 5) }
 
@@ -117,7 +117,7 @@ code { padding: .1em .4em; border-radius: 6px; background: var(--high); font: .8
 
 .live #scatter { --hold: 130svh }
 .live #scatter .pin { align-content: center }
-.live #scatter h2 { max-width: 9em; font-size: clamp(44px, 6.5vw, 128px) }
+.live #scatter h2 { max-width: 9em; font-size: clamp(40px, 5.8vw, 118px) }
 .live .bits { position: absolute; inset: 0; pointer-events: none }
 .live .bits li { position: absolute; left: var(--l); top: var(--t); width: max-content; max-width: min(17em, 76vw); padding: 12px 18px; border-radius: 16px; background: rgb(25 25 27 / .92); color: var(--ink); font-size: clamp(16px, 1.35vw, 22px); line-height: 1.35; opacity: var(--o, 0); translate: calc(var(--slide, 0) * 1px) 0 }
 .live .bits li:nth-child(1) { --l: 58%; --t: 21% } .live .bits li:nth-child(2) { --l: 66%; --t: 66% } .live .bits li:nth-child(3) { --l: 24%; --t: 78% } .live .bits li:nth-child(4) { --l: 12%; --t: 19% }
@@ -129,7 +129,7 @@ code { padding: .1em .4em; border-radius: 6px; background: var(--high); font: .8
 /* A picture that lines up. Its image takes over from the scene once it has, and then the page itself, alive. */
 .live .picture { --hold: 130svh }
 .live .picture .pin { --w: min(100vw - 2 * var(--edge), (100svh - 330px) * var(--of), 1680px); justify-content: center; align-content: center; justify-items: center; gap: 20px }
-.live #tasks h2 { font-size: clamp(34px, 3.7vw, 68px) }
+.live #tasks h2 { font-size: clamp(32px, 3.4vw, 62px) }
 .live .frame { width: var(--w) }
 .live .frame picture, .live .frame iframe { opacity: 0 }
 .live .here picture, .live .here.alive iframe { opacity: 1 }
@@ -161,7 +161,7 @@ html:not(.live) .alive iframe { opacity: 1 }
 .live #phone .pin { --w: min(56vw, (100svh - 190px) * var(--of), 1300px) }
 
 /* What else it does: one name, and the sentences that finish it. */
-.more { position: relative; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); column-gap: .24em; padding: 20vh var(--edge) 34vh; font-size: clamp(38px, 5vw, 96px) }
+.more { position: relative; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); column-gap: .24em; padding: 20vh var(--edge) 34vh; font-size: clamp(34px, 4.5vw, 86px) }
 .more h2 { font-size: 1em; line-height: 1.05 }
 .more h2 span { position: sticky; top: calc(50svh - .6em); display: block }
 .more ol { display: grid; gap: 21svh }
@@ -218,7 +218,8 @@ footer :is(a, button):hover { color: var(--ink) }
   .live #place .said { right: auto; left: var(--edge); width: auto; justify-items: start; text-align: left; bottom: 9svh }
   .live .bits li:nth-child(1) { --l: 6%; --t: 15% } .live .bits li:nth-child(2) { --l: 18%; --t: 26% } .live .bits li:nth-child(3) { --l: 8%; --t: 70% } .live .bits li:nth-child(4) { --l: 22%; --t: 82% }
   .live .picture .pin, .live .aside .pin, .live .other .pin, .live #phone .pin { --w: min(100vw - 2 * var(--edge), (100svh - var(--around)) * var(--small)); grid-template: "title" auto "frame" auto "facts" auto / minmax(0, 1fr); justify-items: center; align-content: start; row-gap: 14px }
-  .live .picture h2 { justify-self: start; font-size: clamp(32px, 9vw, 48px) }
+  h1 { font-size: 10.6vw }
+  .live .picture h2 { justify-self: start; font-size: clamp(28px, 7.9vw, 44px) }
   .live .facts, .live .aside .facts { grid-template-columns: minmax(0, 1fr); width: 100%; margin-top: 18px; max-width: none; font-size: 15px }
   .live .facts li { grid-area: 1 / 1; opacity: 0 }
   .live .picture .pin:has(.used) .facts { opacity: 0; transition: opacity .3s }
@@ -231,11 +232,11 @@ footer :is(a, button):hover { color: var(--ink) }
 /* A small phone. */
 @media (max-width: 860px) and (max-height: 640px) {
   :root { --bar: 72px; --around: 264px }
-  h1 { font-size: min(40px, 11vw) }
+  h1 { font-size: min(36px, 10.6vw) }
   .live .hint { display: none }
   .live #top .pin { padding-bottom: 22px }
   .live .picture .pin, .live .aside .pin { row-gap: 10px }
-  .live .picture h2 { font-size: 29px }
+  .live .picture h2 { font-size: 26px }
   .live .facts, .live .aside .facts { margin-top: 14px; font-size: 14px; line-height: 1.4 }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } *, ::before, ::after { animation: none !important; transition: none !important } }
