@@ -255,14 +255,20 @@ def providers():
         return []
 
 
-def keep_secret(file, value):
-    """Writes a file that only the owner reads, whole or not at all."""
+def keep_secret(file, value, once=False):
+    """Writes a file that only the owner reads, whole or not at all, and with `once` only when there is none."""
     file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     made, draft = tempfile.mkstemp(dir=file.parent, prefix=f".{file.name}.", suffix=".tmp")
     try:
         with os.fdopen(made, "w") as out:
-            out.write(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
-        os.replace(draft, file)
+            out.write(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+        if not once:
+            return os.replace(draft, file)
+        try:
+            os.link(draft, file)
+        except FileExistsError:
+            pass
+        os.unlink(draft)
     except BaseException:
         Path(draft).unlink(missing_ok=True)
         raise

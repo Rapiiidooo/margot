@@ -10,11 +10,12 @@ description: Change Margot itself, its page, its server or its setup, and check 
 - Never test on the workspaces of the person who runs Margot. Start a second one on another port, with a register and a workspace of its own:
 
   ```bash
-  export MARGOT_REGISTER=/tmp/margot-test/register.json
-  python3 register.py new Test /tmp/margot-test/workspace
+  export MARGOT_REGISTER="$(mktemp -d)/register.json"
+  python3 register.py new Test "$(dirname "$MARGOT_REGISTER")/workspace"
   python3 margot.py 4791
   ```
 
+- That server has a key of its own, in `key.json` beside its register. `python3 key.py code http://localhost:4791` prints a code, and a browser enters at `http://localhost:4791/_key?code=<code>`; a script sends the key as `X-Margot-Key`, with the cookie that this address answers.
 - The server reads `index.html` once, at its start: restart the test one after an edit. Once the change holds, `margot restart` shows it in the real one, whose open pages reload by themselves.
 - Agents outlive a restart and a test: compare `claude agents --json` before and after, and stop only the ones the test started.
 - To test an agent, use a folder Claude Code already trusts: it refuses any other (`terminal.Untrusted`), and a trust prompt is never yours to answer.

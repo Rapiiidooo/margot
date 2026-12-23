@@ -10,11 +10,12 @@ import shutil
 import struct
 import subprocess
 import sys
-import tempfile
 import termios
 import threading
 import time
 from pathlib import Path
+
+import register
 
 # Where the official installers put a command, which the PATH of a server started elsewhere may lack.
 BINS = (Path.home() / ".local" / "bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin"))
@@ -38,14 +39,14 @@ TAKE_TERMINAL = "import os, sys; os.login_tty(0); os.execv(sys.argv[1], sys.argv
 
 
 # Files the owner hands an agent, kept a day in a folder of theirs alone.
-HANDED = Path(tempfile.gettempdir()) / "margot"
+HANDED = register.REGISTER.with_name("handed")
 HANDED_S = 86400
 HANDED_MAX = 50 << 20
 
 
 def keep(name, data):
     """Keeps a file pasted or dropped on an agent's view and returns its path, which a terminal would type for it."""
-    HANDED.mkdir(mode=0o700, exist_ok=True)
+    HANDED.mkdir(mode=0o700, parents=True, exist_ok=True)
     for old in HANDED.iterdir():
         if time.time() - old.stat().st_mtime > HANDED_S:
             old.unlink(missing_ok=True)

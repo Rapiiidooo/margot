@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Margot: one local page per workspace, with its releases, its tasks and the agents that work on them."""
+import errno
 import gzip
 import json
 import os
 import re
 import secrets
+import signal
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -14,6 +18,7 @@ from pathlib import Path
 
 import dictation
 import hosted
+import key
 import media
 import phone
 import register
@@ -30,8 +35,12 @@ FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kin
 FILES["/logo.svg"] = ("image/svg+xml", (HERE / "logo.svg").read_bytes())
 FILES["/icon.png"] = ("image/png", (HERE / "icon.png").read_bytes())
 FILES["/manifest.json"] = ("application/manifest+json", (HERE / "manifest.json").read_bytes())
+KEY = key.read()
+# Named by its port, as one browser may hold the keys of two servers of this computer.
+COOKIE = f"margot-{PORT}={key.seen(KEY)}"
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("ci", "releases", "tasks", "media")
+READINGS = ("state.json", "setup.json", "ci.json")
 NAME_MAX = 40
 # The workspace a first start makes, so that the page opens on its setup.
 FIRST = "Home"
@@ -136,6 +145,28 @@ class Handler(BaseHTTPRequestHandler):
     def is_passed(self):
         return "X-Forwarded-Host" in self.headers or "X-Forwarded-For" in self.headers
 
+    def holds_key(self):
+        """Whether the page asks, which adds the key to its requests: the headers above are anyone's to write, on this computer."""
+        return key.same(self.headers.get("X-Margot-Key", ""), KEY)
+
+    def has_entered(self):
+        """Whether a browser that has the key asks, for what it opens without the page's help: the page itself and its media."""
+        return any(key.same(one.strip(), COOKIE) for one in self.headers.get("Cookie", "").split(";"))
+
+    def body(self, most):
+        return self.rfile.read(min(max(int(self.headers.get("Content-Length", 0)), 0), most))
+
+    def enter(self, asked):
+        """Gives the key to a browser that brings a code, or the page that asks for one."""
+        code, to = (urllib.parse.parse_qs(asked).get(name, [""])[0] for name in ("code", "to"))
+        if code and key.is_code(code):
+            return self.open_page(key.entered(to, KEY))
+        return self.answer(key.locked(to, wrong=bool(code)), "text/html; charset=utf-8", 401)
+
+    def open_page(self, page):
+        """Sends a page to a browser that has the key, whose cookie starts its year again."""
+        return self.answer(page, "text/html; charset=utf-8", more=(("Set-Cookie", f"{COOKIE}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{'; Secure' if self.is_passed() else ''}"),))
+
     def route(self):
         """The workspace an address names, or None, and the rest of the address."""
         first, _, rest = self.path.removeprefix("/").partition("/")
@@ -144,8 +175,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         # Any site may post here: only Margot's own page names this origin.
         origin = self.origin()
+        if origin and self.path == key.DOOR:
+            return self.enter(self.body(4096).decode(errors="replace"))
         if not origin or self.headers.get("Origin") != origin:
             return self.send_error(403)
+        if not self.holds_key():
+            return self.send_error(401)
+        if self.path == f"{key.DOOR}/code":
+            return self.answer(key.new_code().encode(), "text/plain")
         at, path = self.route()
         if not at:
             return self.send_error(404)
@@ -183,9 +220,9 @@ class Handler(BaseHTTPRequestHandler):
                 kept = terminal.keep(urllib.parse.unquote(self.headers.get("X-Name", "")), self.rfile.read(size))
                 return self.answer(json.dumps({"path": kept}).encode(), "application/json")
             if path == "dictate/audio":
-                audio = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), dictation.AUDIO_MAX))
+                audio = self.body(dictation.AUDIO_MAX)
                 return self.answer(b"", "text/plain") if dictation.hear(self.headers.get("X-Dictation", ""), audio) else self.send_error(409)
-            asked = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1_000_000)))
+            asked = json.loads(self.body(1_000_000))
             if path == "workspace/new":
                 made = create(asked["name"])
                 return self.answer(json.dumps({"id": made}).encode(), "application/json") if made else self.answer(b"A workspace already has that name, or it has no letter or digit.", "text/plain; charset=utf-8", 409)
@@ -286,7 +323,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in FILES:
             kind, body = FILES[self.path]
             return self.answer(body, kind)
+        if self.path.partition("?")[0] == key.DOOR:
+            return self.enter(self.path.partition("?")[2])
+        if re.fullmatch(rf"{key.DOOR}/[0-9a-f]{{32}}", self.path):
+            return self.answer(key.proof(KEY, self.path[-32:]).encode(), "text/plain")
+        if not self.has_entered():
+            return self.answer(key.locked(self.path), "text/html; charset=utf-8", 401)
         at, path = self.route()
+        if at and path in READINGS and not self.holds_key():
+            return self.send_error(401)
         if at and path == "state.json":
             return self.answer(state(at), "application/json")
         if at and path == "setup.json":
@@ -307,10 +352,10 @@ class Handler(BaseHTTPRequestHandler):
             # The page reads the view and the agent of its address by itself. Without a workspace in the address, the one opened last, which the page names in a cookie.
             last = re.search(r"workspace=([a-z0-9-]+)", self.headers.get("Cookie", ""))
             at = at or WORKSPACES.get(last[1] if last else "") or next(iter(WORKSPACES.values()))
-            return self.answer(page(at), "text/html; charset=utf-8")
+            return self.open_page(page(at))
         self.send_error(404)
 
-    def answer(self, body, kind, status=200):
+    def answer(self, body, kind, status=200, more=()):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         # A phone's network is slower than this computer.
@@ -320,6 +365,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")  # A framed page would lend its clicks to another site.
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in more:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -360,6 +409,57 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 128  # The five of http.server let connections drop, and a tab of videos opens more at once.
 
 
+class Server6(Server):
+    address_family = socket.AF_INET6
+
+
+def held(number):
+    """A server on a port that this process has kept open through its restart."""
+    kept = socket.socket(fileno=number)
+    one = (Server6 if kept.family == socket.AF_INET6 else Server)(kept.getsockname(), Handler, bind_and_activate=False)
+    one.socket.close()
+    one.socket = kept
+    return one
+
+
+def listen():
+    """Holds both addresses that a browser tries for `localhost`, as another account that held one would be brought the key."""
+    if len(sys.argv) > 2:
+        return [held(int(one)) for one in sys.argv[2].split(",")]
+    try:
+        servers = [Server(("127.0.0.1", PORT), Handler)]
+        try:
+            servers.append(Server6(("::1", PORT), Handler))
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE:  # Any other says that this computer has no such address.
+                raise
+    except OSError as error:
+        sys.exit(f"Margot cannot hold port {PORT} ({error.strerror}), and does not start beside another program there, as a browser would ask that one.")
+    return servers
+
+
+def restart(servers):
+    """Starts over with the files of now in the same process, which keeps its port: another account could take it in between, and the open pages would give it the key."""
+    for one in list(_screens.values()):
+        one.process.kill()
+        one.process.wait()
+    for one in servers:
+        one.socket.set_inheritable(True)
+    left = subprocess.run(["pgrep", "-P", str(os.getpid())], capture_output=True, text=True).stdout.split()
+    # A restart asked for meanwhile waits for the next one to be ready, where it would end it and free the port.
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGUSR1})
+    os.execv(sys.executable, [sys.executable, str(HERE / "margot.py"), str(PORT), ",".join(str(one.fileno()) for one in servers), *left])
+
+
+def reap(left):
+    """Waits for what the process had started before its restart, which would stay in the list of processes otherwise."""
+    for one in left:
+        try:
+            os.waitpid(int(one), 0)
+        except ChildProcessError:
+            pass
+
+
 if __name__ == "__main__":
     if not WORKSPACES:
         if REGISTER.exists() and json.loads(REGISTER.read_text()):
@@ -369,4 +469,10 @@ if __name__ == "__main__":
         os.setsid()  # Started by the command, it outlives the terminal or the session that called it.
     except PermissionError:
         pass
-    Server(("127.0.0.1", PORT), Handler).serve_forever()
+    servers = listen()
+    signal.signal(signal.SIGUSR1, lambda *_: restart(servers))
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1})
+    threading.Thread(target=reap, args=(sys.argv[3:],), daemon=True).start()
+    for one in servers[1:]:
+        threading.Thread(target=one.serve_forever, daemon=True).start()
+    servers[0].serve_forever()

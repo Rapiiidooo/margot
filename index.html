@@ -809,6 +809,8 @@ document.documentElement.addEventListener('pointerleave', () => point(null));
 for (const gone of ['pointerdown', 'focusout', 'keydown', 'wheel']) addEventListener(gone, () => point(null), { capture: true, passive: true });
 const WS = /*WORKSPACE*/ null;
 const url = (path) => `/${WS.id}${path}`;
+// Another account or a container of this computer reaches Margot's port too, without the key that `margot` brings this browser.
+const request = (path, more = {}) => fetch(url(path), { ...more, headers: { ...more.headers, 'X-Margot-Key': localStorage.getItem('margot:key') ?? '' } });
 document.cookie = `workspace=${WS.id}; path=/; max-age=31536000; SameSite=Strict`;
 // What this browser remembers of a workspace.
 const memo = { get: (key, other) => JSON.parse(localStorage.getItem(`${WS.id}:${key}`)) ?? other, set: (key, value) => localStorage.setItem(`${WS.id}:${key}`, JSON.stringify(value)) };
@@ -1225,7 +1227,7 @@ async function readCi() {
   if (ciReading) return;
   ciReading = true;
   if (!document.hidden && $('ci').checkVisibility()) {
-    try { const r = await fetch(url('/ci.json')); if (r.ok) drawCi(await r.json()); } catch { /* the next reading tries again */ }
+    try { const r = await request('/ci.json'); if (r.ok) drawCi(await r.json()); } catch { /* the next reading tries again */ }
   }
   ciReading = false;
   clearTimeout(ciTimer);
@@ -1959,7 +1961,7 @@ function unnamed(project) {
   }
 }
 const isUnnamed = (text) => new RegExp(`^${UNNAMED}( \\d+)?$`).test(text);
-const post = (path, asked, signal) => fetch(url(path), { method: 'POST', body: JSON.stringify(asked), signal });
+const post = (path, asked, signal) => request(path, { method: 'POST', body: JSON.stringify(asked), signal });
 let now = null;
 let desk = null;
 const redraw = () => { if (now) draw(now); };
@@ -2234,13 +2236,13 @@ function makeView(ask, into = $('screen')) {
     // The message under the terminal, which a page that reloads finds again.
     draft: () => sessionStorage.getItem(url(`/draft/${ask.agent}`)) || '',
     keep: (text) => (text ? sessionStorage.setItem(url(`/draft/${ask.agent}`), text) : sessionStorage.removeItem(url(`/draft/${ask.agent}`))),
-    drop: () => { pause(); size.disconnect(); term.dispose(); holder.remove(); if (screen) fetch(url('/screen/close'), { method: 'POST', body: JSON.stringify({ screen }), keepalive: true }).catch(() => {}); },
+    drop: () => { pause(); size.disconnect(); term.dispose(); holder.remove(); if (screen) request('/screen/close', { method: 'POST', body: JSON.stringify({ screen }), keepalive: true }).catch(() => {}); },
   };
   // A terminal hands a pasted or dropped file over by its path: Margot keeps a copy, whose path goes to the prompt.
   const hand = async (files) => {
     const paths = [];
     for (const file of files) {
-      const r = await fetch(url('/screen/file'), { method: 'POST', headers: { 'X-Name': encodeURIComponent(file.name) }, body: file }).catch(() => null);
+      const r = await request('/screen/file', { method: 'POST', headers: { 'X-Name': encodeURIComponent(file.name) }, body: file }).catch(() => null);
       if (r?.ok) paths.push((await r.json()).path);
     }
     if (paths.length) term.paste(`${paths.join(' ')} `);
@@ -2586,7 +2588,7 @@ function dictate(view) {
     const all = new Int16Array(queue.reduce((n, one) => n + one.length, 0));
     let at = 0;
     for (const one of queue.splice(0)) { all.set(one, at); at += one.length; }
-    await fetch(url('/dictate/audio'), { method: 'POST', headers: { 'X-Dictation': id }, body: all }).catch(() => {});
+    await request('/dictate/audio', { method: 'POST', headers: { 'X-Dictation': id }, body: all }).catch(() => {});
   };
   // The sound stops at once, the words already said still coming.
   const close = () => {
@@ -2895,7 +2897,7 @@ function setupAct(text, go, key, onclick) {
   return b;
 }
 async function readSetup() {
-  const r = await fetch(url('/setup.json')).catch(() => null);
+  const r = await request('/setup.json').catch(() => null);
   if (r?.ok) drawSetup(await r.json());
 }
 // Drawn again only when it changed, as a redraw under a press would lose its click.
@@ -3196,7 +3198,7 @@ let failed = false;
 async function read() {
   clearTimeout(timer);
   if (document.hidden) return;
-  try { const r = await fetch(url('/state.json')); if (!r.ok) throw new Error(r.status); const s = await r.json(); if (page && s.page !== page && !busy()) return location.reload(); page ||= s.page; last = Date.now(); draw(s); gleam(); if (failed) onScreen?.again(false); failed = false; } catch { failed = true; /* the header says when the board is stopped */ }
+  try { const r = await request('/state.json'); if (r.status === 401 && !busy()) return location.replace(`/_key?to=${location.pathname}`); if (!r.ok) throw new Error(r.status); const s = await r.json(); if (page && s.page !== page && !busy()) return location.reload(); page ||= s.page; last = Date.now(); draw(s); gleam(); if (failed) onScreen?.again(false); failed = false; } catch { failed = true; /* the header says when the board is stopped */ }
   fresh();
   clearTimeout(timer);
   timer = setTimeout(read, 10000);

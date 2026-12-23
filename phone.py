@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+import key
 import register
 import setup
 import terminal
@@ -16,9 +17,10 @@ NAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 INSTALL = "Install Tailscale first (brew install --cask tailscale-app on a Mac, or https://tailscale.com/download), then run margot phone again."
 # CoreImage draws the code, two of its rows in each line of text.
 QR = """ObjC.import("AppKit"); ObjC.import("CoreImage");
-function run([text]) {
+function run() {
+  const text = $.NSString.alloc.initWithDataEncoding($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, 4);
   const made = $.CIFilter.filterWithName("CIQRCodeGenerator");
-  made.setValueForKey($(text).dataUsingEncoding(4), "inputMessage");
+  made.setValueForKey(text.dataUsingEncoding(4), "inputMessage");
   const bits = $.NSBitmapImageRep.alloc.initWithCIImage(made.outputImage);
   const [wide, high] = [Number(bits.pixelsWide), Number(bits.pixelsHigh)];
   const light = (x, y) => y >= high || bits.colorAtXY(x, y).redComponent > 0.5;
@@ -105,12 +107,14 @@ def serve(port):
         sys.exit(1)
     address = f"{ON['origin']}/"
     seen = subprocess.run(["curl", "-sS", "--max-time", "90", "-o", os.devnull, "-w", "%{http_code}", address], capture_output=True, text=True)
-    if seen.stdout != "200":
+    if seen.stdout != "401":  # Its page without the key.
         print(f"Margot did not answer there yet: {seen.stderr.strip() or f'error {seen.stdout}'}")
-    drawn = subprocess.run(["osascript", "-l", "JavaScript", "-e", QR, address], capture_output=True, text=True).stdout.rstrip("\n") if sys.platform == "darwin" else ""
+    code = key.ask(f"http://localhost:{port}")
+    # The code goes by the input, as an argument would show in the list of processes.
+    drawn = subprocess.run(["osascript", "-l", "JavaScript", "-e", QR], input=f"{address.rstrip('/')}{key.DOOR}?code={code}", capture_output=True, text=True).stdout.rstrip("\n") if sys.platform == "darwin" else ""
     for line in drawn.splitlines():
         print(f"\033[97;40m{line}\033[0m")
-    print(f"{address}\nOpen it on your phone, signed in to Tailscale as {ON['login']}, then add it to the home screen.")
+    print(f"{address}\nOpen it on your phone, signed in to Tailscale as {ON['login']}, then add it to the home screen, which asks for this code once: {key.shown(code)}. It lasts ten minutes, and margot key prints another.")
 
 
 if __name__ == "__main__":

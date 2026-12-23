@@ -2,6 +2,7 @@
 # margot [workspace]           opens Margot, and starts it when it isn't running
 # margot restart               takes an edit of Margot or of a workspace.json, the open pages reloading by themselves
 # margot stop                  stops it, the agents going on
+# margot key                   prints a code for ten minutes, which a browser new to the page asks for
 # margot new <name> [folder]   makes a workspace, in workspaces/ without a folder
 # margot add <folder>          takes a folder that has a workspace.json
 # margot show <file> [title]   puts an image or a video in the page's Media tab, for the owner to see
@@ -11,8 +12,11 @@ set -uo pipefail
 dir=$(dirname "$(readlink -f "$0")")
 port=4790
 url="http://localhost:$port"
+# The server alone, and no command that names it.
+server="^[^ ]*[Pp]ython[^ ]* $dir/margot.py $port"
 
-running() { curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$url/xterm.css" | grep -q 200; }
+alive() { pgrep -u "$(id -u)" -f "$server" >/dev/null; }
+running() { alive && curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$url/xterm.css" | grep -q 200; }
 
 start() {
   nohup python3 "$dir/margot.py" "$port" >/dev/null 2>"$dir/margot.log" &
@@ -23,8 +27,15 @@ start() {
 }
 
 stop() {
-  pkill -f "$dir/margot.py $port" || return 1
-  while pgrep -f "$dir/margot.py $port" >/dev/null; do sleep 0.1; done
+  pkill -f "$server" || return 1
+  while pgrep -f "$server" >/dev/null; do sleep 0.1; done
+}
+
+# The same process starts over and keeps its port, which another account could take in between.
+restart() {
+  pkill -USR1 -u "$(id -u)" -f "$server"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; running && return; alive || break; done
+  start
 }
 
 case "${1:-}" in
@@ -32,14 +43,16 @@ case "${1:-}" in
     stop && echo "Margot is stopped." || echo "Margot was not running."
     ;;
   restart)
-    stop
-    start
+    restart
     echo "Margot has restarted: $url"
+    ;;
+  key)
+    running || start
+    python3 "$dir/key.py" code "$url"
     ;;
   new | add)
     python3 "$dir/register.py" "$@" || exit 1
-    stop
-    start
+    restart
     ;;
   show)
     python3 "$dir/media.py" "${@:2}"
@@ -48,17 +61,16 @@ case "${1:-}" in
     verb=on
     [ "${2:-}" = off ] && verb=off && shift
     python3 "$dir/phone.py" "$verb" "$port" "${@:2}" || exit 1
-    stop
-    start
+    restart
     # Only now, as a Margot started before would let in whoever Tailscale brings.
     [ "$verb" = off ] || python3 "$dir/phone.py" serve "$port"
     ;;
   -*)
-    sed -n '2,9s/^# //p' "$0"
+    sed -n '2,10s/^# //p' "$0"
     exit 1
     ;;
   *)
     running || start
-    case "$(uname)" in Darwin) open "$url/${1:-}" ;; *) xdg-open "$url/${1:-}" ;; esac
+    python3 "$dir/key.py" bring "$url" "${1:-}"
     ;;
 esac
