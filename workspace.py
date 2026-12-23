@@ -284,6 +284,19 @@ class Workspace:
             self.save_kanban({name: columns[name] for name in names}, self.read_labels())
             return True
 
+    def sort_column(self, name):
+        """Puts the cards of a column by activity, in the order of `agents`: the ones that wait for the owner, those at work, then the others from the last that worked. The cards whose agent is off, or that have none, come after them, as they were. False when there is no such column."""
+        rank = {one["id"]: k for k, one in enumerate(self.agents())}
+        linked = self.read("agents.json")
+        with self.arranging:
+            if not self.fresh["at"] or name not in self.column_ids():
+                return False
+            cards = self.fresh["cards"]
+            columns = self.read_moves(cards)
+            columns[name] = sorted(self.kanban(cards)[name], key=lambda key: rank.get(linked.get(key), len(rank)))
+            self.save_kanban(columns, self.read_labels())
+            return True
+
     def rename(self, column, label):
         """Names a column, or gives it back the page's own name when `label` is empty. False when there is no such column, or one of the owner's would lose its name."""
         with self.arranging:

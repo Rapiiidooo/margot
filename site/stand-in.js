@@ -152,6 +152,11 @@
     move: ({ key, column, before }) => { if (!db.cards[key]) return false; if (column !== 'wip' && db.linked[key]) drop(db.linked[key]); put(key, column, before); return true; },
     arrange: ({ columns }) => { db.kanban = Object.fromEntries(columns.map((id) => [id, db.kanban[id]])); return true; },
     rename: ({ column, label }) => { db.labels[column] = label; return true; },
+    'column/sort': ({ column }) => {
+      const rank = (key) => { const one = agentOf(db.linked[key]); return one ? ['waiting', 'busy', 'shell', 'idle'].indexOf(one.status) * 1e11 - one.since : 1e12; };
+      db.kanban[column].sort((a, b) => rank(a) - rank(b));
+      return true;
+    },
     close: ({ key }) => { if (db.linked[key]) drop(db.linked[key]); take(key); delete db.cards[key]; return true; },
     'task/rename': ({ key, text: title, project }) => {
       const card = db.cards[key], to = `${project || card?.project}: ${title || card?.text}`;
