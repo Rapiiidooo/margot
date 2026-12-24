@@ -32,6 +32,8 @@ NAME_MAX, LABEL_MAX, TEXT_MAX = 60, 40, 300
 CLOSE_EFFORT = "medium"
 CLOSE_STARTS_S = 20
 FRESH_S = 4
+# Without it, an agent notes each part, finding and check of its task as another task.
+WHOLE = "Carry this task through to its end yourself: its parts, its fixes, its checks and whatever you find on its subject are your own steps, never new tasks. Stop only for what you cannot do yourself, a go, a decision or an action of the owner's or an outside wait, and leave all of it in a single entry: this task's own, or one that starts with its subject."
 
 
 def efforts_of(model):
@@ -495,11 +497,11 @@ class Workspace:
             folder = self.path_of(self.specs.get(card["project"], {}))
             if folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
                 folder = self.root
-            role = f"""You are the agent of the task "{card["text"]}", which the owner opens from the {self.name} board of Margot instead of a terminal. At the start of every conversation, take this role as if the owner had typed it: {self.role(card["project"])}"""
+            role = f"""You are the agent of the task "{card["text"]}", which the owner opens from the {self.name} board of Margot instead of a terminal. {WHOLE} At the start of every conversation, take this role as if the owner had typed it: {self.role(card["project"])}"""
             return starter(pace)(folder, name, pace, role=role)
         prompt = f"""{self.role(card["project"])}
 
-Take this task of the {self.name} board: "{card["text"]}", from {card["file"]}. Read its entry and the code it concerns, then say in a few lines, in {self.language}, where it stands and what you would do. Change nothing before my go."""
+Take this task of the {self.name} board: "{card["text"]}", from {card["file"]}. Read its entry and the code it concerns, then say in a few lines, in {self.language}, where it stands and what you would do. Change nothing before my go. Once you have it: {WHOLE}"""
         return starter(pace)(self.root, name, pace, prompt=prompt)
 
     def start_closer(self, card):

@@ -15,8 +15,9 @@ AGENTS = """# {name}
 A workspace of Margot, the board the owner works from. Its files are yours to keep true, and the page follows within ten seconds.
 
 - `workspace.json`: the projects, each with an `id`, a `name`, an `icon` and the `folder` it works in. `margot restart` takes an edit.
-- `tasks.json`: the open tasks, as `{{"project": "<id>", "text": "<one short action>"}}`. Add one when the owner asks, remove it once done.
-- `notes.json`: `you` holds what waits for the owner, in the same form. Add a line before ending a turn that leaves them something to do or to decide.
+- `tasks.json`: the open tasks, as `{{"project": "<id>", "text": "<one short action>"}}`. Add one when the owner asks, never for a part of the task you are on, and remove it once done.
+- `notes.json`: `you` holds what only the owner can do or decide, in the same form, one line per subject, as `Subject: action`. Before ending a turn that leaves them something, complete the line its subject has, or add one.
+- The page piles up the cards of a column whose titles start with the same subject, up to a comma, a colon or a parenthesis.
 - An image or a video for the owner, a screenshot most often: `margot show <file> "<title>"` puts it in the page's Media tab. Never open a window for it.
 - `kanban.json`, `agents.json`, `closing.json`, `renaming.json` and `pace.json` are Margot's own: never edit them.
 """
