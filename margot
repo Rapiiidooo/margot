@@ -4,6 +4,7 @@
 # margot restart               takes an edit of Margot or of a workspace.json, the open pages reloading by themselves
 # margot stop                  stops it, the agents going on
 # margot key                   prints a code for ten minutes, which a browser new to the page asks for
+# margot key new               shuts out every browser and every phone, a lost one first: each asks for a code again
 # margot new <name> [folder]   makes a workspace, in workspaces/ without a folder
 # margot add <folder>          takes a folder that has a workspace.json
 # margot show <file> [title]   puts an image or a video in the page's Media tab, for the owner to see
@@ -66,6 +67,11 @@ case "${1:-}" in
     echo "Margot has restarted: $url"
     ;;
   key)
+    if [ "${2:-}" = new ]; then
+      python3 "$dir/key.py" renew || exit 1
+      restart
+      echo "Every browser and every phone is out. Each asks for a code again:"
+    fi
     running || start
     python3 "$dir/key.py" code "$url"
     ;;
@@ -86,7 +92,7 @@ case "${1:-}" in
     at_boot "$verb"
     ;;
   -*)
-    sed -n '2,11s/^# //p' "$0"
+    sed -n '2,12s/^# //p' "$0"
     exit 1
     ;;
   *)

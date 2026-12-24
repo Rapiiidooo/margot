@@ -39,7 +39,8 @@ main() {
   elif [ -e "$home" ]; then
     stop "$home is there already, and is not Margot: choose another folder with MARGOT_HOME."
   else
-    git clone -q "$from" "$home"
+    # Its tasks and its log are nobody else's to read on a computer with several accounts.
+    (umask 077 && git clone -q "$from" "$home")
   fi
   home=$(cd "$home" && pwd)
   [ "$link" -ef "$home/margot" ] || { mkdir -p "$bin" && ln -sfn "$home/margot" "$bin/margot"; }

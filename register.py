@@ -52,7 +52,7 @@ def add(folder):
         sys.exit(f"{folder} has no workspace.json.")
     known = json.loads(REGISTER.read_text()) if REGISTER.exists() else []
     if str(folder) not in known:
-        REGISTER.parent.mkdir(parents=True, exist_ok=True)
+        REGISTER.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         REGISTER.write_text(json.dumps([*known, str(folder)], indent=2) + "\n")
     print(f"Margot knows {folder}.")
 

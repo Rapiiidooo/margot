@@ -97,6 +97,9 @@ class Workspace:
         config = json.loads((self.folder / "workspace.json").read_text())
         self.name = config["name"]
         self.id = config.get("id") or re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-")
+        # The page writes it in its addresses, where `/another.site` would lead its requests there, its key with them.
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", self.id):
+            raise ValueError(f"the id {self.id!r} holds more than letters, digits and dashes")
         self.root = (self.folder / config.get("root", ".")).resolve()
         self.mark, self.icon, self.color = config.get("mark"), config.get("icon"), config.get("color", "")
         self.language = config.get("language", "the owner's language")

@@ -29,6 +29,11 @@ def git(repo, *args):
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
+def ref(name):
+    """A branch, a tag or a commit, as an argument of Git's: one that starts with a dash would be an option, which may write a file."""
+    return "" if name.startswith("-") else name
+
+
 def count(repo, *args):
     return int(git(repo, "rev-list", "--count", *args) or 0)
 
@@ -374,8 +379,8 @@ def backlog(repo, whole=False):
 
 def project(spec, repo, store):
     """Where the work of a project stands, from a file not committed to what its users have. `store` says what Git can't: what an app store holds."""
-    base, prose = spec["base"], spec.get("prose", False)
-    live = spec.get("live") or (git(repo, "describe", "--tags", "--abbrev=0", f"--match={spec['live_tag']}", base) if "live_tag" in spec else "")
+    base, prose = ref(spec["base"]), spec.get("prose", False)
+    live = ref(spec.get("live") or (git(repo, "describe", "--tags", "--abbrev=0", f"--match={spec['live_tag']}", base) if "live_tag" in spec else ""))
     paths = [] if prose else ["--", *NOTES]
 
     places = []
@@ -388,7 +393,7 @@ def project(spec, repo, store):
     branches = []
     for line in git(repo, "for-each-ref", "--format=%(refname:short)%09%(committerdate:unix)%09%(contents:subject)", "refs/heads").splitlines():
         name, at, subject = line.split("\t", 2)
-        if name in ("main", "dev"):
+        if name in ("main", "dev") or not ref(name):
             continue
         commits = count(repo, "--cherry-pick", "--right-only", f"{base}...{name}")
         if commits and (not live or count(repo, f"{live}..{name}")):

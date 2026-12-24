@@ -37,6 +37,8 @@ FILES |= phone.dressed(phone.ON)
 KEY = key.read()
 # Named by its port, as one browser may hold the keys of two servers of this computer.
 COOKIE = f"margot-{PORT}={key.seen(KEY)}"
+# What the page may load and run: a script of Margot's own, and never one that a title, a branch or a run would bring. The sound of a dictation goes through one that the page writes.
+POLICY = "default-src 'none'; script-src 'nonce-{}' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("ci", "releases", "tasks", "media")
 READINGS = ("state.json", "setup.json", "ci.json", "search.json")
@@ -119,7 +121,7 @@ def create(name):
 
 def page(workspace):
     known = {**workspace.page(), "all": every(), "dictation": dictation.ENGINE, "computer": phone.ON.get("called", "")}
-    return PAGE.replace("/*WORKSPACE*/ null", json.dumps(known).replace("</", "<\\/"), 1).encode()
+    return PAGE.replace("/*WORKSPACE*/ null", json.dumps(known).replace("<", "\\u003c"), 1).encode()
 
 
 def on_screen(name, act):
@@ -152,8 +154,13 @@ class Handler(BaseHTTPRequestHandler):
         """Whether a browser that has the key asks, for what it opens without the page's help: the page itself and its media."""
         return any(key.same(one.strip(), COOKIE) for one in self.headers.get("Cookie", "").split(";"))
 
+    def size(self):
+        """How long the body is said to be, 0 for what is no length, which anyone may write."""
+        said = self.headers.get("Content-Length", "")
+        return int(said) if re.fullmatch(r"[0-9]{1,18}", said) else 0
+
     def body(self, most):
-        return self.rfile.read(min(max(int(self.headers.get("Content-Length", 0)), 0), most))
+        return self.rfile.read(min(self.size(), most))
 
     def enter(self, asked):
         """Gives the key to a browser that brings a code, or the page that asks for one."""
@@ -213,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
         }
         try:
             if path == "screen/file":
-                size = int(self.headers.get("Content-Length", 0))
+                size = self.size()
                 if not 0 < size <= terminal.HANDED_MAX:
                     return self.send_error(413)
                 kept = terminal.keep(urllib.parse.unquote(self.headers.get("X-Name", "")), self.rfile.read(size))
@@ -369,14 +376,20 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, body, kind, status=200, more=()):
         self.send_response(status)
         self.send_header("Content-Type", kind)
+        if kind.startswith("text/html"):
+            nonce = secrets.token_urlsafe(16)
+            self.send_header("Content-Security-Policy", POLICY.format(nonce))
+            body = body.replace(b"<script", f'<script nonce="{nonce}"'.encode())
         # A phone's network is slower than this computer.
-        if self.is_passed() and len(body) > 1000 and "gzip" in self.headers.get("Accept-Encoding", ""):
+        if len(body) > 1000 and self.is_passed() and "gzip" in self.headers.get("Accept-Encoding", ""):
             body = gzip.compress(body, 6)
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")  # A framed page would lend its clicks to another site.
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Referrer-Policy", "same-origin")  # The page's address is nobody else's to know.
         self.send_header("X-Content-Type-Options", "nosniff")
         for name, value in more:
             self.send_header(name, value)
@@ -411,6 +424,9 @@ class Handler(BaseHTTPRequestHandler):
                     left -= len(part)
         except ConnectionError:  # A browser lets a video go as soon as it has enough of it.
             pass
+
+    def version_string(self):
+        return "Margot"
 
     def log_message(self, *args):
         pass

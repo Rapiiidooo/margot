@@ -97,6 +97,11 @@ def entered(path, key):
     return f"{HEAD}<script>localStorage.setItem('margot:key', {json.dumps(key)}); location.replace({json.dumps(inner(path))});</script>".encode()
 
 
+def renew():
+    """Another key: every browser and every phone is out, a lost one too, and asks for a code again."""
+    setup.keep_secret(KEPT, {"key": secrets.token_urlsafe(32)})
+
+
 def ask(address):
     """A new code of the Margot that runs, once it has proved that it has the key: another account could answer on its port in its place."""
     key, asked, here = read(), secrets.token_hex(16), urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -129,4 +134,6 @@ if __name__ == "__main__":
     verb, *rest = sys.argv[1:]
     if verb == "bring":
         sys.exit(bring(*rest))
+    if verb == "renew":
+        sys.exit(renew())
     print(f"{shown(ask(*rest))}, for ten minutes")

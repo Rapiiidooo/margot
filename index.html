@@ -2269,6 +2269,8 @@ function pasted(data) {
   const files = [...(data?.files || [])];
   return data?.getData('text/plain') && files.every((f) => /^image\.\w+$/.test(f.name)) ? [] : files;
 }
+// A paste may come from any site: a control character in it would end it, and what follows would be keys, Enter among them.
+const pastable = (text) => text.replace(/[^\P{Cc}\t\r\n]/gu, '');
 const MICROPHONE = '<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>';
 // A view of an agent, of Claude Code opened in a folder to accept its trust prompt, or of a command of the setup, which runs once.
 function makeView(ask, into = $('screen')) {
@@ -2417,7 +2419,7 @@ function makeView(ask, into = $('screen')) {
       let there = unsent?.text === text ? arrived() : '';
       if (!there) {
         before = view.prompt().text;
-        if (live) term.paste(before ? text : text.trimStart());
+        if (live) term.paste(pastable(before ? text : text.trimStart()));
       }
       there ||= await until(arrived);
       if (there === 'sent' && !(live && await type('\r'))) there = '';
@@ -2450,10 +2452,10 @@ function makeView(ask, into = $('screen')) {
   }
   holder.addEventListener('paste', (e) => {
     const files = pasted(e.clipboardData);
-    if (!files.length) return;
     e.preventDefault();
     e.stopPropagation();
-    view.hand(files);
+    if (files.length) view.hand(files);
+    else term.paste(pastable(e.clipboardData?.getData('text/plain') ?? ''));
     term.focus();
   }, true);
   holder.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
