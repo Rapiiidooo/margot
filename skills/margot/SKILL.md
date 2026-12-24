@@ -28,5 +28,7 @@ description: Change Margot itself, its page, its server or its setup, and check 
 - The README's screenshots show the made-up workspace of `docs/screenshots/acme.mjs`: run `docs/screenshots/take.mjs` again after a change they show.
 - The site, `site/`, runs `index.html` in the visitor's browser on that same workspace. After an edit of what the page asks its server, answer it in `site/stand-in.js` too, and run `node site/make.mjs`, which stops when the page has moved under it.
 - Grep `index.html` for a class before naming one, as its styles reach the whole page.
+- The page runs its own scripts alone, and loads nothing from elsewhere (`POLICY`, in `margot.py`): set a handler from its script, never in an attribute, give a new kind of resource its place there, and look for a refusal in the console of both browsers.
+- A `workspace.json` may be someone else's: check what comes from it before it reaches a command or an address of the page.
 - Confirm what the page cannot undo with its `ask()` dialog.
 - Nothing of the person who runs Margot goes into a tracked file: no name, path, workspace or task. `workspaces/` and `~/.config/margot/` stay out of Git.
