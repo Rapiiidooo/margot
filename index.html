@@ -1721,7 +1721,7 @@ function kanban(s) {
     const toggle = el('button', 'unpile', many(keys.length, 'task', 'tasks'), svg('<path d="m5 7 4 4 4-4"/>', 'currentColor'));
     toggle.setAttribute('aria-expanded', open);
     tip(toggle, open ? 'Pile them up under their subject' : 'Lay out the tasks of this subject');
-    const head = el('div', 'card pile-head', tile(app(where.length > 1 ? '' : where[0])), el('span', 'words', name, el('small', '', where.map((id) => app(id).name).join(', '), left ? time(left) : '', toggle)));
+    const head = el('div', 'card pile-head', tile(app(where.length > 1 ? '' : where[0])), el('span', 'words', name, el('small', '', where.map((id) => app(id).name).join(', '), left ? time(all.every((c) => c.time) ? left : `${left}+`) : '', toggle)));
     head.onclick = () => { unpiled[open ? 'delete' : 'add'](on); memo.set('unpiled', [...unpiled]); shown = ''; redraw(); };
     return carried(el('li', `pile ${open ? 'unpiled' : ''}`, head, open ? el('ul', '', ...keys.map((key) => card(key, column, true))) : ''), keys, name);
   };
