@@ -155,14 +155,14 @@
   #ci .job:is(.needs, .stuck) { box-shadow: inset 0 0 0 1px rgb(245 158 11 / .45) }
   #ci .job.later { background: none; box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink-3) }
   #ci .job.later b { color: var(--ink-2); font-weight: 500 }
-  #ci .sign { flex: none; width: 15px; height: 15px; color: var(--ink-3) }
-  #ci .sign.ok { color: var(--live) }
-  #ci .sign.failed { color: var(--fail) }
-  #ci .sign:is(.needs, .pending) { color: var(--wait) }
-  #ci .sign.later { opacity: .6 }
-  #ci .sign.going { rotate: -90deg; color: var(--live) }
-  #ci .sign.going .arc { stroke-width: 2.4 }
-  #ci .sign.going.blind { animation: turn 1.2s linear infinite }
+  :is(#ci, .hit) .sign { flex: none; width: 15px; height: 15px; color: var(--ink-3) }
+  :is(#ci, .hit) .sign.ok { color: var(--live) }
+  :is(#ci, .hit) .sign.failed { color: var(--fail) }
+  :is(#ci, .hit) .sign:is(.needs, .pending) { color: var(--wait) }
+  :is(#ci, .hit) .sign.later { opacity: .6 }
+  :is(#ci, .hit) .sign.going { rotate: -90deg; color: var(--live) }
+  :is(#ci, .hit) .sign.going .arc { stroke-width: 2.4 }
+  :is(#ci, .hit) .sign.going.blind { animation: turn 1.2s linear infinite }
   #ci .lapse { display: grid; justify-items: end; gap: 6px; min-width: 0; color: var(--ink-2); font-size: 12.5px; text-align: right }
   #ci .lapse p b { color: var(--ink); font-size: 16px; font-weight: 620; letter-spacing: -.01em }
   #ci .lapse p span { margin-left: 5px; color: var(--ink-3); font-size: 13px }
@@ -265,7 +265,7 @@
   .menu #search-line:has(:focus-visible) { outline: 0 }
   #search-line input { position: static; flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 17px; opacity: 1; pointer-events: auto }
   #search-line input::placeholder { color: var(--ink-3) }
-  #search-found { max-height: min(56vh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--top) transparent }
+  #search-found { max-height: min(66vh, 680px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--top) transparent }
   #search-found:empty, #search-hint:empty { display: none }
   .hit { padding-block: 8px }
   .menu .hit.here { background: rgb(255 255 255 / .09) }
@@ -274,7 +274,10 @@
   .hit .words i { display: block; margin-top: 2px; overflow: hidden; color: var(--ink-3); font-size: 12.5px; font-style: normal; font-weight: 400; text-overflow: ellipsis; white-space: nowrap }
   .hit mark { background: none; color: #ff9a5a }
   .hit .words i b { margin-right: 8px; color: var(--ink-2); font-weight: 500 }
-  .hit small.mood { display: flex; align-items: center; gap: 6px }
+  .hit small:is(.mood, :has(svg)) { display: flex; align-items: center; gap: 6px }
+  .hit.said .words i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal }
+  .hit img { flex: none; width: 28px; height: 28px; border-radius: 8px; object-fit: cover }
+  .hit.rest { padding-left: 49px; color: var(--ink-2); font-size: 13.5px }
   #margot { padding: 0 5px }
   /* Alone and without a name, a dimmed mark would read as a disabled button. */
   #margot .tile { opacity: 1 }
@@ -750,7 +753,7 @@
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
     <nav aria-label="Views"><div><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a><a data-view="media">Media <span id="media-n"></span></a></div></nav>
     <p class="fresh" id="fresh" role="status"></p>
-    <div class="corner"><button id="search" popovertarget="search-menu" aria-haspopup="dialog" aria-label="Search the tasks"></button><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
+    <div class="corner"><button id="search" popovertarget="search-menu" aria-haspopup="dialog" aria-label="Search"></button><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
     <ul id="apps" aria-label="Start a task in a project"></ul>
     <div class="lives"><ul id="agents" aria-label="Local models in memory, agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
   </section>
@@ -772,9 +775,9 @@
   </form>
 </aside>
 <div id="workspace-menu" class="menu" popover role="dialog" aria-label="Workspaces"></div>
-<div id="search-menu" class="menu" popover role="dialog" aria-label="Search the tasks">
-  <label id="search-line"><input id="search-text" type="text" role="combobox" aria-expanded="true" aria-controls="search-found" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Search the tasks" aria-label="Words to look for"></label>
-  <div id="search-found" role="listbox" aria-label="Tasks found"></div>
+<div id="search-menu" class="menu" popover role="dialog" aria-label="Search">
+  <label id="search-line"><input id="search-text" type="text" role="combobox" aria-expanded="true" aria-controls="search-found" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Search everything" aria-label="Words to look for"></label>
+  <div id="search-found" role="listbox" aria-label="What was found"></div>
   <p class="hint" id="search-hint" role="status"></p>
 </div>
 <div id="pace-menu" class="menu" popover role="dialog" aria-label="Model and effort of the agents to open"></div>
@@ -856,7 +859,7 @@ for (const gone of ['pointerdown', 'focusout', 'keydown', 'wheel']) addEventList
 const WS = /*WORKSPACE*/ null;
 const url = (path) => `/${WS.id}${path}`;
 // Another account or a container of this computer reaches Margot's port too, without the key that `margot` brings this browser.
-const request = (path, more = {}) => fetch(url(path), { ...more, headers: { ...more.headers, 'X-Margot-Key': localStorage.getItem('margot:key') ?? '' } });
+const request = (path, more = {}, at = WS.id) => fetch(`/${at}${path}`, { ...more, headers: { ...more.headers, 'X-Margot-Key': localStorage.getItem('margot:key') ?? '' } });
 document.cookie = `workspace=${WS.id}; path=/; max-age=31536000; SameSite=Strict`;
 // What this browser remembers of a workspace.
 const memo = { get: (key, other) => JSON.parse(localStorage.getItem(`${WS.id}:${key}`)) ?? other, set: (key, value) => localStorage.setItem(`${WS.id}:${key}`, JSON.stringify(value)) };
@@ -1010,10 +1013,10 @@ function stage(p) {
   if (p.merged.commits) return 4;
   return 5;
 }
-function next(p) {
+function next(p, on = app(p.id)) {
   if (p.waiting.commits) return 'To merge';
   if (p.writing.files) return 'In progress';
-  if (p.merged.commits) return app(p.id).waits;
+  if (p.merged.commits) return on.waits;
   return p.online.published ? 'Up to date' : 'All merged';
 }
 const stop = (k, one, more) => el('span', 'stop', k ? el('span', 'pill', el('span', '', n.format(k), el('span', 'unit', ` ${k > 1 ? more : one}`))) : el('span', 'dot'));
@@ -1264,6 +1267,15 @@ function drawCi(c) {
   if (ciKnown) for (const row of rows) if (!ciKnown.has(row.dataset.run)) row.classList.add('changed');
   ciKnown = new Set(rows.map((row) => row.dataset.run));
   if (focused) $('ci').querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
+  lightRun();
+}
+// The run that the search found, which the view may not have read yet.
+let soughtRun = '';
+function lightRun() {
+  const row = soughtRun && $('ci').querySelector(`[data-run^="${soughtRun}:"]`);
+  if (!row) return;
+  soughtRun = '';
+  light(row);
 }
 // CI reads its own answer every five seconds while it is on screen, which spares the board's Git work.
 let ciTimer = 0;
@@ -1694,9 +1706,13 @@ function reveal(key) {
   shown = '';
   redraw();
   const card = document.querySelector(`.card[data-key="${CSS.escape(key)}"]`);
-  card.classList.add('changed');
-  card.scrollIntoView({ block: 'center', inline: 'nearest' });
-  card.querySelector('.agent')?.focus({ preventScroll: true });
+  light(card, card.querySelector('.agent'));
+}
+// Lights up what the search found, in sight and under the keyboard.
+function light(node, press = node.matches('a, button') ? node : node.querySelector('a, button')) {
+  node.classList.add('changed');
+  node.scrollIntoView({ block: 'center', inline: 'nearest' });
+  press?.focus({ preventScroll: true });
 }
 function kanban(s) {
   const now = JSON.stringify([s.kanban, s.cards, s.labels, s.pace, desk?.key, starting, [...shutting], Object.keys(s.closing).map((key) => [key, closerOf(s, key)]), Object.keys(s.renaming).map((key) => [key, renamerOf(s, key)]), Object.entries(s.linked).map(([key, id]) => [key, mood(s, id), s.agents.find((a) => a.id === id)?.since])]);
@@ -3426,18 +3442,55 @@ async function read() {
   clearTimeout(timer);
   timer = setTimeout(read, 10000);
 }
-// The search looks through the tasks of every workspace: a title, its project, its column, and what the tracker says of it.
+// The search looks through all that Margot shows, in every workspace, and opens what it finds where it is.
+const PARTS = { place: 'Workspaces', task: 'Tasks', talk: 'Conversations', media: 'Media', release: 'Releases', run: 'CI' };
+const VERDICTS = { needs: 'Needs you', going: 'Running', pending: 'Pending', queued: 'Queued', ok: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', skipped: 'Skipped' };
 const GLASS = '<circle cx="8" cy="8" r="4.6"/><path d="m11.5 11.5 3.3 3.3"/>';
 $('search').append(svg(GLASS, 'currentColor'), el('span', '', 'Search'), el('kbd', '', MAC ? '⌘K' : 'Ctrl K'));
-tip($('search'), 'Find a task in any workspace');
+tip($('search'), 'Find anything in any workspace');
 $('search-line').prepend(svg(GLASS, 'currentColor'));
 // Without capitals nor accents, letter for letter, so that a match keeps its place.
 const glyphs = (text) => [...text.normalize()];
 const plainly = (text) => glyphs(text).map((c) => c.normalize('NFD')[0].toLowerCase()[0]).join('');
-const HITS = 40;
-let tasks = [];
+const typed = () => plainly($('search-text').value).split(/\s+/).filter(Boolean);
+// How many lines a part shows, beside others and alone.
+const FEW = 5, HITS = 40;
+const known = new Map();  // The lines of each workspace, by its id.
+let heard = { words: '', said: {} };  // What the conversations say of the words typed.
 let hits = [];
 let chosen = 0;
+let whole = '';  // The part shown beyond its first lines.
+let hearing = 0;
+// What a workspace holds, a line for each thing: `head` is what names it, and `body` what its tracker or its commits say.
+function lines({ id: at, name, apps, labels, own, cards, agents, media, projects, runs }) {
+  const line = (part, id, project, title, aside, { also = '', says = '', ...more } = {}) => {
+    const on = apps[project] || app('');
+    return { part, id, in: at, where: name, on, title, aside, says, ...more, head: plainly([title, on.name, name, also].join(' ')), body: plainly(says) };
+  };
+  const feels = Object.fromEntries(agents.map((a) => [a.id, temper(a.status === 'off' ? null : a)]));
+  const first = ['wip', 'now', 'you', 'todo'];
+  const turn = (c) => first.indexOf(c.column) + 1 || 9;
+  const cardOf = (agent) => cards.find((c) => agent && c.agent === agent);
+  return [
+    ...[...cards].sort((a, b) => turn(a) - turn(b)).map((c) => {
+      const feel = feels[c.agent], column = labels[c.column] || COLUMNS[c.column];
+      return line('task', c.key, c.project, titled(c), feel ? MOODS[feel] : column, { feel, agent: c.agent, also: column, says: c.says });
+    }),
+    ...agents.map(({ id, app: project, name: title }) => {
+      const c = cardOf(id), feel = feels[id];
+      return line('talk', id, c ? c.project : id === own ? WS.own : project, c ? titled(c) : id === own ? apps[WS.own].name : title, MOODS[feel], { feel, agent: id, carded: !!c });
+    }),
+    ...media.map((m) => {
+      const c = cardOf(m.agent), from = c ? titled(c) : m.task;
+      return line('media', m.id, c ? c.project : m.project, m.title, brief(m.at), { also: from, under: from, video: m.kind === 'video' });
+    }),
+    ...projects.map((p) => line('release', p.id, p.id, apps[p.id].name, p.online.version || p.online.text, { also: p.online.version, under: next(p, apps[p.id]), says: [...p.merged.subjects, ...p.waiting.branches.map((b) => `${b.name}: ${b.subject}`), ...p.writing.places.map((w) => w.branch)].join('\n') })),
+    ...runs.map((r) => {
+      const kind = phase(r), from = `${r.workflow}${r.branch ? ` on ${r.branch}` : ''}`;
+      return line('run', r.id, r.project, r.title || from, `${VERDICTS[kind]} ${brief(r.ended ?? r.since)}`, { kind, also: `${from} ${VERDICTS[kind]}`, under: from });
+    }),
+  ];
+}
 function marked(text, words) {
   const all = plainly(text), lit = new Set();
   for (const word of words) for (let at = all.indexOf(word); at >= 0; at = all.indexOf(word, at + 1)) for (let k = 0; k < word.length; k++) lit.add(at + k);
@@ -3445,7 +3498,7 @@ function marked(text, words) {
   glyphs(text).forEach((c, k) => { if (!k || lit.has(k) !== lit.has(k - 1)) box.append(el(lit.has(k) ? 'mark' : 'span')); box.lastChild.append(c); });
   return box;
 }
-// The line of an entry that holds most of the words, from a little before the first.
+// The line of what it says that holds most of the words, from a little before the first.
 function excerpt({ says }, words) {
   const held = (line) => words.filter((word) => plainly(line).includes(word)).length;
   const line = says.split('\n').reduce((best, one) => (held(one) > held(best) ? one : best), '');
@@ -3453,32 +3506,85 @@ function excerpt({ says }, words) {
   const cut = glyphs(line).slice(from, from + 200).join('');
   return from ? `…${cut.replace(/^\S{0,28}\s/, '')}` : cut;
 }
-function hitRow(one, k, words) {
-  const said = one.agent ? { busy: 'busy', shell: 'shell', waiting: 'asks', '': 'off' }[one.status] ?? 'idle' : '';
-  const line = one.rank ? marked(excerpt(one, words), words) : '';
-  const b = el('button', `option hit ${k === chosen ? 'here' : ''}`, tile(one.on), el('span', 'words', marked(titled(one), words), el('i', '', el('b', '', one.on.name), line)), el('small', said ? `mood ${said}` : '', [one.in === WS.id ? '' : one.where, said ? MOODS[said] : one.at].filter(Boolean).join(', ')));
-  b.id = `hit-${k}`;
-  b.tabIndex = -1;
-  b.setAttribute('role', 'option');
-  b.setAttribute('aria-selected', k === chosen);
+const lacking = (one, words) => words.filter((word) => !one.head.includes(word));
+// A line that has every word, with its rank: those named by them come first, then those whose tracker or commits have them, then the conversations where they were said.
+function matched(one, words) {
+  const left = lacking(one, words);
+  if (!left.length) return one.carded ? null : { ...one, rank: 0 };  // Its card says it already.
+  if (left.every((word) => one.body.includes(word))) return { ...one, rank: 1 };
+  const said = one.part === 'talk' && heard.said[one.id];
+  // What was found for the former words stays until the server answers those of now, if it has them.
+  return said && (heard.words === words.join(' ') || left.every((word) => plainly(said.text).includes(word))) ? { ...one, rank: 2, said, says: said.text } : null;
+}
+function hitRow(one, words) {
+  const { part, on, said, feel, kind } = one;
+  const picture = part === 'media' && !one.video ? Object.assign(el('img'), { src: `/${one.in}/file/${one.id}`, alt: '' }) : face(on);
+  if (one.video) picture.firstChild.innerHTML = '<path d="M8 5.5v13l10.5-6.5z"/>';
+  const from = ['place', 'release'].includes(part) ? '' : el('b', '', on.name);
+  const under = one.rank ? marked(excerpt(one, words), words) : one.under ? marked(one.under, words) : '';
+  const aside = el('small', feel && !said ? `mood ${feel}` : '', kind ? sign(kind) : '', [one.in === WS.id ? '' : one.where, said ? brief(said.at) : one.aside].filter(Boolean).join(', '));
+  const b = el('button', `option hit ${said ? 'said' : ''}`, picture, el('span', 'words', marked(one.title, words), from || under ? el('i', '', from, said?.mine ? 'You: ' : '', under) : ''), aside);
   b.onclick = () => openHit(one);
-  b.onpointermove = () => { if (chosen !== k) light(k); };
   return b;
 }
-function light(k) {
-  chosen = Math.max(0, Math.min(k, $('search-found').children.length - 1));
-  [...$('search-found').children].forEach((b, at) => { b.classList.toggle('here', at === chosen); b.setAttribute('aria-selected', at === chosen); });
+// Draws the parts that hold something for the words typed.
+function seek() {
+  const words = typed();
+  const places = (now.all || WS.all).map((one) => ({ part: 'place', id: one.id, on: one, title: one.name, head: plainly(one.name), body: '' }));
+  const all = words.length ? [...places.filter((one) => one.id !== WS.id), ...places.toSorted((a, b) => (b.id === WS.id) - (a.id === WS.id)).flatMap((one) => known.get(one.id) ?? [])] : [];
+  const found = all.map((one) => matched(one, words)).filter(Boolean).sort((a, b) => a.rank - b.rank || (b.said?.at ?? 0) - (a.said?.at ?? 0));
+  const parts = Object.keys(PARTS).map((part) => [part, found.filter((one) => one.part === part)]).filter(([, some]) => some.length);
+  let over = 0;
+  hits = [];
+  $('search-found').replaceChildren(...parts.map(([part, some]) => {
+    const most = part === whole || parts.length === 1 ? HITS : FEW;
+    const first = some.length > most + 1 ? some.slice(0, most) : some;  // A line saying that one is left would take its place.
+    const left = some.length - first.length;
+    const rows = first.map((one) => hitRow(one, words));
+    hits.push(...first);
+    if (left && most === FEW) {
+      const rest = el('button', 'option hit rest', `Show ${left} more`);
+      rest.onclick = () => { const at = chosen; whole = part; seek(); pick(at); };
+      rows.push(rest);
+      hits.push({ part, id: '' });
+    } else over += left;
+    const box = el('div', '', el('p', '', PARTS[part]), ...rows);
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', PARTS[part]);
+    return box;
+  }));
+  $('search-found').querySelectorAll('.hit').forEach((b, k) => {
+    Object.assign(b, { id: `hit-${k}`, tabIndex: -1, onpointermove: () => { if (chosen !== k) pick(k); } });
+    b.setAttribute('role', 'option');
+  });
+  pick(0);
+  $('search-hint').textContent = !words.length ? 'Tasks, conversations, media, releases and CI, in every workspace.' : over ? `And ${over} more: add a word.` : parts.length ? '' : heard.words === words.join(' ') ? 'Nothing says that.' : 'Looking through the conversations…';
+}
+function pick(k) {
+  chosen = Math.max(0, Math.min(k, hits.length - 1));
+  $('search-found').querySelectorAll('.hit').forEach((b, at) => { b.classList.toggle('here', at === chosen); b.setAttribute('aria-selected', at === chosen); });
   $('search-text').setAttribute('aria-activedescendant', hits.length ? `hit-${chosen}` : '');
 }
-// The tasks whose title has every word come first, in the order of `tasks`.
-function seek() {
-  const words = plainly($('search-text').value).split(/\s+/).filter(Boolean);
-  hits = words.length ? tasks.map((one) => ({ ...one, rank: words.every((word) => one.head.includes(word)) ? 0 : words.every((word) => one.head.includes(word) || one.body.includes(word)) ? 1 : 2 })).filter((one) => one.rank < 2).sort((a, b) => a.rank - b.rank) : [];
-  chosen = 0;
-  $('search-found').replaceChildren(...hits.slice(0, HITS).map((one, k) => hitRow(one, k, words)));
-  $('search-found').scrollTop = 0;
-  light(0);
-  $('search-hint').textContent = !words.length ? 'Titles, projects and what the trackers say, in every workspace.' : !hits.length ? 'No task says that.' : hits.length > HITS ? `And ${hits.length - HITS} more: add a word.` : '';
+// Draws them again once more is known: the line chosen stays so, and the list where it was.
+function reseek() {
+  const was = chosen && hits[chosen], { scrollTop } = $('search-found');
+  seek();
+  if (was) pick(hits.findIndex((one) => one.part === was.part && one.id === was.id && one.in === was.in));
+  $('search-found').scrollTop = scrollTop;
+}
+// The server looks through the conversations, once the typing rests, for the words that do not name them.
+function listenFor() {
+  clearTimeout(hearing);
+  const words = typed();
+  if (!words.length) return;
+  hearing = setTimeout(async () => {
+    const agents = Object.fromEntries([...known.values()].flat().filter((one) => one.part === 'talk').map((one) => [one.id, lacking(one, words)]).filter(([, left]) => left.length));
+    const r = await post('/search/said', { agents }).catch(() => null);
+    const said = r?.ok ? await r.json() : {};
+    if (typed().join(' ') !== words.join(' ')) return;
+    heard = { words: words.join(' '), said };
+    reseek();
+  }, 120);
 }
 async function openSearch() {
   if (!now || $('setup').matches(':popover-open')) return;
@@ -3486,35 +3592,52 @@ async function openSearch() {
   $('search-text').focus();
   $('search-text').select();
   seek();
-  const r = await request('/search.json').catch(() => null);
-  if (!r?.ok) { $('search-hint').textContent = 'Margot did not answer.'; return; }
-  const first = ['wip', 'now', 'you', 'todo'];
-  const place = (one) => [one.in !== WS.id, first.indexOf(one.column) + 1 || 9];
-  tasks = (await r.json()).flatMap(({ id, name, apps, labels, cards }) => cards.map((one) => {
-    const on = apps[one.project] || app(''), at = labels[one.column] || COLUMNS[one.column];
-    return { ...one, in: id, where: name, on, at, head: plainly([titled(one), on.name, name, at].join(' ')), body: plainly(one.says) };
-  })).sort((a, b) => place(a)[0] - place(b)[0] || place(a)[1] - place(b)[1]);
-  seek();
+  // Each workspace answers for itself, as one that no page shows takes seconds to read its releases.
+  await Promise.all((now.all || WS.all).map(async ({ id }) => {
+    const r = await request('/search.json', {}, id).catch(() => null);
+    if (!r?.ok) { if (id === WS.id) $('search-hint').textContent = 'Margot did not answer.'; return; }
+    known.set(id, lines(await r.json()));
+    reseek();
+    listenFor();
+  }));
 }
-// One with an agent opens it, and any other shows where it is, in its own workspace.
+// Another workspace opens on what was found there: an agent by its address, anything else once the page has read its state.
 function openHit(one) {
   $('search-menu').hidePopover();
-  if (one.in !== WS.id) {
-    if (!one.agent) sessionStorage.setItem(`/${one.in}/sought`, one.key);
-    return location.assign(`/${one.in}/tasks${one.agent ? `/${one.agent}` : ''}`);
+  if (one.part === 'place') return location.assign(`/${one.id}`);
+  if (one.in === WS.id) return land(one);
+  if (one.agent) return location.assign(`/${one.in}/tasks/${one.agent}`);
+  sessionStorage.setItem(`/${one.in}/sought`, JSON.stringify({ part: one.part, id: one.id }));
+  return location.assign(`/${one.in}`);
+}
+// Shows what the search found: an agent in its panel, a task on the board, an image or a video over the window, a project or a run in its view.
+function land({ part, id }) {
+  if (part === 'talk') return show({ key: keyOn(now, { id }), id });
+  if (part === 'task' && !now.linked[id]) return reveal(id);
+  if (part === 'task') { go('tasks'); return show({ key: id }); }
+  if (TOUCH && desk) hide();
+  go({ media: 'media', release: 'releases', run: 'ci' }[part]);
+  if (part === 'media') {
+    const a = [...$('media').querySelectorAll('a')].find((one) => one.pathname === url(`/file/${id}`));
+    if (!a) return say('it has left Media');
+    a.scrollIntoView({ block: 'center' });
+    look(a);
   }
-  if (!now.linked[one.key]) return reveal(one.key);
-  go('tasks');
-  return show({ key: one.key });
+  if (part === 'release') {
+    open.add(id);
+    redraw();
+    light($('themes').querySelector(`[data-id="${id}"]`).parentNode);
+  }
+  if (part === 'run') { soughtRun = id; lightRun(); }
 }
 // Opened by hand, as a phone brings its keyboard only for a field that the press itself focuses.
 $('search').onclick = (e) => { e.preventDefault(); if ($('search-menu').matches(':popover-open')) $('search-menu').hidePopover(); else openSearch(); };
-$('search-text').oninput = seek;
+$('search-text').oninput = () => { whole = ''; seek(); $('search-found').scrollTop = 0; listenFor(); };
 $('search-text').onkeydown = (e) => {
   if (e.isComposing) return;
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  if (step) { e.preventDefault(); light(chosen + step); $('search-found').children[chosen]?.scrollIntoView({ block: 'nearest' }); }
-  if (e.key === 'Enter' && hits.length) { e.preventDefault(); openHit(hits[chosen]); }
+  if (step) { e.preventDefault(); pick(chosen + step); $(`hit-${chosen}`)?.scrollIntoView({ block: 'nearest' }); }
+  if (e.key === 'Enter') { e.preventDefault(); $(`hit-${chosen}`)?.click(); }
 };
 // Off the Mac, Ctrl+K is the terminal's own while the keyboard is there.
 addEventListener('keydown', (e) => {
@@ -3580,10 +3703,10 @@ const [, asked] = addressed();
 read().then(async () => {
   const was = JSON.parse(sessionStorage.getItem(url('/agent')));
   const id = asked || was && (now?.linked[was.key] ?? was.id);
-  // A card that the search of another workspace found.
-  const found = sessionStorage.getItem(url('/sought'));
+  // What the search of another workspace found here.
+  const found = JSON.parse(sessionStorage.getItem(url('/sought')));
   sessionStorage.removeItem(url('/sought'));
-  if (found && now && !asked) reveal(found); else if (id) { history.replaceState(history.state, '', address($('board').dataset.view, id)); await reopen(id); } else if (was) await show(was);
+  if (found && now && !asked) land(found); else if (id) { history.replaceState(history.state, '', address($('board').dataset.view, id)); await reopen(id); } else if (was) await show(was);
   if (now && (!TOUCH && !localStorage.getItem('margot:setup') || Object.keys(now.choices.model).every((id) => now.choices.off[id]))) openSetup();
 }); setInterval(() => { fresh(); aging(); timing(); }, 1000);
 document.addEventListener('visibilitychange', () => { read(); readCi(); if (!document.hidden) onScreen?.again(); else if (TOUCH) listening?.stop(); });

@@ -15,6 +15,7 @@ import limits
 import register
 import repository
 import setup
+import talk
 import terminal
 
 SESSIONS = Path.home() / ".claude" / "sessions"
@@ -32,6 +33,8 @@ NAME_MAX, LABEL_MAX, TEXT_MAX = 60, 40, 500
 CLOSE_EFFORT = "medium"
 CLOSE_STARTS_S = 20
 FRESH_S = 4
+# How old the releases and the runs that the search looks through may be.
+SEARCH_S = 60
 # Without it, an agent notes each part, finding and check of its task as another task.
 WHOLE = "Carry this task through to its end yourself: its parts, its fixes, its checks and whatever you find on its subject are your own steps, never new tasks. Stop only for what you cannot do yourself, a go, a decision or an action of the owner's or an outside wait, and leave all of it in a single entry: this task's own, or one that starts with its subject."
 
@@ -249,16 +252,27 @@ class Workspace:
         """The CI of the repositories on GitHub: every run under way with its jobs, the last ones over, and the self-hosted runners."""
         with ThreadPoolExecutor(8) as pool:
             found = list(pool.map(lambda spec: repository.ci(spec, self.path_of(spec)), self.repositories))
-        runs = [run for one in found for run in one["runs"]]
-        over = sorted((run for run in runs if run["ended"]), key=lambda run: -run["ended"])[: repository.FINISHED]
-        return {"going": [run for run in runs if not run["ended"]], "over": over, "runners": [host for one in found for host in one["runners"]]}
+        going, over = self.sort_runs([run for one in found for run in one["runs"]])
+        return {"going": going, "over": over, "runners": [host for one in found for host in one["runners"]]}
+
+    def sort_runs(self, runs):
+        """The runs under way, and the last ones over."""
+        return [run for run in runs if not run["ended"]], sorted((run for run in runs if run["ended"]), key=lambda run: -run["ended"])[: repository.FINISHED]
 
     def search(self):
-        """Every task in the order of its columns, with what its entry says, for the page to look through."""
+        """What the page's search looks through: the tasks with what their entries say, the agents, whose conversations are read meanwhile, the releases and the runs of the CI."""
+        if time.time() - self.fresh["at"] > SEARCH_S:
+            self.state()
         cards = self.read_cards([{"id": spec["id"], "backlog": repository.backlog(self.path_of(spec), whole=True)} for spec in self.repositories])
-        linked, status = self.read("agents.json"), {one["id"]: one["status"] for one in self.agents()}
-        found = [{"key": key, "column": name, "agent": linked.get(key), "status": status.get(linked.get(key), ""), **{one: cards[key].get(one, "") for one in ("project", "text", "subject", "says")}} for name, keys in self.kanban(cards).items() for key in keys]
-        return {"id": self.id, "name": self.name, "apps": self.page()["apps"], "labels": self.read_labels(), "cards": found}
+        linked, agents = self.read("agents.json"), [one for one in self.agents() if one["id"]]
+        off = {agent for key, agent in linked.items() if key in cards or key == SELF} - {one["id"] for one in agents}
+        agents += [{"id": one, "app": "", "name": "", "status": "off"} for one in off]
+        threading.Thread(target=talk.follow, args=(self.root, [one["id"] for one in agents]), daemon=True).start()
+        found = [{"key": key, "column": name, "agent": linked.get(key), **{one: cards[key].get(one, "") for one in ("project", "text", "subject", "says")}} for name, keys in self.kanban(cards).items() for key in keys]
+        # The page shows the releases and the CI of a workspace that has themes.
+        shown = {id for theme in self.page()["themes"] for id in theme["projects"]}
+        going, over = self.sort_runs([run for spec in self.repositories if shown for run in repository.recent(spec, self.path_of(spec))])
+        return {"id": self.id, "name": self.name, "apps": self.page()["apps"], "labels": self.read_labels(), "own": linked.get(SELF), "cards": found, "agents": agents, "projects": [one for one in self.fresh["projects"] if one["id"] in shown], "runs": going + over}
 
     # What the owner does to the tasks
 

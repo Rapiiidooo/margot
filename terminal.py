@@ -124,6 +124,11 @@ def exists(root, agent):
     return any(one.get("id") == agent for one in json.loads(claude(root, "agents", "--json", "--all")))
 
 
+def conversations(root):
+    """The conversation that each agent of Claude Code holds now, stopped or not, by the agent."""
+    return {one["id"]: one["sessionId"] for one in json.loads(claude(root, "agents", "--json", "--all")) if one.get("id") and one.get("sessionId")}
+
+
 def stop(root, agent):
     claude(root, "stop", agent)
 

@@ -23,6 +23,7 @@ import media
 import phone
 import register
 import setup
+import talk
 import terminal
 from workspace import Workspace, load
 
@@ -226,6 +227,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "workspace/new":
                 made = create(asked["name"])
                 return self.answer(json.dumps({"id": made}).encode(), "application/json") if made else self.answer(b"A workspace already has that name, or it has no letter or digit.", "text/plain; charset=utf-8", 409)
+            if path == "search/said":
+                return self.answer(json.dumps(talk.find(asked["agents"])).encode(), "application/json")
             if path == "screen":
                 return self.show(at, asked["agent"], asked["cols"], asked["rows"], asked.get("screen"), asked.get("at", 0), asked.get("used"))
             if path == "trust":
@@ -339,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
         if at and path == "ci.json":
             return self.answer(json.dumps(at.ci()).encode(), "application/json")
         if at and path == "search.json":
-            return self.answer(json.dumps([one.search() for one in WORKSPACES.values()]).encode(), "application/json")
+            return self.answer(json.dumps({**at.search(), "media": media.listed(at.id)}).encode(), "application/json")
         if at and path.startswith("file/"):
             found = media.find(at.id, path.removeprefix("file/"))
             return self.send_file(*found) if found else self.send_error(404)

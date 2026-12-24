@@ -261,6 +261,32 @@ def runners(repo):
     return tagged(repo, "repos/{owner}/{repo}/actions/runners?per_page=100", lambda body: [runner(one) for one in body.get("runners", [])], RUNNERS_EVERY_S) or []
 
 
+def listed(spec, one, names):
+    """A run as the page names it, without its jobs."""
+    return {
+        "project": spec["id"],
+        "id": one["id"],
+        "workflow": names.get(one["workflow_id"]) or one.get("name") or "Workflow",
+        "branch": one.get("head_branch") or "",
+        "event": one.get("event") or "",
+        "title": title(one),
+        "status": one["status"],
+        "conclusion": one.get("conclusion"),
+        "number": one.get("run_number"),
+        "attempt": one.get("run_attempt") or 1,
+        "since": since(one),
+        "ended": stamp(one["updated_at"]) if one["status"] == "completed" else None,
+        "url": one["html_url"],
+    }
+
+
+def recent(spec, repo):
+    """The runs of a repository that `ci` gives, without their jobs, from what GitHub said last."""
+    found, names = workflow_runs(repo), workflow_names(repo, wait=0)
+    over = [one for one in found if one.get("status") == "completed"][:FINISHED]
+    return [listed(spec, one, names) for one in found if one.get("status") in UNDER_WAY] + [listed(spec, one, names) for one in over]
+
+
 def ci(spec, repo):
     """The CI of a repository on GitHub: its runs under way with their jobs, its last runs over, the jobs of those that failed, and its self-hosted runners."""
     found = workflow_runs(repo)
@@ -277,22 +303,7 @@ def ci(spec, repo):
     spans, names, shown = took(found), names.result(), {one["id"] for one in shown}
     runs = []
     for one in going + over:
-        run = {
-            "project": spec["id"],
-            "id": one["id"],
-            "workflow": names.get(one["workflow_id"]) or one.get("name") or "Workflow",
-            "branch": one.get("head_branch") or "",
-            "event": one.get("event") or "",
-            "title": title(one),
-            "status": one["status"],
-            "conclusion": one.get("conclusion"),
-            "number": one.get("run_number"),
-            "attempt": one.get("run_attempt") or 1,
-            "since": since(one),
-            "ended": stamp(one["updated_at"]) if one["status"] == "completed" else None,
-            "usual": usual(spans, one),
-            "url": one["html_url"],
-        }
+        run = {**listed(spec, one, names), "usual": usual(spans, one)}
         if one["id"] in shown:
             times = job_times(wins.get(one["id"], []), jobs_of)
             run["jobs"] = [{**each, "usual": times.get(each["name"])} for each in jobs_of[one["id"]]]

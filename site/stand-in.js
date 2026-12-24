@@ -38,6 +38,8 @@
     if (one.doing) lines.push('', `${orange(`${STARS[Math.floor(Date.now() / 120) % STARS.length]} ${one.doing.name}…`)} ${dim(`(${spent(one.doing.from)} · esc to interrupt)`)}`);
     return lines;
   }
+  // The last line of a conversation that has all these words, as the search asks for it.
+  const lastOf = (id, words) => (talks.has(id) ? linesOf(talks.get(id), 400) : []).map((line) => line.replace(/\x1b\[[\d;]*m/g, '').trim()).findLast((line) => words.every((word) => line.toLowerCase().includes(word)));
   const QUESTION = ['Yes', 'Yes, and don\'t ask again for ./gradlew commands', 'No, and tell Claude what to do differently'];
   function foot(one, cols) {
     if (!one.question) return prompt(cols, one.typed);
@@ -238,10 +240,11 @@
     if (path === 'state.json') { goOn(); return json({ ...db, at: now() }); }
     if (path === 'ci.json') { goOn(); return json(ci); }
     if (path === 'setup.json') return json(SETUP);
-    if (path === 'search.json') return json([{ id: WS.id, name: WS.name, apps: WS.apps, labels: db.labels, cards: Object.entries(db.kanban).flatMap(([column, keys]) => keys.map((key) => ({ key, column, agent: db.linked[key], status: agentOf(db.linked[key])?.status ?? '', ...db.cards[key], says: '' }))) }]);
+    if (path === 'search.json') return json({ id: WS.id, name: WS.name, apps: WS.apps, labels: db.labels, own: db.linked[WS.own], cards: Object.entries(db.kanban).flatMap(([column, keys]) => keys.map((key) => ({ key, column, agent: db.linked[key], ...db.cards[key], says: '' }))), agents: db.agents, media: db.media, projects: db.projects, runs: [...ci.going, ...ci.over] });
     if (path === 'screen/file') return json({ path: `/tmp/margot/${decodeURIComponent(headers['X-Name'])}` });
     if (path === 'dictate/audio') return plain('');
     const asks = body ? JSON.parse(body) : {};
+    if (path === 'search/said') return json(Object.fromEntries(Object.entries(asks.agents).flatMap(([id, words]) => { const line = lastOf(id, words); return line ? [[id, { at: agentOf(id)?.since ?? now(), mine: line.startsWith('❯'), text: line.replace(/^[❯⏺⎿\s]+/, '') }]] : []; })));
     if (path === 'screen') return screen(asks, signal);
     if (path === 'setup/run') return refuse();
     if (path === 'dictate') return dictate(signal);
