@@ -12,21 +12,22 @@ margot new "Work"            # makes a workspace in workspaces/, or in the folde
 margot add <folder>          # takes a folder that has a workspace.json
 margot show <file> "Title"   # puts an image or a video in the page's Media tab, for an agent that has one to show
 margot restart               # after an edit of Margot or of a workspace.json: the open pages reload by themselves
-margot stop                  # stops it, the agents going on
+margot stop                  # stops it, the agents going on, and margot start starts it again
 margot key                   # prints a code for ten minutes, which a browser new to the page asks for
-margot phone [name]          # puts the page on your phone, through Tailscale, and margot phone off takes it back
+margot phone [name] [colour] # puts the page on your phone, through Tailscale, and margot phone off takes it back
 ```
 
-`margot.py` serves the pages on this computer alone, `key.py` keeps the key that opens them, `phone.py` takes them to the owner's phone, `workspace.py` holds the tasks and the agents of one, `talk.py` finds what was said to them, `setup.py` knows what the agents need on this computer, `catalog.py` the local models worth one and `limits.py` what is left of the week on each plan, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, `media.py` keeps the images and the videos that agents show, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
+`margot.py` serves the pages on this computer alone, `key.py` keeps the key that opens them, `phone.py` takes them to the owner's phone, by the code that `qr.py` draws, `workspace.py` holds the tasks and the agents of one, `talk.py` finds what was said to them, `setup.py` knows what the agents need on this computer, `catalog.py` the local models worth one and `limits.py` what is left of the week on each plan, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, `media.py` keeps the images and the videos that agents show, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
 
 ## Install
 
-Margot runs on macOS and Linux, with Python 3.11 or later and Git. Clone this repository, then link its `margot` into a folder of your `PATH`:
+Margot runs on macOS and Linux, with Python 3.11 or later and Git:
 
 ```bash
-ln -s "$PWD/margot" ~/.local/bin/margot   # from the clone
-margot
+curl -fsSL https://margot.life/install.sh | bash   # in ~/margot, or in $MARGOT_HOME; the same line updates the one you have
 ```
+
+By hand, clone this repository and link its `margot` into a folder of your `PATH`, as `site/install.sh` does. A computer without a screen, such as a server, is set up from a phone: see [Phone](#phone).
 
 Its agents run in Claude Code, Codex or Antigravity, which the setup installs and signs in to; Codex and Antigravity also need tmux. The CI and Releases tabs read GitHub through `gh`, signed in. Ollama, for local models, is optional.
 
@@ -134,13 +135,17 @@ The square with a plus in the panel makes a task of the conversation shown: its 
 ## Phone
 
 ```bash
-brew install --cask tailscale-app   # on a Mac; https://tailscale.com/download has the others
-margot phone mac                    # mac: the name this computer takes in Tailscale
-margot phone off                    # back to this computer alone
+brew install --cask tailscale-app                  # on a Mac
+curl -fsSL https://tailscale.com/install.sh | sh   # on Linux, then once: sudo tailscale set --operator=$USER
+margot phone mac                                   # mac: the name this computer takes in Tailscale
+margot phone off                                   # back to this computer alone
 ```
 
-Tailscale runs on the computer and on the phone, signed in to one account. `margot phone` prints the page's address, with its QR code on a Mac: open it on the phone, then add it to the home screen. The computer stays on, awake and running Margot.
+Tailscale runs on the computer and on the phone, signed in to one account. `margot phone` prints the page's address and its QR code: open it on the phone, then add it to the home screen. The computer stays on, awake and running Margot.
 
+- Several computers stand side by side on the phone, each with its own icon and its own key. One without a screen takes its name in Tailscale there, and a colour other than the logo's: `margot phone work blue` chooses both, among orange, blue, graphite and green, for any computer.
+- The setup works from the phone, for a server that nobody sits at: a button opens the page where a tool signs in, and a field takes the code that this page gives. The terminal waits ten minutes for a phone that has gone to that page.
+- On a Linux computer without a screen, `margot phone` adds a line to the crontab that starts Margot with it, and `margot phone off` removes it.
 - Tailscale carries the page between the owner's devices, encrypted, and names who asks for it. Margot answers only the login that ran `margot phone`, at the address it was given, both kept in `phone.json` beside the list of workspaces: anyone else gets a 403, and nothing is on the internet. The phone also gives the code that `margot phone` prints, once in its browser, which the QR code does, and once on the home screen, which keeps its own key.
 - The address has a certificate, and certificates are public: give the computer a name that says nothing. Run `margot phone` again once its name or its account changes.
 - An agent fills the screen, a finger scrolls it, its icon goes to another one, and going back closes it. Under it, a message is typed, or dictated to its microphone, beside the keys that a phone's keyboard lacks or keeps for the message. The message goes to the prompt as a paste, and Enter follows only once the prompt shows it, so that a question never takes it for its answer: one that has a line to write on holds it there, until Enter.

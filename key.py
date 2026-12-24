@@ -116,17 +116,19 @@ def shown(code):
 
 def bring(address, path=""):
     """Opens the page in the owner's browser. On a Mac, a file that only they read brings the code, as an address shows it in the list of processes; elsewhere, a browser may not be let into that file, so they type it."""
+    if not setup.has_screen():
+        return print("Margot runs on this computer, which has no screen to show it: margot phone puts it on your phone.")
     code = ask(address)
     if sys.platform != "darwin":
         print(f"A browser that is new to the page asks for this code: {shown(code)}")
-        return subprocess.run(["xdg-open", f"{address}/{path}"])
+        return subprocess.run(["xdg-open", f"{address}/{path}"]).returncode
     setup.keep_secret(ENTRY, f'{HEAD}<form method="post" action="{html.escape(address)}{DOOR}"><input type="hidden" name="code" value="{code}"><input type="hidden" name="to" value="{html.escape(inner(f"/{path}"))}"></form><script>document.forms[0].submit()</script>\n')
     browser = subprocess.run(["osascript", "-l", "JavaScript", "-e", BROWSER], capture_output=True, text=True).stdout.strip()
-    return subprocess.run(["open", *(["-a", browser] if browser else []), str(ENTRY)])
+    return subprocess.run(["open", *(["-a", browser] if browser else []), str(ENTRY)]).returncode
 
 
 if __name__ == "__main__":
     verb, *rest = sys.argv[1:]
     if verb == "bring":
-        sys.exit(bring(*rest).returncode)
+        sys.exit(bring(*rest))
     print(f"{shown(ask(*rest))}, for ten minutes")

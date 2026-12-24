@@ -473,7 +473,7 @@ def reap(left):
 
 if __name__ == "__main__":
     if not WORKSPACES:
-        if REGISTER.exists() and json.loads(REGISTER.read_text()):
+        if any(Path(one).is_dir() for one in (json.loads(REGISTER.read_text()) if REGISTER.exists() else [])):
             sys.exit("Margot opened none of its workspaces: the lines above say why.")
         create(FIRST)
     try:

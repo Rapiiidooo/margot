@@ -1,12 +1,13 @@
 #!/bin/bash
 # margot [workspace]           opens Margot, and starts it when it isn't running
+# margot start                 only starts it
 # margot restart               takes an edit of Margot or of a workspace.json, the open pages reloading by themselves
 # margot stop                  stops it, the agents going on
 # margot key                   prints a code for ten minutes, which a browser new to the page asks for
 # margot new <name> [folder]   makes a workspace, in workspaces/ without a folder
 # margot add <folder>          takes a folder that has a workspace.json
 # margot show <file> [title]   puts an image or a video in the page's Media tab, for the owner to see
-# margot phone [name]          puts the page on your phone, through Tailscale, which may give this computer another name
+# margot phone [name] [colour] puts the page on your phone, through Tailscale, which may give this computer another name
 # margot phone off             takes it back to this computer alone
 set -uo pipefail
 dir=$(dirname "$(readlink -f "$0")")
@@ -21,8 +22,7 @@ running() { alive && curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$url/x
 start() {
   nohup python3 "$dir/margot.py" "$port" >/dev/null 2>"$dir/margot.log" &
   for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; running && return; done
-  echo "Margot did not start:"
-  tail -5 "$dir/margot.log"
+  { echo "Margot did not start:"; tail -5 "$dir/margot.log"; } >&2
   exit 1
 }
 
@@ -38,7 +38,20 @@ restart() {
   start
 }
 
+# A computer without a screen has nobody to start it again after a cut: it does so itself, with the variables of its owner's sessions.
+at_boot() {
+  [ "$(uname)" = Linux ] && command -v crontab >/dev/null || return 0
+  [ "$1" = off ] || [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
+  local was now line="@reboot bash -lc '\"$dir/margot\" start'"
+  was=$(crontab -l 2>/dev/null)
+  now=$([ -z "$was" ] || grep -vxF -- "$line" <<<"$was"; [ "$1" = off ] || echo "$line")
+  [ "$now" = "$was" ] || crontab - <<<"$now"
+}
+
 case "${1:-}" in
+  start)
+    running || start
+    ;;
   stop)
     stop && echo "Margot is stopped." || echo "Margot was not running."
     ;;
@@ -63,10 +76,11 @@ case "${1:-}" in
     python3 "$dir/phone.py" "$verb" "$port" "${@:2}" || exit 1
     restart
     # Only now, as a Margot started before would let in whoever Tailscale brings.
-    [ "$verb" = off ] || python3 "$dir/phone.py" serve "$port"
+    [ "$verb" = off ] || python3 "$dir/phone.py" serve "$port" || exit 1
+    at_boot "$verb"
     ;;
   -*)
-    sed -n '2,10s/^# //p' "$0"
+    sed -n '2,11s/^# //p' "$0"
     exit 1
     ;;
   *)
