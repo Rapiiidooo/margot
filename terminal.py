@@ -178,7 +178,7 @@ class Screen:
                 data = b""
             with self.changed:
                 if not data:
-                    self.ended = True
+                    self.ended, self.left = True, time.time()
                     self.changed.notify_all()
                     return
                 self.drawn += data.replace(NUDGE, b"")

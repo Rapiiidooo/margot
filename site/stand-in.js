@@ -93,7 +93,7 @@
   }
   const REPLIES = [
     'This agent is made up, as its workspace is: the page is real, but nobody works behind it. On your computer, this panel is the real terminal of Claude Code, Codex or Antigravity.',
-    'Still made up. The real one is three commands away, at the end of this site.',
+    'Still made up. The real one is one command away, at the end of this site.',
   ];
   function reply(one, words) {
     one.blocks.push(heard(words));
@@ -248,7 +248,7 @@
     const asks = body ? JSON.parse(body) : {};
     if (path === 'search/said') return json(Object.fromEntries(Object.entries(asks.agents).flatMap(([id, words]) => { const line = lastOf(id, words); return line ? [[id, { at: agentOf(id)?.since ?? now(), mine: line.startsWith('❯'), text: line.replace(/^[❯⏺⎿\s]+/, '') }]] : []; })));
     if (path === 'screen') return screen(asks, signal);
-    if (path === 'setup/run') return refuse();
+    if (path === 'setup/run') return asks.screen ? new Response('', { status: 410 }) : refuse();
     if (path === 'dictate') return dictate(signal);
     if (path === 'dictate/stop') { hush?.(); return plain(''); }
     if (path === 'screen/close') return plain('');

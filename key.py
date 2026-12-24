@@ -32,6 +32,7 @@ STYLE = """<style>
   code { padding: 2px 6px; border-radius: 6px; background: #29292c; color: #fff; font-size: 14px; } form { display: flex; gap: 8px; }
   input, button { box-sizing: border-box; height: 46px; border: 0; border-radius: 12px; font: inherit; } button { padding: 0 20px; background: linear-gradient(135deg, #ff9a5a, #e5487f); color: #090909; font-weight: 600; cursor: pointer; }
   input { flex: 1; min-width: 0; padding: 0 14px; background: #19191b; color: #fff; font: 20px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; } :focus-visible { outline: 2px solid #f2716c; outline-offset: 2px; }
+  @media (pointer: coarse) { body { place-content: start center; padding-top: 12vh; } }  /* above the keyboard */
 </style>"""
 _codes = {}
 

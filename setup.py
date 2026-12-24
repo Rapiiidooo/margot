@@ -21,8 +21,8 @@ import terminal
 
 TOOLS = {
     "claude": {"name": "Claude Code", "install": "curl -fsSL https://claude.ai/install.sh | bash", "signin": ["auth", "login"]},
-    "codex": {"name": "Codex", "install": "curl -fsSL https://chatgpt.com/codex/install.sh | sh", "signin": ["login"]},
-    "agy": {"name": "Antigravity", "install": "curl -fsSL https://antigravity.google/cli/install.sh | bash", "signin": ["login"]},
+    "codex": {"name": "Codex", "install": "curl -fsSL https://chatgpt.com/codex/install.sh | sh", "signin": ["login"], "signin_elsewhere": ["login", "--device-auth"]},
+    "agy": {"name": "Antigravity", "install": "curl -fsSL https://antigravity.google/cli/install.sh | bash", "signin": ["login"], "signin_elsewhere": ["login", "--no-browser"]},
 }
 SIGNED_IN = {"claude": ["auth", "status", "--json"], "codex": ["login", "status"], "agy": ["login", "--status"]}
 OLLAMA_INSTALL = "curl -fsSL https://ollama.com/install.sh | sh"
@@ -359,8 +359,8 @@ def settings(model):
     return {"model": name, "effort": "", "settings": str(file)}
 
 
-def command(tool, act, model=""):
-    """What a button of the setup runs in its terminal: an official installer, a sign-in or a model's download. None for anything else."""
+def command(tool, act, model="", elsewhere=False):
+    """What a button of the setup runs in its terminal: an official installer, a sign-in or a model's download. None for anything else. `elsewhere` says that the owner's browser is not on this computer, where Codex would wait for it."""
     if act == "install" and tool in TOOLS:
         return ["/bin/bash", "-c", TOOLS[tool]["install"]]
     if act == "install" and tool == "ollama":
@@ -368,7 +368,7 @@ def command(tool, act, model=""):
     if act == "install" and tool == "tmux" and installed("brew"):
         return [terminal.find("brew"), "install", "tmux"]
     if act == "signin" and tool in TOOLS and installed(tool):
-        return [terminal.find(tool), *TOOLS[tool]["signin"]]
+        return [terminal.find(tool), *(elsewhere and TOOLS[tool].get("signin_elsewhere") or TOOLS[tool]["signin"])]
     if act == "pull" and tool == "ollama" and MODEL_NAME.fullmatch(str(model)):
         return ["/bin/bash", "-c", PULL, "pull", model]
     return None
@@ -393,7 +393,9 @@ def status(fresh=True):
 
     return {
         "tools": [{"id": id, "name": one["name"], "state": states[id], "install": one["install"]} for id, one in TOOLS.items()],
+        "screen": has_screen(),
         "brew": installed("brew"),
+        "tmux": packaged("tmux"),
         "ollama": {**held, "install": OLLAMA_INSTALL, "device": room, "known": bool(catalogued["models"]), "looking": catalogued["looking"], "fits": bool(fit), "proposed": proposed, "uncensored": uncensored, "drawing": drawing},
         "providers": [{"id": one["id"], "name": one["name"], "url": one["url"], "models": one["models"], "key": bool(one.get("key"))} for one in providers()],
     }

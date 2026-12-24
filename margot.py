@@ -55,9 +55,9 @@ _screening = threading.Lock()
 def prune(name=None):
     """Closes the view named, and the views no page has read for a while or beyond the few kept."""
     with _screening:
-        # A page that lets a view go may still be read by it for a second. A setup's installer or download runs to its end, read or not.
+        # A page that lets a view go may still be read by it for a second. A setup's installer or download runs to its end, read or not, and what a setup said last waits for a phone that was away.
         idle = sorted((one for one in _screens.values() if not one.readers and one.id != name and (one.ended or not one.agent.startswith(("setup:install:", "setup:pull:")))), key=lambda one: one.left)
-        gone = [one for one in _screens.values() if one.id == name] + [one for one in idle if one.ended or time.time() - one.left > KEPT_S]
+        gone = [one for one in _screens.values() if one.id == name] + [one for one in idle if one.ended and not one.agent.startswith("setup:") or time.time() - one.left > KEPT_S]
         kept = [one for one in idle if one not in gone]
         gone += kept[: max(len(kept) - KEPT_VIEWS, 0)]
         for one in gone:
@@ -284,8 +284,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_screen(screen, 0)
 
     def run_setup(self, asked):
-        """Runs what a button of the setup asks, an installer, a sign-in or a download, in a terminal the page shows, or says why it does not."""
-        command = setup.command(asked["tool"], asked["act"], asked.get("model", ""))
+        """Runs what a button of the setup asks, an installer, a sign-in or a download, in a terminal the page shows, or says why it does not. A page that names the terminal it was cut from goes on there, or is told that it is over."""
+        if asked.get("screen"):
+            screen, start = _screens.get(asked["screen"]), int(asked.get("at", 0))
+            if not screen or screen.ended and start == screen.size:
+                return self.send_error(410)
+            screen.resize(asked["cols"], asked["rows"])
+            return self.send_screen(screen, start if screen.has(start) else screen.dropped)
+        command = setup.command(asked["tool"], asked["act"], asked.get("model", ""), elsewhere=self.is_passed() or not setup.has_screen())
         if not command:
             said = "That is not a model's name as Ollama's library writes one, such as qwen3.5:9b." if asked["act"] == "pull" else "Margot does not run that here."
             return self.answer(said.encode(), "text/plain; charset=utf-8", 409)
@@ -336,7 +342,9 @@ class Handler(BaseHTTPRequestHandler):
         if at and path == "state.json":
             return self.answer(state(at), "application/json")
         if at and path == "setup.json":
-            return self.answer(json.dumps(setup.status()).encode(), "application/json")
+            with _screening:
+                held = [one.id for one in _screens.values() if one.agent.startswith("setup:")]
+            return self.answer(json.dumps({**setup.status(), "held": held}).encode(), "application/json")
         if at and path == "ci.json":
             return self.answer(json.dumps(at.ci()).encode(), "application/json")
         if at and path == "search.json":
