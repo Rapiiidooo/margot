@@ -149,7 +149,7 @@
   }
   const orders = {
     add: ({ project, text: title, column }) => { const key = `${project}: ${title}`; if (db.cards[key] || !title) return false; db.cards[key] = { project, text: title, time: '', state: column, file: 'tasks.json', own: true }; put(key, column); return true; },
-    move: ({ key, column, before }) => { if (!db.cards[key]) return false; if (column !== 'wip' && db.linked[key]) drop(db.linked[key]); put(key, column, before); return true; },
+    move: ({ keys, column, before }) => { if (keys.some((key) => !db.cards[key])) return false; for (const key of keys) { if (column !== 'wip' && db.linked[key]) drop(db.linked[key]); put(key, column, before); } return true; },
     arrange: ({ columns }) => { db.kanban = Object.fromEntries(columns.map((id) => [id, db.kanban[id]])); return true; },
     rename: ({ column, label }) => { db.labels[column] = label; return true; },
     'column/sort': ({ column }) => {

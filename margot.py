@@ -188,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(404)
         actions = {
             "add": lambda a: at.add(a["project"], a["text"], a["column"]),
-            "move": lambda a: at.move(a["key"], a["column"], a.get("before")),
+            "move": lambda a: at.move(a["keys"], a["column"], a.get("before")),
             "arrange": lambda a: at.arrange(a["columns"]),
             "rename": lambda a: at.rename(a["column"], a["label"]),
             "column/add": lambda a: at.add_column(a["label"], a.get("restore"), a.get("after")),

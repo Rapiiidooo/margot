@@ -256,22 +256,24 @@ class Workspace:
             self.fresh["at"] = 0
         self.state()
         first = self.kanban(self.fresh["cards"])[column]
-        return self.move(key, column, next((one for one in first if one != key), None))
+        return self.move([key], column, next((one for one in first if one != key), None))
 
-    def move(self, key, column, before):
-        """Puts a card in `column`, ahead of the card `before` or last. False when the page showed a card that has gone."""
-        agent = self.read("agents.json").get(key)
-        # Out of progress, a card loses its conversation: the agent that takes it up later starts blank.
-        if agent and column != "wip" and key in self.fresh["cards"]:
-            self.close_agent(agent)
+    def move(self, keys, column, before):
+        """Puts cards in `column`, in this order, ahead of the card `before` or last. False when the page showed a card that has gone."""
+        linked = self.read("agents.json")
+        for key in keys:
+            # Out of progress, a card loses its conversation: the agent that takes it up later starts blank.
+            if key in linked and column != "wip" and key in self.fresh["cards"]:
+                self.close_agent(linked[key])
         with self.arranging:
             cards = self.fresh["cards"]
-            if key not in cards or column not in self.column_ids():
+            if any(key not in cards for key in keys) or column not in self.column_ids():
                 return False
             # A column the owner never arranged stays out of the file, so it keeps following its source.
-            columns = {name: [k for k in keys if k != key] for name, keys in self.read_moves(cards).items()}
-            target = columns[column] = [k for k in self.kanban(cards)[column] if k != key]
-            target.insert(target.index(before) if before in target else len(target), key)
+            columns = {name: [key for key in kept if key not in keys] for name, kept in self.read_moves(cards).items()}
+            target = columns[column] = [key for key in self.kanban(cards)[column] if key not in keys]
+            at = target.index(before) if before in target else len(target)
+            target[at:at] = keys
             self.save_kanban(columns, self.read_labels())
             return True
 

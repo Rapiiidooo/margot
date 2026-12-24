@@ -472,14 +472,23 @@
   .picks label:has(:checked) .tile { box-shadow: 0 0 0 2px var(--ring), 0 0 0 3.5px var(--ink) }
   .menu .picks label:has(:focus-visible) { outline: 0 }
   .picks label:has(:focus-visible) .tile { box-shadow: 0 0 0 2px var(--ring), 0 0 0 4px var(--you) }
-  .card small:has(.agent) { margin-top: 8px }
+  .card small:has(.agent, .unpile) { margin-top: 8px }
   .tools { position: absolute; top: 7px; right: 7px; display: flex; gap: 2px; padding-left: 22px; border-radius: 9px; background: linear-gradient(90deg, transparent, var(--high) 20px); opacity: 0 }
   .card:hover .tools, .tools:focus-within { opacity: 1 }
   .tools button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer }
-  .card.held { opacity: .4 }
-  .card.lifted { position: fixed; z-index: 3; scale: 1.03; box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 14px 40px rgb(0 0 0 / .65); pointer-events: none }
+  :is(.card, .pile).held { opacity: .4 }
+  :is(.card, .pile).lifted { position: fixed; z-index: 3; scale: 1.03; box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 14px 40px rgb(0 0 0 / .65); pointer-events: none }
   /* The browser would keep in place what the card leaves or joins, against the page that rolls. */
   body:has(> .lifted) :is(#room, .column ul) { overflow-anchor: none }
+  /* The cards of one subject pile up under its name, and a press lays them out below it. */
+  .pile { list-style: none; border-radius: 13px }
+  .pile-head { cursor: pointer }
+  .pile:not(.unpiled) { margin-bottom: 7px }
+  .pile:not(.unpiled) .pile-head { box-shadow: 0 1.5px 0 var(--card), 0 7px 0 -3px var(--high), 0 8.5px 0 -3px var(--card), 0 14px 0 -6px var(--high) }
+  .unpiled { grid-column: 1 / -1; background: var(--low) }
+  .unpiled .pile-head { background: none }
+  .unpiled .unpile svg { rotate: 180deg }
+  .column .pile ul { padding: 0 8px 8px; overflow: visible }
   .card.editing { box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
   .card.editing .tools { display: none }
   /* The projects take the place of the line under the title. */
@@ -497,8 +506,8 @@
   .column h2:hover button, .column button:focus-visible { opacity: 1 }
   /* Out of sight, the dots leave their room to the title. */
   @media (hover: hover) { .column h2:not(:hover, :focus-within) .dots:not(.open) { width: 0; margin-left: -6px; padding: 0 } }
-  .card .agent { display: flex; align-items: center; gap: 6px; height: 22px; margin-left: auto; padding: 0 9px 0 8px; border: 0; border-radius: 11px; background: rgb(255 255 255 / .08); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer }
-  .card .agent svg { width: 13px; height: 13px }
+  .card :is(.agent, .unpile) { display: flex; align-items: center; gap: 6px; height: 22px; margin-left: auto; padding: 0 9px 0 8px; border: 0; border-radius: 11px; background: rgb(255 255 255 / .08); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer }
+  .card :is(.agent, .unpile) svg { width: 13px; height: 13px }
   .card .agent:disabled { cursor: progress }
   .mood::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
   .mood.busy::before { animation: beat 1.4s ease-in-out infinite }
@@ -1261,6 +1270,8 @@ function more(p) {
   return el('div', 'more', ...(kids.length ? kids : ['Nothing is waiting here.']));
 }
 let held = null;
+// The pile of a card would be dragged in its place.
+const draggable = (li, can) => { for (const one of [li, li.closest('.pile')]) if (one) one.draggable = can; };
 let composing = null;
 let editing = null;
 // The projects a task may take, from `own`, the one it has, or for a new task from the one chosen last: a choice hands the keyboard back to `field`, the task's title.
@@ -1359,14 +1370,23 @@ const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map((
   const hover = (x, y) => {
     for (const c of columns) c.box.classList.toggle('over', c.box === box);
     if (folded.has(id)) return;
-    const wide = getComputedStyle(list).gridTemplateColumns.includes(' ');
-    const next = [...list.children].find((c) => {
+    // Over the column of its pile, a card only changes place in it.
+    const into = [...list.children].find((c) => c !== held && c.keys?.includes(held.dataset.key))?.lastChild ?? list;
+    const wide = getComputedStyle(into).gridTemplateColumns.includes(' ');
+    const next = [...into.children].find((c) => {
       const r = c.getBoundingClientRect();
       return c !== held && (wide ? y < r.top || (y < r.bottom && x < r.left + r.width / 2) : y < r.top + r.height / 2);
     }) || null;
-    if (held.parentNode !== list || held.nextElementSibling !== next) list.insertBefore(held, next);
+    if (held.parentNode !== into || held.nextElementSibling !== next) into.insertBefore(held, next);
   };
-  const drop = () => { const card = held; held = null; move(card.dataset.key, id, folded.has(id) ? null : card.nextElementSibling?.dataset.key ?? null); };
+  const drop = () => {
+    const shut = folded.has(id);
+    // A pile whose cards change places moves whole, to where it is, as they may stand apart in the column.
+    const one = shut ? held : held.parentNode.closest('.pile') ?? held;
+    const keys = one === held ? held.keys : [...one.lastChild.children].map((li) => li.dataset.key);
+    held = null;
+    move(keys, id, shut ? null : one.nextElementSibling?.dataset.key ?? null);
+  };
   box.ondragover = (e) => { if (!held) return; e.preventDefault(); hover(e.clientX, e.clientY); };
   box.ondrop = (e) => { if (!held) return; e.preventDefault(); drop(); };
   return { id, box, list, count, label, fold, hover, drop };
@@ -1435,12 +1455,12 @@ if (TOUCH) {
   const end = (dropped) => {
     clearTimeout(waiting);
     cancelAnimationFrame(rolling);
-    if (card) card.draggable = true;
+    if (card) draggable(card, true);
     if (copy) {
       copy.remove();
       card.classList.remove('held');
       for (const { box } of columns) box.classList.remove('over');
-      const moved = over && (over.list !== home.list || card.nextElementSibling !== home.next);
+      const moved = over && (!over.list.contains(home.list) || card.nextElementSibling !== home.next);
       if (dropped && moved) over.drop(); else { held = null; shown = ''; redraw(); }
     }
     card = copy = over = null;
@@ -1448,9 +1468,10 @@ if (TOUCH) {
   const finger = ({ touches: [one] }) => ({ x: one.clientX, y: one.clientY });
   board.addEventListener('touchstart', (e) => {
     end();
-    card = e.touches.length > 1 ? null : e.target.closest('.card[data-key]:not(.editing)');
+    const on = e.target.closest('.card[data-key], .pile');
+    card = e.touches.length > 1 || on?.matches('.editing') ? null : on;
     if (!card) return;
-    card.draggable = false;  // The browser's own drag would start too.
+    draggable(card, false);  // The browser's own drag would start too.
     from = at = finger(e);
     waiting = setTimeout(lift, LIFT_MS);
   }, { passive: true });
@@ -1559,14 +1580,15 @@ function edit(id, title, label) {
   input.onkeydown = (e) => { if (e.isComposing) return; if (e.key === 'Enter') close(true); if (e.key === 'Escape') close(false); };
   input.onblur = () => close(true);
 }
-const move = async (key, column, before) => {
+const move = async (keys, column, before) => {
+  const [key] = keys;  // A card with an agent moves alone.
   const agent = column !== 'wip' && now?.cards[key] && now.linked[key];
   if (agent) {
     if (!(await drops())) { shown = ''; return redraw(); }
     if (desk?.key === key) hide();
     unview(agent);
   }
-  return send('/move', { key, column, before });
+  return send('/move', { keys, column, before });
 };
 // A question before what the page cannot undo, with a box that stops it when `quiet` names one.
 function ask({ head, text, yes, quiet }) {
@@ -1609,6 +1631,26 @@ const HINTS = {
 const temper = (a) => (a ? { busy: 'busy', shell: 'shell', waiting: 'asks' }[a.status] || 'idle' : 'off');
 const mood = (s, id) => temper(s.agents.find((a) => a.id === id));
 const time = (text) => tip(el('time', '', text), 'Estimated work left, waits excluded');
+// A day of an estimate is eight hours.
+const MINUTES = { min: 1, h: 60, day: 480, days: 480 };
+function total(times) {
+  const all = times.reduce((sum, one) => { const [k, unit] = `${one}`.split(' '); return sum + k * (MINUTES[unit] ?? 0); }, 0);
+  const by = (unit) => +(all / unit).toFixed(1);
+  return !all ? '' : all < 60 ? `${all} min` : all < 480 ? `${by(60)} h` : many(by(480), 'day', 'days');
+}
+// A title's subject is what comes before its first comma, colon or parenthesis.
+const subjectOf = (text) => text.split(/\s?: |, | \(/)[0] || text;
+const detailOf = (text) => text.slice(subjectOf(text).length).replace(/^[\s:,]+/, '') || text;
+// The keys of a column by subject, each at the place of its first card. A card with an agent stands apart, as its state must show.
+function piles(s, id) {
+  const found = new Map();
+  for (const key of s.kanban[id]) {
+    const on = s.linked[key] ? key : subjectOf(s.cards[key].text).toLowerCase();
+    found.set(on, [...(found.get(on) ?? []), key]);
+  }
+  return [...found.values()];
+}
+const unpiled = new Set(memo.get('unpiled', []));
 function kanban(s) {
   const now = JSON.stringify([s.kanban, s.cards, s.labels, s.pace, desk?.key, starting, [...shutting], Object.keys(s.closing).map((key) => [key, closerOf(s, key)]), Object.keys(s.renaming).map((key) => [key, renamerOf(s, key)]), Object.entries(s.linked).map(([key, id]) => [key, mood(s, id), s.agents.find((a) => a.id === id)?.since])]);
   if (held || heldColumn || composing || editing || now === shown) return;
@@ -1621,9 +1663,18 @@ function kanban(s) {
   memo.set('columns', names.map((id) => [id, called[id]]));
   $('now-n').textContent = s.kanban.now?.length || '';
   tip($('now-n'), `Cards in ${called.now}`);
-  const focused = document.activeElement?.closest('.card')?.dataset.key;
+  const focused = document.activeElement?.closest('[data-key]')?.dataset.key;
   const role = document.activeElement?.classList[0];
-  const card = (key, column) => {
+  const carried = (li, keys, text) => {
+    li.keys = keys;
+    li.dataset.key = keys[0];
+    li.draggable = true;
+    // What a card of a pile does reaches the pile too.
+    li.ondragstart = (e) => { if (e.target !== li) return; held = li; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', text); requestAnimationFrame(() => li.classList.add('held')); };
+    li.ondragend = (e) => { if (e.target !== li) return; li.classList.remove('held'); for (const { box } of columns) box.classList.remove('over'); if (held) { held = null; shown = ''; read(); } };
+    return li;
+  };
+  const card = (key, column, within) => {
     const c = s.cards[key];
     const first = column === 'now' || column === 'wip';
     const done = el('button', 'done', svg(CHECK, 'currentColor'));
@@ -1635,10 +1686,11 @@ function kanban(s) {
       const to = s.kanban.now ? 'now' : 'wip';
       up.firstChild.setAttribute('width', 16);
       tip(up, `Move to ${called[to]}`);
-      up.onclick = () => move(key, to, null);
+      up.onclick = () => move([key], to, null);
     }
     const closer = closerOf(s, key);
-    const words = ['busy', 'asks'].includes(renamerOf(s, key)) ? s.renaming[key].text : c.text;
+    const title = ['busy', 'asks'].includes(renamerOf(s, key)) ? s.renaming[key].text : c.text;
+    const words = within ? detailOf(title) : title;
     const pen = el('button', 'rename', svg(PENCIL, 'currentColor'));
     pen.firstChild.setAttribute('width', 16);
     tip(pen, renameTip(c));
@@ -1647,26 +1699,37 @@ function kanban(s) {
     pen.onclick = () => reword(li, c);
     if (closer === 'busy') li.classList.add('closing');
     if (desk?.key === key) li.classList.add('open');
-    li.dataset.key = key;
     tip(li, c.file);
     const seen = closer ? s.closing[key]?.agent : s.linked[key];
     if (seen) {
       li.classList.add('linked');
       li.onclick = (e) => { if (!e.target.closest('button, .rewording')) { go('tasks'); show(closer ? { id: seen } : { key }); } };
     }
-    li.draggable = true;
-    li.ondragstart = (e) => { held = li; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.text); requestAnimationFrame(() => li.classList.add('held')); };
-    li.ondragend = () => { li.classList.remove('held'); for (const { box } of columns) box.classList.remove('over'); if (held) { held = null; shown = ''; read(); } };
-    return li;
+    return carried(li, [key], c.text);
+  };
+  const pile = (keys, column) => {
+    const all = keys.map((key) => s.cards[key]);
+    const name = subjectOf(all[0].text);
+    const on = name.toLowerCase();
+    // A card that asks the owner something is never left under its pile.
+    const open = unpiled.has(on) || keys.some((key) => [closerOf(s, key), renamerOf(s, key)].some((feel) => ['asks', 'left'].includes(feel)));
+    const where = [...new Set(all.map((c) => c.project))];
+    const left = total(all.map((c) => c.time));
+    const toggle = el('button', 'unpile', many(keys.length, 'task', 'tasks'), svg('<path d="m5 7 4 4 4-4"/>', 'currentColor'));
+    toggle.setAttribute('aria-expanded', open);
+    tip(toggle, open ? 'Pile them up under their subject' : 'Lay out the tasks of this subject');
+    const head = el('div', 'card pile-head', tile(app(where.length > 1 ? '' : where[0])), el('span', 'words', name, el('small', '', where.map((id) => app(id).name).join(', '), left ? time(left) : '', toggle)));
+    head.onclick = () => { unpiled[open ? 'delete' : 'add'](on); memo.set('unpiled', [...unpiled]); shown = ''; redraw(); };
+    return carried(el('li', `pile ${open ? 'unpiled' : ''}`, head, open ? el('ul', '', ...keys.map((key) => card(key, column, true))) : ''), keys, name);
   };
   for (const { id, list, count, label } of columns) {
     label.textContent = called[id];
     const at = list.scrollTop;
-    list.replaceChildren(...s.kanban[id].map((key) => card(key, id)));
+    list.replaceChildren(...piles(s, id).map((keys) => (keys.length > 1 ? pile(keys, id) : card(keys[0], id))));
     list.scrollTop = at;
     count.textContent = s.kanban[id].length || '';
   }
-  if (focused) document.querySelector(`.card[data-key="${CSS.escape(focused)}"] .${role}`)?.focus();
+  if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"] .${role}`)?.focus();
 }
 const CROSS = '<path d="m5 5 8 8M13 5l-8 8"/>';
 const BIN = '<path d="M3.5 5.2h11M7 5V3.4h4V5M5 5.2l.6 9.4h6.8l.6-9.4M7.7 8v4M10.3 8v4"/>';
@@ -1854,7 +1917,7 @@ function rewording(was, title, field, cls, done) {
 }
 function reword(li, c) {
   editing = li;
-  li.draggable = false;
+  draggable(li, false);
   rewording(c, li.querySelector(':scope > .words'), el('textarea', 'wording'), 'editing', () => { editing = null; shown = ''; });
 }
 function retitle() {
