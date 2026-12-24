@@ -122,18 +122,20 @@
   const take = (key) => { const at = known(key); if (at) at.splice(at.indexOf(key), 1); };
   const put = (key, column, before) => { take(key); const at = db.kanban[column]; const i = before ? at.indexOf(before) : -1; at.splice(i < 0 ? at.length : i, 0, key); db.cards[key].state = column; };
   const drop = (id) => { db.agents = db.agents.filter((one) => one.id !== id); for (const key of Object.keys(db.linked)) if (db.linked[key] === id) delete db.linked[key]; for (const view of talks.get(id)?.views ?? []) view.out.close(); talks.delete(id); };
+  // Takes cards off their agent, which goes when it has no other.
+  const unlink = (keys) => { for (const key of keys) { const id = db.linked[key]; delete db.linked[key]; if (id && !Object.values(db.linked).includes(id)) drop(id); } };
   let made = 0;
-  function hire(key, renew) {
-    const card = db.cards[key];
-    if (!card) return false;
+  function hire(keys, subject, renew) {
+    const [key] = keys, card = db.cards[key];
+    if (keys.some((one) => !db.cards[one])) return false;
     const kept = db.linked[key];
     if (kept && !renew && talks.has(kept)) { if (!agentOf(kept)) db.agents.push({ id: kept, key, app: card.project, name: card.text, status: 'idle', since: now() }); return true; }
-    if (kept) drop(kept);
-    const id = `new${++made}`;
-    db.agents.push({ id, key, app: card.project, name: card.text, status: 'idle', since: now() });
-    db.linked[key] = id;
-    put(key, 'wip', db.kanban.wip.find((one) => one !== key));
-    talk(id, [text(card.own ? 'I have my role and the title of the task. What do you want to do?' : 'I have read the task and its repository. Nothing is started: say go, and I begin.')]);
+    if (kept) { keys = Object.keys(db.linked).filter((one) => db.linked[one] === kept); drop(kept); }
+    const id = `new${++made}`, pile = keys.length > 1;
+    db.agents.push({ id, key, app: card.project, name: pile ? subject : card.text, status: 'idle', since: now() });
+    const before = db.kanban.wip.find((one) => !keys.includes(one));
+    for (const one of keys) { db.linked[one] = id; put(one, 'wip', before); }
+    talk(id, [text(pile ? `I have read these ${keys.length} tasks and their repositories. Nothing is started: say go, and I begin.` : card.own ? 'I have my role and the title of the task. What do you want to do?' : 'I have read the task and its repository. Nothing is started: say go, and I begin.')]);
     return true;
   }
   // Margot's own agent, which has no card.
@@ -151,7 +153,7 @@
   }
   const orders = {
     add: ({ project, text: title, column }) => { const key = `${project}: ${title}`; if (db.cards[key] || !title) return false; db.cards[key] = { project, text: title, time: '', state: column, file: 'tasks.json', own: true }; put(key, column); return true; },
-    move: ({ keys, column, before }) => { if (keys.some((key) => !db.cards[key])) return false; for (const key of keys) { if (column !== 'wip' && db.linked[key]) drop(db.linked[key]); put(key, column, before); } return true; },
+    move: ({ keys, column, before }) => { if (keys.some((key) => !db.cards[key])) return false; if (column !== 'wip') unlink(keys); for (const key of keys) put(key, column, before); return true; },
     arrange: ({ columns }) => { db.kanban = Object.fromEntries(columns.map((id) => [id, db.kanban[id]])); return true; },
     rename: ({ column, label }) => { db.labels[column] = label; return true; },
     'column/sort': ({ column }) => {
@@ -159,7 +161,7 @@
       db.kanban[column].sort((a, b) => rank(a) - rank(b));
       return true;
     },
-    close: ({ key }) => { if (db.linked[key]) drop(db.linked[key]); take(key); delete db.cards[key]; return true; },
+    close: ({ keys }) => { unlink(keys); for (const key of keys) { take(key); delete db.cards[key]; } return true; },
     'task/rename': ({ key, text: title, project }) => {
       const card = db.cards[key], to = `${project || card?.project}: ${title || card?.text}`;
       if (!card || to !== key && db.cards[to]) return false;
@@ -171,8 +173,8 @@
       db.renamed = { [key]: to };
       return true;
     },
-    'agent/open': ({ key }) => (key === WS.own ? own() : hire(key)),
-    'agent/renew': ({ key }) => (key === WS.own ? own() : hire(key, true)),
+    'agent/open': ({ keys, subject }) => (keys[0] === WS.own ? own() : hire(keys, subject)),
+    'agent/renew': ({ keys, subject }) => (keys[0] === WS.own ? own() : hire(keys, subject, true)),
     'agent/pace': ({ name, value }) => { db.pace[name] = value; return true; },
     'agent/stop': ({ agent }) => { db.agents = db.agents.filter((one) => one.id !== agent); return true; },
     'agent/close': ({ agent }) => { drop(agent); return true; },

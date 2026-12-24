@@ -37,6 +37,8 @@ FRESH_S = 4
 SEARCH_S = 60
 # Without it, an agent notes each part, finding and check of its task as another task.
 WHOLE = "Carry this task through to its end yourself: its parts, its fixes, its checks and whatever you find on its subject are your own steps, never new tasks. Stop only for what you cannot do yourself, a go, a decision or an action of the owner's or an outside wait, and leave all of it in a single entry: this task's own, or one that starts with its subject."
+# The same for an agent that has the tasks of a pile.
+WHOLE_PILE = "Carry these tasks through to their end yourself: their parts, their fixes, their checks and whatever you find on their subject are your own steps, never new tasks. Stop only for what you cannot do yourself, a go, a decision or an action of the owner's or an outside wait, and leave it in the entry of the task it belongs to."
 
 
 def efforts_of(model):
@@ -292,11 +294,10 @@ class Workspace:
 
     def move(self, keys, column, before):
         """Puts cards in `column`, in this order, ahead of the card `before` or last. False when the page showed a card that has gone."""
-        linked = self.read("agents.json")
-        for key in keys:
+        if column != "wip" and self.read("agents.json").keys() & set(keys):
             # Out of progress, a card loses its conversation: the agent that takes it up later starts blank.
-            if key in linked and column != "wip" and key in self.fresh["cards"]:
-                self.close_agent(linked[key])
+            with self.staffing:
+                self.unlink([key for key in keys if key in self.fresh["cards"]])
         with self.arranging:
             cards = self.fresh["cards"]
             if any(key not in cards for key in keys) or column not in self.column_ids():
@@ -340,24 +341,26 @@ class Workspace:
             self.save_kanban(self.read_moves(self.fresh["cards"]), {name: text for name, text in labels.items() if text})
             return True
 
-    def close(self, key):
-        """Closes a task and ends its conversation: a line of `notes.json` or `tasks.json` goes at once, and an agent clears the trackers of a repository. False when the page showed a card that has gone."""
+    def close(self, keys):
+        """Closes tasks and ends the conversation that has no other: a line of `notes.json` or `tasks.json` goes at once, and one agent clears the trackers of the repositories. False when the page showed a card that has gone."""
         with self.staffing:
-            card, closing = self.fresh["cards"].get(key), self.read("closing.json")
-            if not card:
+            cards, closing = self.fresh["cards"], self.read("closing.json")
+            if not keys or any(key not in cards for key in keys):
                 return False
-            if self.read("agents.json").get(key):
-                self.forget(self.read("agents.json")[key])
-            if not card["own"] and "base" in self.specs.get(card["project"], {}):
-                old = closing.get(key)
-                closing[key] = {"agent": self.start_closer(card), "at": int(time.time())}
+            self.unlink(keys)
+            tracked = [key for key in keys if not cards[key]["own"] and "base" in self.specs.get(cards[key]["project"], {})]
+            if tracked:
+                old = {closing[key]["agent"] for key in tracked if key in closing}
+                closing |= dict.fromkeys(tracked, {"agent": self.start_closer([cards[key] for key in tracked]), "at": int(time.time())})
                 self.save("closing.json", closing)
-                if old and self.is_live(old["agent"]):
-                    self.halt(old["agent"])
+                for agent in old - {one["agent"] for one in closing.values()}:
+                    if self.is_live(agent):
+                        self.halt(agent)
             for name, lines in (("notes.json", "you"), ("tasks.json", "tasks")):
-                if card["file"] == self.named(name):
+                gone = [(cards[key]["project"], cards[key]["text"]) for key in keys if cards[key]["file"] == self.named(name)]
+                if gone:
                     kept = json.loads((self.folder / name).read_text())
-                    kept[lines] = [one for one in kept[lines] if (one.get("project", ""), one.get("text", "")) != (card["project"], card["text"])]
+                    kept[lines] = [one for one in kept[lines] if (one.get("project", ""), one.get("text", "")) not in gone]
                     self.save(name, kept)
             self.fresh["at"] = 0
             return True
@@ -528,28 +531,45 @@ class Workspace:
                     raise
         return starter(pace)(folder, SELF, pace, role=role)
 
-    def start_on(self, card, pace):
-        """Opens the agent of a card: on a task the owner wrote, with its role alone, waiting for their first words; on any other, saying first where it stands."""
-        name = f"{card['project'] or 'all'}: {card['text'][:NAME_MAX]}"
-        if card["own"]:
+    def start_on(self, cards, subject, pace):
+        """Opens the agent of a card, or of the cards of a pile on `subject`: on tasks the owner wrote, with its role alone, waiting for their first words; on any other, saying first where they stand."""
+        project, listed, pile = self.shared(cards), self.listed(cards), len(cards) > 1
+        name = f"{project or 'all'}: {(subject if pile else cards[0]['text'])[:NAME_MAX]}"
+        if all(card["own"] for card in cards):
             # Gemini takes no instruction of ours, but reads the AGENTS.md of the folder it starts in. The others start where the owner already trusts them.
-            folder = self.path_of(self.specs.get(card["project"], {}))
+            folder = self.path_of(self.specs.get(project, {}))
             if folder.is_relative_to(self.root) and not pace["model"].startswith("gemini-"):
                 folder = self.root
-            role = f"""You are the agent of the task "{card["text"]}", which the owner opens from the {self.name} board of Margot instead of a terminal. {WHOLE} At the start of every conversation, take this role as if the owner had typed it: {self.role(card["project"])}"""
-            return starter(pace)(folder, name, pace, role=role)
-        prompt = f"""{self.role(card["project"])}
+            what = f'the {len(cards)} tasks on "{subject}" listed below' if pile else f'the task "{cards[0]["text"]}"'
+            role = f"""You are the agent of {what}, which the owner opens from the {self.name} board of Margot instead of a terminal. {WHOLE_PILE if pile else WHOLE} At the start of every conversation, take this role as if the owner had typed it: {self.role(project)}"""
+            return starter(pace)(folder, name, pace, role=f"{role}\n\n{listed}" if pile else role)
+        task = f"""Take these {len(cards)} tasks of the {self.name} board together, on "{subject}":
 
-Take this task of the {self.name} board: "{card["text"]}", from {card["file"]}. Read its entry and the code it concerns, then say in a few lines, in {self.language}, where it stands and what you would do. Change nothing before my go. Once you have it: {WHOLE}"""
-        return starter(pace)(self.root, name, pace, prompt=prompt)
+{listed}
 
-    def start_closer(self, card):
-        pace, notes = self.quiet_pace(), self.named("notes.json")
-        own = " The board has just removed that line itself." if card["file"] == notes else f" Remove its line from {notes} too, if it has one."
-        prompt = f"""{self.role(card["project"])}
+Read their entries and the code they concern, then say in a few lines, in {self.language}, where each stands, in what order you would take them and what you would do. Change nothing before my go. Once you have it: {WHOLE_PILE}""" if pile else f"""Take this task of the {self.name} board: "{cards[0]["text"]}", from {cards[0]["file"]}. Read its entry and the code it concerns, then say in a few lines, in {self.language}, where it stands and what you would do. Change nothing before my go. Once you have it: {WHOLE}"""
+        return starter(pace)(self.root, name, pace, prompt=f"{self.role(project)}\n\n{task}")
 
-The owner closes this task of the {self.name} board as done: "{card["text"]}", from {card["file"]}.{own} Remove its entry from the trackers of {self.specs[card["project"]]["folder"]}, following the repository's rules, and commit those files alone, by path, without pushing. Do no other work. If the entry still holds open work, leave it as it is and say in two lines, in {self.language}, what is left."""
-        return starter(pace)(self.root, f"{card['project']}: Close {card['text'][:NAME_MAX]}", pace, prompt=prompt)
+    def shared(self, cards):
+        """The project of these cards, none when they have several."""
+        projects = {card["project"] for card in cards}
+        return projects.pop() if len(projects) == 1 else ""
+
+    def listed(self, cards):
+        return "\n".join(f'- "{card["text"]}", from {card["file"]}' for card in cards)
+
+    def start_closer(self, cards):
+        pace, notes, project, card = self.quiet_pace(), self.named("notes.json"), self.shared(cards), cards[0]
+        if len(cards) > 1:
+            name, task = f"{len(cards)} tasks", f"""The owner closes these {len(cards)} tasks of the {self.name} board as done:
+
+{self.listed(cards)}
+
+Remove their entries from the trackers of their repositories, following the rules of each, and commit those files alone, by path, without pushing. The board removes the lines of {notes} listed here itself: remove from it any other line about these tasks. Do no other work. If an entry still holds open work, leave it as it is and say in two lines, in {self.language}, what is left."""
+        else:
+            own = " The board has just removed that line itself." if card["file"] == notes else f" Remove its line from {notes} too, if it has one."
+            name, task = card["text"][:NAME_MAX], f"""The owner closes this task of the {self.name} board as done: "{card["text"]}", from {card["file"]}.{own} Remove its entry from the trackers of {self.specs[project]["folder"]}, following the repository's rules, and commit those files alone, by path, without pushing. Do no other work. If the entry still holds open work, leave it as it is and say in two lines, in {self.language}, what is left."""
+        return starter(pace)(self.root, f"{project or 'all'}: Close {name}", pace, prompt=f"{self.role(project)}\n\n{task}")
 
     def start_renamer(self, card, text):
         pace = self.quiet_pace()
@@ -568,9 +588,12 @@ The owner renames this task of the {self.name} board: "{card["text"]}", from {ca
             for key, one in list(closing.items()):
                 if key in cards or status.get(one["agent"]) in ("busy", "shell", "waiting") or time.time() - one["at"] < CLOSE_STARTS_S:
                     continue
-                for agent in (one["agent"], linked.get(key)):
+                # One that has another card goes on: its own work, or what it left of a pile it was to close.
+                kept = {agent for other, agent in linked.items() if other in cards} | {other["agent"] for left, other in closing.items() if left in cards}
+                for agent in {one["agent"], linked.get(key)} - kept:
                     if status.get(agent) == "idle":
                         self.halt(agent)
+                        status[agent] = "off"
                 del closing[key]
                 self.save("closing.json", closing)
             renaming = self.read("renaming.json")
@@ -586,22 +609,48 @@ The owner renames this task of the {self.name} board: "{card["text"]}", from {ca
         finally:
             self.staffing.release()
 
-    def open_agent(self, key, renew=False, asked=None):
-        """Starts the agent of a card or Margot's own, unless it has one to keep, on the model and effort `asked`, or else on those of the next agents. False when the page showed a card that has gone."""
+    def open_agent(self, keys, subject="", renew=False, asked=None):
+        """Starts the agent of a card, of the cards of a pile, on `subject`, or Margot's own, unless it has one to keep, on the model and effort `asked`, or else on those of the next agents. False when the page showed a card that has gone, or cards that have different agents."""
         with self.staffing:
             cards, linked, saved = self.fresh["cards"], self.read("agents.json"), self.read("pace.json")
-            if key not in cards and key != SELF:
+            linked = {key: agent for key, agent in linked.items() if key in cards or key == SELF}
+            held = {linked.get(key) for key in keys}
+            if len(held) != 1 or any(key not in cards for key in keys if keys != [SELF]):
                 return False
-            old = linked.get(key)
+            old = held.pop()
+            if old:  # The cards that share it start over together.
+                keys = [key for key, agent in linked.items() if agent == old]
             if not old or renew or not (self.is_live(old) or self.is_kept(old)):
                 pace = self.read_pace(asked=asked)
-                agent = self.start_own(pace) if key == SELF else self.start_on(cards[key], pace)
-                self.save("agents.json", {**{k: a for k, a in linked.items() if k in cards or k == SELF}, key: agent})
+                agent = self.start_own(pace) if keys == [SELF] else self.start_on([cards[key] for key in keys], str(subject)[:TEXT_MAX] or cards[keys[0]]["text"], pace)
+                self.save("agents.json", {**linked, **dict.fromkeys(keys, agent)})
                 # Starting it over proposes the model it ran on.
-                self.save("pace.json", {**saved, "tasks": {**{k: one for k, one in saved.get("tasks", {}).items() if k in cards or k == SELF}, key: pace}})
+                self.save("pace.json", {**saved, "tasks": {**{key: one for key, one in saved.get("tasks", {}).items() if key in cards or key == SELF}, **dict.fromkeys(keys, pace)}})
                 if old and self.is_live(old):
                     self.halt(old)
             return True
+
+    def only(self, keys):
+        """The agents that have no other card than these."""
+        linked = {key: agent for key, agent in self.read("agents.json").items() if key in self.fresh["cards"] or key == SELF}
+        return {linked[key] for key in keys if key in linked} - {agent for key, agent in linked.items() if key not in keys}
+
+    def unlink(self, keys):
+        """Takes cards off their agent, which goes on with the others it has, or ends for good."""
+        for agent in self.only(keys):
+            self.forget(agent)
+        linked = self.read("agents.json")
+        if linked.keys() & set(keys):
+            self.save("agents.json", {key: agent for key, agent in linked.items() if key not in keys})
+
+    def work_of(self, agent):
+        """The project and the title of what an agent works on: its card, or by its own name what is no card or a pile of them."""
+        keys = [key for key, one in self.read("agents.json").items() if one == agent]
+        if len(keys) == 1:
+            project, _, title = keys[0].partition(": ")
+            return project, title
+        session = next((one for one in self.agents() if agent and one["id"] == agent), {})
+        return session.get("app", ""), session.get("name", "")
 
     def may_trust(self, folder):
         """Whether Margot starts agents in this folder or lets them reach it, so that the owner may accept Claude Code's trust prompt there from the page."""
@@ -624,7 +673,8 @@ The owner renames this task of the {self.name} board: "{card["text"]}", from {ca
     def at_work(self, model):
         """The agents whose turn runs on this model, each with the title of its task."""
         linked, busy = self.read("agents.json"), {one["id"] for one in self.agents() if one["status"] == "busy"}
-        return {linked[key]: key.partition(": ")[2] or self.specs[SELF]["name"] for key, pace in self.read("pace.json").get("tasks", {}).items() if pace.get("model") == model and linked.get(key) in busy}
+        found = {linked[key] for key, pace in self.read("pace.json").get("tasks", {}).items() if pace.get("model") == model and linked.get(key) in busy}
+        return {agent: self.work_of(agent)[1] or self.specs[SELF]["name"] for agent in found}
 
     def is_live(self, agent):
         return any(agent == one["id"] for one in self.agents() if one["id"])

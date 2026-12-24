@@ -84,13 +84,10 @@ def whose(agent, here):
     """The workspace of the conversation that shows something, with its project and its task: by its agent, or else by the folder it works in."""
     known = load().values()
     for at in known:
-        key = next((key for key, one in at.read("agents.json").items() if agent and one == agent), None)
-        if key:
-            project, _, task = key.partition(": ")
-            return at, project, task
+        if agent and agent in at.read("agents.json").values():
+            return at, *at.work_of(agent)
     at = max((one for one in known if here.is_relative_to(one.root)), key=lambda one: len(one.root.parts), default=None)
-    session = next((one for one in at.agents() if agent and one["id"] == agent), {}) if at else {}
-    return at, session.get("app", ""), session.get("name", "")
+    return at, *(at.work_of(agent) if at else ("", ""))
 
 
 def show(path, title=""):

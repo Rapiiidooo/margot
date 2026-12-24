@@ -507,7 +507,8 @@
   .pile { list-style: none; border-radius: 13px }
   .pile-head { cursor: pointer }
   .pile:not(.unpiled) { margin-bottom: 7px }
-  .pile:not(.unpiled) .pile-head { box-shadow: 0 1.5px 0 var(--card), 0 7px 0 -3px var(--high), 0 8.5px 0 -3px var(--card), 0 14px 0 -6px var(--high) }
+  .pile:not(.unpiled) .pile-head { box-shadow: var(--ring, 0 0), 0 1.5px 0 var(--card), 0 7px 0 -3px var(--high), 0 8.5px 0 -3px var(--card), 0 14px 0 -6px var(--high) }
+  .pile-head.open { --ring: inset 0 0 0 1.5px var(--you) }
   .unpiled { grid-column: 1 / -1; background: var(--low) }
   .unpiled .pile-head { background: none }
   .unpiled .unpile svg { rotate: 180deg }
@@ -518,7 +519,7 @@
   .card .rewording { display: grid; gap: 9px }
   .rewording .wording:has(+ .picks) { min-height: 0 }
   .rewording .picks { gap: 5px; outline: 0 }
-  .card .agent + .agent { margin-left: 0 }
+  .card .agent + :is(.agent, .unpile) { margin-left: 0 }
   .card.linked { cursor: pointer }
   .card .tile { width: 26px; height: 26px; border-radius: 8px }
   .card .tile svg { width: 15px; height: 15px }
@@ -531,6 +532,7 @@
   @media (hover: hover) { .column h2:not(:hover, :focus-within) .dots:not(.open) { width: 0; margin-left: -6px; padding: 0 } }
   .card :is(.agent, .unpile) { display: flex; align-items: center; gap: 6px; height: 22px; margin-left: auto; padding: 0 9px 0 8px; border: 0; border-radius: 11px; background: rgb(255 255 255 / .08); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer }
   .card :is(.agent, .unpile) svg { width: 13px; height: 13px }
+  .card .agent[aria-label] { padding: 0 7px }
   .card .agent:disabled { cursor: progress }
   .mood::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
   .mood.busy::before { animation: beat 1.4s ease-in-out infinite }
@@ -1621,11 +1623,10 @@ function edit(id, title, label) {
   input.onblur = () => close(true);
 }
 const move = async (keys, column, before) => {
-  const [key] = keys;  // A card with an agent moves alone.
-  const agent = column !== 'wip' && now?.cards[key] && now.linked[key];
+  const agent = column !== 'wip' && ending(keys);
   if (agent) {
-    if (!(await drops())) { shown = ''; return redraw(); }
-    if (desk?.key === key) hide();
+    if (!(await drops(keys.length > 1))) { shown = ''; return redraw(); }
+    if (desk?.id === agent) hide();
     unview(agent);
   }
   return send('/move', { keys, column, before });
@@ -1651,7 +1652,7 @@ function ask({ head, text, yes, quiet }) {
   });
 }
 // Out of In progress, a card's conversation ends: the owner is told so until they ask not to be.
-const drops = () => ask({ head: 'Its agent stops', text: 'Out of In progress, the card loses its conversation: the next agent on this task starts blank.', yes: 'Move it', quiet: 'margot:leaving-progress' });
+const drops = (pile) => ask({ head: 'Its agent stops', text: pile ? 'Out of In progress, the cards lose their conversation: the next agent on these tasks starts blank.' : 'Out of In progress, the card loses its conversation: the next agent on this task starts blank.', yes: 'Move it', quiet: 'margot:leaving-progress' });
 async function send(path, asked) {
   try {
     const r = await post(path, asked);
@@ -1683,11 +1684,17 @@ const startOf = (text) => text.split(/\s?: |, | \(/)[0] || text;
 const subjectOf = (c) => c.subject || startOf(c.text);
 const detailOf = (text) => text.slice(startOf(text).length).replace(/^[\s:,]+/, '') || text;
 const titled = (c) => (c.subject ? `${c.subject}: ${c.text}` : c.text);
-// The keys of a column by subject, each at the place of its first card. A card with an agent stands apart, as its state must show.
+// The cards an agent has: one, or those of its pile.
+const cardsOf = (s, agent) => (agent ? Object.keys(s.linked).filter((key) => s.linked[key] === agent && s.cards[key]) : []);
+// The agent that these cards alone have, which ends with them.
+const ending = (keys) => { const agent = now?.linked[keys[0]]; return agent && cardsOf(now, agent).every((key) => keys.includes(key)) ? agent : ''; };
+// What some cards are about, a title or the subject of a pile, and the project they share.
+const workOf = (all) => ({ name: all.length > 1 ? subjectOf(all[0]) : all[0].text, project: all.every((c) => c.project === all[0].project) ? all[0].project : '' });
+// The keys of a column by subject, each at the place of its first card. Those of an agent stand apart, as its state must show.
 function piles(s, id) {
   const found = new Map();
   for (const key of s.kanban[id]) {
-    const on = s.linked[key] ? key : subjectOf(s.cards[key]).toLowerCase();
+    const on = s.linked[key] ? `:${s.linked[key]}` : subjectOf(s.cards[key]).toLowerCase();
     found.set(on, [...(found.get(on) ?? []), key]);
   }
   return [...found.values()];
@@ -1715,7 +1722,7 @@ function light(node, press = node.matches('a, button') ? node : node.querySelect
   press?.focus({ preventScroll: true });
 }
 function kanban(s) {
-  const now = JSON.stringify([s.kanban, s.cards, s.labels, s.pace, desk?.key, starting, [...shutting], Object.keys(s.closing).map((key) => [key, closerOf(s, key)]), Object.keys(s.renaming).map((key) => [key, renamerOf(s, key)]), Object.entries(s.linked).map(([key, id]) => [key, mood(s, id), s.agents.find((a) => a.id === id)?.since])]);
+  const now = JSON.stringify([s.kanban, s.cards, s.labels, s.pace, desk?.key, desk?.id, starting, [...shutting], Object.keys(s.closing).map((key) => [key, closerOf(s, key)]), Object.keys(s.renaming).map((key) => [key, renamerOf(s, key)]), Object.entries(s.linked).map(([key, id]) => [key, mood(s, id), s.agents.find((a) => a.id === id)?.since])]);
   if (held || heldColumn || composing || editing || now === shown) return;
   shown = now;
   const names = Object.keys(s.kanban);
@@ -1743,7 +1750,7 @@ function kanban(s) {
     const done = el('button', 'done', svg(CHECK, 'currentColor'));
     tip(done, clears(c) ? 'Close the task, an agent clears its tracker' : 'Close the task');
     done.firstChild.setAttribute('width', 17);
-    done.onclick = () => shut(key);
+    done.onclick = () => shut([key]);
     const up = first ? '' : el('button', 'move', svg('<path d="M4.5 4h9M9 14.5V7.5M5.8 10.5 9 7.3l3.2 3.2"/>', 'currentColor'));
     if (up) {
       const to = s.kanban.now ? 'now' : 'wip';
@@ -1752,18 +1759,19 @@ function kanban(s) {
       up.onclick = () => move([key], to, null);
     }
     const closer = closerOf(s, key);
+    const shared = within && s.linked[key];  // Its pile shows the agent.
     const title = ['busy', 'asks'].includes(renamerOf(s, key)) ? s.renaming[key].text : c.text;
     const words = within && !c.subject ? detailOf(title) : title;
     const pen = el('button', 'rename', svg(PENCIL, 'currentColor'));
     pen.firstChild.setAttribute('width', 16);
     tip(pen, renameTip(c));
     const tools = closer === 'busy' || renamerOf(s, key) === 'busy' ? '' : el('span', 'tools', pen, done, up);
-    const li = el('li', 'card', tile(app(c.project)), el('span', 'words', words.replace(/« | »| :/g, (m) => m.replace(' ', '\u00a0')), el('small', '', app(c.project).name, c.time ? time(c.time) : '', renamer(s, key), agent(s, key, first || key === sought))), tools);
+    const li = el('li', 'card', tile(app(c.project)), el('span', 'words', words.replace(/« | »| :/g, (m) => m.replace(' ', '\u00a0')), el('small', '', app(c.project).name, c.time ? time(c.time) : '', renamer(s, key), shared ? '' : agent(s, [key], first || key === sought))), tools);
     pen.onclick = () => reword(li, c);
     if (closer === 'busy') li.classList.add('closing');
-    if (desk?.key === key) li.classList.add('open');
+    if (desk?.key === key && !shared) li.classList.add('open');
     tip(li, c.file);
-    const seen = closer ? s.closing[key]?.agent : s.linked[key];
+    const seen = closer ? s.closing[key]?.agent : !shared && s.linked[key];
     if (seen) {
       li.classList.add('linked');
       li.onclick = (e) => { if (!e.target.closest('button, .rewording')) { go('tasks'); show(closer ? { id: seen } : { key }); } };
@@ -1772,8 +1780,10 @@ function kanban(s) {
   };
   const pile = (keys, column) => {
     const all = keys.map((key) => s.cards[key]);
-    const name = subjectOf(all[0]);
+    const { name, project } = workOf(all);
     const on = name.toLowerCase();
+    const held = s.linked[keys[0]];
+    const free = held ? keys : keys.filter((key) => !closerOf(s, key));
     // A card that asks the owner something is never left under its pile.
     const open = unpiled.has(on) || keys.some((key) => [closerOf(s, key), renamerOf(s, key)].some((feel) => ['asks', 'left'].includes(feel)));
     const where = [...new Set(all.map((c) => c.project))];
@@ -1781,8 +1791,9 @@ function kanban(s) {
     const toggle = el('button', 'unpile', many(keys.length, 'task', 'tasks'), svg('<path d="m5 7 4 4 4-4"/>', 'currentColor'));
     toggle.setAttribute('aria-expanded', open);
     tip(toggle, open ? 'Pile them up under their subject' : 'Lay out the tasks of this subject');
-    const head = el('div', 'card pile-head', tile(app(where.length > 1 ? '' : where[0])), el('span', 'words', name, el('small', '', where.map((id) => app(id).name).join(', '), left ? time(all.every((c) => c.time) ? left : `${left}+`) : '', toggle)));
-    head.onclick = () => { unpiled[open ? 'delete' : 'add'](on); memo.set('unpiled', [...unpiled]); shown = ''; redraw(); };
+    toggle.onclick = () => { unpiled[open ? 'delete' : 'add'](on); memo.set('unpiled', [...unpiled]); shown = ''; redraw(); };
+    const head = el('div', `card pile-head ${held && desk?.id === held ? 'open' : ''}`, tile(app(project)), el('span', 'words', name, el('small', '', where.map((id) => app(id).name).join(', '), left ? time(all.every((c) => c.time) ? left : `${left}+`) : '', free.length > 1 ? agent(s, free, column === 'now' || column === 'wip') : '', toggle)));
+    head.onclick = (e) => { if (e.target.closest('button')) return; if (!held) return toggle.click(); go('tasks'); show({ keys }); };
     return carried(el('li', `pile ${open ? 'unpiled' : ''}`, head, open ? el('ul', '', ...keys.map((key) => card(key, column, true))) : ''), keys, name);
   };
   for (const { id, list, count, label } of columns) {
@@ -1829,10 +1840,10 @@ function gallery(s) {
   const parts = new Map();
   for (const one of s.media) {
     const id = one.agent || keyOf(one.project, one.task);
-    // Its card's title and project, which the owner may have changed since.
-    const card = s.cards[one.agent && Object.keys(s.linked).find((key) => s.linked[key] === one.agent)];
-    const on = card ? card.project : one.project;
-    if (!parts.has(id)) parts.set(id, { on, name: card?.text || one.task || app(on).name, all: [] });
+    // The title and the project of its card, which the owner may have changed since.
+    const held = cardsOf(s, one.agent).map((key) => s.cards[key]);
+    const { name, project: on } = held.length ? workOf(held) : { name: one.task || app(one.project).name, project: one.project };
+    if (!parts.has(id)) parts.set(id, { on, name, all: [] });
     parts.get(id).all.push(one);
   }
   const drawn = JSON.stringify([...parts.values()]);
@@ -1901,18 +1912,21 @@ function unview(agent) {
   views.delete(agent);
 }
 const shutting = new Set();
-async function shut(key) {
-  const c = now.cards[key];
-  const text = `${clears(c) ? 'An agent clears its tracker' : 'It leaves the board'}${now.linked[key] ? ', and the agent that worked on it stops' : ''}.`;
-  if (!(await ask({ head: `Close “${c.text}”?`, text, yes: 'Close it' }))) return;
-  if (desk?.key === key) hide();
-  if (now.linked[key]) unview(now.linked[key]);
-  shutting.add(key);
+async function shut(keys) {
+  const all = keys.map((key) => now.cards[key]), pile = keys.length > 1;
+  const agent = ending(keys);
+  const text = `${all.some(clears) ? `An agent clears ${pile ? 'their trackers' : 'its tracker'}` : pile ? 'They leave the board' : 'It leaves the board'}${agent ? `, and the agent that worked on ${pile ? 'them' : 'it'} stops` : now.linked[keys[0]] ? ', and its agent goes on with the others' : ''}.`;
+  if (!(await ask({ head: pile ? `Close the ${keys.length} tasks of “${workOf(all).name}”?` : `Close “${all[0].text}”?`, text, yes: pile ? 'Close them' : 'Close it' }))) return;
+  if (agent) {
+    if (desk?.id === agent) hide();
+    unview(agent);
+  }
+  for (const key of keys) shutting.add(key);
   redraw();
-  const r = await post('/close', { key }).catch(() => null);
-  shutting.delete(key);
+  const r = await post('/close', { keys }).catch(() => null);
+  for (const key of keys) shutting.delete(key);
   if (r?.ok) return draw(await r.json());
-  say(await refused(r, 'the task could not be closed'));
+  say(await refused(r, pile ? 'the tasks could not be closed' : 'the task could not be closed'));
   read();
 }
 // Ends a conversation that has no task.
@@ -1985,7 +1999,7 @@ function reword(li, c) {
 }
 function retitle() {
   const c = now?.cards[desk?.key];
-  if (!c || naming) return;
+  if (!c || naming || deskCards(now).length > 1) return;
   asking(true);
   rewording(c, $('panel-title'), el('input', 'naming'), 'naming-on', () => asking(false));
 }
@@ -2010,8 +2024,10 @@ async function rename(was, typed, project) {
 }
 // Starting one takes seconds, and the column is drawn again meanwhile.
 let starting = null;
-function agent(s, key, first) {
-  const closer = closerOf(s, key);
+// The button of a card's agent, or of the one that a pile shares. A card in To do shows none, and a pile its icon alone.
+function agent(s, keys, first) {
+  const [key] = keys, pile = keys.length > 1;
+  const closer = !pile && closerOf(s, key);
   if (closer) {
     const b = el('button', `agent mood ${closer}`, { busy: 'Closing', asks: 'Needs you', left: 'Not closed' }[closer]);
     tip(b, { busy: 'An agent clears the tracker, click to watch', asks: HINTS.asks, left: 'The agent left it open, click to read why' }[closer]);
@@ -2020,24 +2036,25 @@ function agent(s, key, first) {
     return b;
   }
   const id = s.linked[key];
-  if (!id && !first) return '';
+  if (!id && !first && !pile) return '';
   const one = id && s.agents.find((a) => a.id === id);
   const feel = id && temper(one);
-  const b = el('button', `agent ${feel ? `mood ${feel}` : ''}`, feel ? '' : svg('<path d="m3.5 5 4 4-4 4M9.5 13.5h5"/>', 'currentColor'), starting === key ? 'Opening…' : feel ? MOODS[feel] : 'Open an agent', one?.since && starting !== key ? age(one.since) : '');
+  const b = el('button', `agent ${feel ? `mood ${feel}` : ''}`, feel ? '' : svg('<path d="m3.5 5 4 4-4 4M9.5 13.5h5"/>', 'currentColor'), starting === key ? 'Opening…' : feel ? MOODS[feel] : first ? 'Open an agent' : '', one?.since && starting !== key ? age(one.since) : '');
   b.disabled = starting === key;
-  tip(b, feel ? HINTS[feel] : 'Choose its model and start it');
-  b.onclick = () => { go('tasks'); if (feel) show({ key }); else launch(b, { key }); };
+  tip(b, feel ? HINTS[feel] : pile ? `Start one agent on these ${keys.length} tasks` : 'Choose its model and start it');
+  b.onclick = () => { go('tasks'); if (feel) show({ keys }); else launch(b, { keys }); };
   return b;
 }
 // Every task's agent starts from this form, under the button pressed, which proposes its model for this agent alone:
-// on a new task of `project`, or of one to choose, on the card `key`, or over again with `renew`.
+// on a new task of `project`, or of one to choose, on the cards `keys`, one or a pile, or over again with `renew`.
 let launched = '';
 let launcher = null;
 addEventListener('pointerdown', () => { launched = $('launch').matches(':popover-open') ? $('launch').dataset.on : ''; }, true);
 addEventListener('click', () => { launched = ''; });
 $('launch').ontoggle = (e) => { if (e.newState === 'closed') launcher?.classList.remove('shown'); };
-function launch(button, { key, project, renew }) {
-  const on = JSON.stringify([key, project, renew]);
+function launch(button, { keys = [], project, renew }) {
+  const [key] = keys, pile = keys.length > 1;
+  const on = JSON.stringify([keys, project, renew]);
   // The press that closed the form was on the button that had opened it.
   if (!now || launched === on) return;
   const s = now;
@@ -2050,15 +2067,16 @@ function launch(button, { key, project, renew }) {
   const title = key ? null : el('input');
   if (title) Object.assign(title, { placeholder: UNNAMED, maxLength: TEXT_MAX, autocomplete: 'off', ariaLabel: 'Title of the task' });
   const picks = key || project !== undefined ? '' : projects(title);
-  const about = app(key ? s.cards[key]?.project ?? key : project ?? picks.querySelector(':checked').value);
-  const subject = el('div', 'subject', face(about), title || el('span', '', s.cards[key]?.text || about.name));
+  const work = s.cards[key] && workOf(keys.map((one) => s.cards[one]));
+  const about = app(work ? work.project : key ?? project ?? picks.querySelector(':checked').value);
+  const subject = el('div', 'subject', face(about), title || el('span', '', work ? work.name : about.name));
   const hint = el('p', 'hint wrong');
   const cancel = el('button', '', 'Cancel');
   const start = el('button', 'go', 'Start');
   cancel.type = 'button';
   cancel.onclick = () => form.hidePopover();
   weigh();
-  form.replaceChildren(el('p', '', renew ? 'Start over' : key ? 'Start its agent' : project === undefined ? 'New task' : `New task in ${about.title}`), subject, picks, ...modelGroup(s, chosen.model, () => form.hidePopover()), efforts, hint, el('div', 'acts', cancel, start));
+  form.replaceChildren(el('p', '', renew ? 'Start over' : pile ? `Start one agent on these ${keys.length} tasks` : key ? 'Start its agent' : project === undefined ? 'New task' : `New task in ${about.title}`), subject, picks, ...modelGroup(s, chosen.model, () => form.hidePopover()), efforts, hint, el('div', 'acts', cancel, start));
   form.onchange = ({ target }) => {
     if (target.name === 'model') { chosen.model = target.value; weigh(); }
     if (target.name === 'effort') chosen.effort = target.value;
@@ -2068,7 +2086,7 @@ function launch(button, { key, project, renew }) {
     e.preventDefault();
     if (start.disabled) return;
     const pace = { model: chosen.model, effort: effort() };
-    if (key) { form.hidePopover(); return show({ key, renew, pace }); }
+    if (key) { form.hidePopover(); return show({ keys, renew, pace }); }
     const id = project ?? picks.querySelector(':checked').value;
     const text = title.value.trim().split(/\s+/).join(' ') || unnamed(id);
     start.disabled = true;
@@ -2115,10 +2133,12 @@ function hide() {
   delete document.body.dataset.agent;
   redraw();
 }
-// An agent is asked for by its card's key, with the model and effort to start it on, or by its id when no card has it.
-async function show({ key, id, renew, pace }) {
+// An agent is asked for by the key of its card, or those of the pile it takes, with the model and effort to start it on, or by its id when no card has it.
+async function show({ key, keys = key ? [key] : [], id, renew, pace }) {
   desk?.leave();
-  const mine = desk = { key, id, leave() {} };
+  [key] = keys;
+  const asks = { keys, subject: now?.cards[key] ? subjectOf(now.cards[key]) : '', pace };
+  const mine = desk = { key, keys, asks, id, leave() {} };
   sessionStorage.setItem(url('/agent'), JSON.stringify({ key, id }));
   $('panel').hidden = false;
   if (TOUCH && !history.state?.agent) { history.replaceState(null, '', address($('board').dataset.view)); history.pushState({ agent: true }, ''); }  // Going back closes it, even one that its address opened.
@@ -2129,7 +2149,7 @@ async function show({ key, id, renew, pace }) {
   else if (key) {
     starting = key;
     redraw();
-    const r = await post(renew ? '/agent/renew' : '/agent/open', { key, pace }).catch(() => null);
+    const r = await post(renew ? '/agent/renew' : '/agent/open', asks).catch(() => null);
     const said = r?.ok || r?.status === 428 ? await r.json() : await refused(r, 'Margot did not answer, or this task has left the board.');
     starting = null;
     if (r?.ok) draw(said); else redraw();
@@ -2165,7 +2185,7 @@ function trust(mine, folder, renew, pace) {
       while (waiting && desk === mine) {
         await new Promise((go) => setTimeout(go, 2000));
         if (!waiting || desk !== mine) return;
-        const r = await post(renew ? '/agent/renew' : '/agent/open', { key: mine.key, pace }).catch(() => null);
+        const r = await post(renew ? '/agent/renew' : '/agent/open', mine.asks).catch(() => null);
         const said = r?.ok || r?.status === 428 ? await r.json() : await refused(r, 'Margot did not answer, or this task has left the board.');
         if (r?.status === 428 && said.folder === folder) continue;
         waiting = false;
@@ -2662,8 +2682,8 @@ for (const [id, path, text, act] of [
   ['panel-rename', PENCIL, 'Rename the task', () => retitle()],
   ['panel-media', '<rect x="2.6" y="3.2" width="12.8" height="11.6" rx="2.2"/><circle cx="6.5" cy="7.1" r="1.1"/><path d="m3.4 13.2 3.5-3.3 2.3 2 2.7-2.8 3.3 3.2"/>', '', () => { const all = [...$('media').querySelectorAll(`[data-from="${CSS.escape(desk.id)}"] a`)]; if (all.length) look(all[0], all); }],
   ['panel-task', '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M9 6.2v5.6M6.2 9h5.6"/>', 'Make a task of this conversation', () => adopt()],
-  ['panel-done', CHECK, 'Close the task', () => (now.cards[desk.key] ? shut(desk.key) : leave(desk.id))],
-  ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over, on the model you choose', () => launch($('panel-renew'), { key: desk.key, renew: true })],
+  ['panel-done', CHECK, 'Close the task', () => (now.cards[desk.key] ? shut(deskCards(now)) : leave(desk.id))],
+  ['panel-renew', '<path d="M14.2 9a5.2 5.2 0 1 1-1.6-3.8L14.2 6.8M14.2 3.6v3.2H11"/>', 'Start over, on the model you choose', () => launch($('panel-renew'), { keys: deskCards(now), renew: true })],
   ['panel-stop', '<rect width="9" height="9" x="4.5" y="4.5" rx="1.5"/>', 'Stop the agent, keep its conversation', () => send('/agent/stop', { agent: desk.id })],
   ['panel-close', CROSS, 'Close the panel, the agent keeps running', hide],
 ]) {
@@ -2731,16 +2751,22 @@ $('gutter').onkeydown = (e) => {
   if (step) { e.preventDefault(); divide((releases() + step) / $('board').clientWidth); }
   if (e.key === 'Home') divide(0);
 };
+// The cards of the panel's agent, or those it starts on, and Margot's own key for its own.
+function deskCards(s) {
+  const all = cardsOf(s, desk.id);
+  return all.length ? all : desk.key === WS.own || !desk.keys.every((key) => s.cards[key]) ? [desk.key] : desk.keys;
+}
 function panel(s) {
   if (!desk) return;
   const c = s.cards[desk.key];
+  const keys = deskCards(s), pile = c && keys.length > 1 && workOf(keys.map((key) => s.cards[key]));
   const one = s.agents.find((a) => a.id === desk.id);
   const feel = starting ? 'busy' : mood(s, desk.id);
   const own = desk.key === WS.own;
-  const on = app(c ? c.project : own ? desk.key : one?.app);
+  const on = app(pile ? pile.project : c ? c.project : own ? desk.key : one?.app);
   if (!naming) $('panel').querySelector('.tile').replaceWith(face(on));
   const pending = ['busy', 'asks'].includes(renamerOf(s, desk.key)) && s.renaming[desk.key].text;
-  $('panel-title').textContent = pending || c?.text || (own && on.name) || one?.name || 'Agent';
+  $('panel-title').textContent = pile?.name || pending || c?.text || (own && on.name) || one?.name || 'Agent';
   if ($('panel-title').scrollWidth > $('panel-title').clientWidth) tip($('panel-title'), $('panel-title').textContent);
   else delete $('panel-title').dataset.tip;
   $('panel-mood').className = `mood ${feel}`;
@@ -2756,12 +2782,12 @@ function panel(s) {
   $('panel-media').hidden = !shows.length;
   $('panel-media').lastChild.textContent = shows.length;
   tip($('panel-media'), `${counted(shows)} in this conversation, click to open`);
-  $('panel-rename').hidden = !c || closing || !!pending || !!starting || naming;
+  $('panel-rename').hidden = !c || !!pile || closing || !!pending || !!starting || naming;
   if (c) tip($('panel-rename'), renameTip(c));
-  $('panel').querySelector('header').classList.toggle('unnamed', !!c?.own && isUnnamed(c.text));
+  $('panel').querySelector('header').classList.toggle('unnamed', !pile && !!c?.own && isUnnamed(c.text));
   $('panel-task').hidden = !!c || !desk.id || !!starting || naming || Object.values(s.closing).some((x) => x.agent === desk.id);
   $('panel-done').hidden = closing || !!starting || !desk.id;
-  tip($('panel-done'), c ? 'Close the task' : own ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
+  tip($('panel-done'), pile ? `Close the ${keys.length} tasks` : c ? 'Close the task' : own ? 'Close the conversation, the next one starts blank' : 'Close the conversation');
   $('panel-renew').hidden = !desk.key || starting === desk.key;
   switches(s);
 }
@@ -3331,9 +3357,9 @@ const keyOn = (s, a) => Object.keys(s.linked).find((key) => s.linked[key] === a.
 // The line of an agent, by its card, whose title may have changed since it started, or else by its own name. One that is off has its key alone.
 function agentRow(s, key, a, id) {
   const feel = temper(a);
-  const c = s.cards[key];
-  const on = app(c ? c.project : key || a.app);
-  const b = row(feel, on, c ? c.text : key ? on.name : a.name, a ? said(a, feel) : MOODS.off, id);
+  const work = s.cards[key] && workOf(cardsOf(s, s.linked[key]).map((one) => s.cards[one]));
+  const on = app(work ? work.project : key || a.app);
+  const b = row(feel, on, work ? work.name : key ? on.name : a.name, a ? said(a, feel) : MOODS.off, id);
   if (id && desk && (a ? desk.id === a.id : desk.key === key)) b.classList.add('shown');
   tip(b, id ? HINTS[feel] : 'Open in its own terminal window, not here');
   if (id) b.onclick = () => show({ key, id: a?.id });
@@ -3342,7 +3368,7 @@ function agentRow(s, key, a, id) {
 // The menu of the panel's icon goes to another agent without the board: those that run, the ones that wait for the owner first, then those that are off.
 let listed = '';
 function switches(s) {
-  const off = Object.keys(s.linked).filter((key) => (s.cards[key] || key === WS.own) && !s.agents.some((a) => a.id === s.linked[key]));
+  const off = [...new Set(Object.values(s.linked))].filter((id) => !s.agents.some((a) => a.id === id)).map((id) => keyOn(s, { id })).filter(Boolean);
   const rows = [...s.agents.filter((a) => a.id).map((a) => agentRow(s, keyOn(s, a), a, `panel-${a.id}`)), ...off.map((key) => agentRow(s, key, null, `panel-${s.linked[key]}`))];
   // Drawn again only when it changed, as a redraw under a press would lose its click.
   const now = rows.map((b) => b.outerHTML).join('');
@@ -3377,6 +3403,7 @@ function draw(s) {
     desk.key = s.renamed[desk.key];
     sessionStorage.setItem(url('/agent'), JSON.stringify({ key: desk.key, id: desk.id }));
   }
+  if (desk?.id && s.linked[desk.key] !== desk.id) desk.key = keyOn(s, desk) ?? desk.key;
   if (!now) {
     $('board').removeAttribute('aria-busy');
     $('board').classList.add('arrived');
@@ -3470,19 +3497,22 @@ function lines({ id: at, name, apps, labels, own, cards, agents, media, projects
   const feels = Object.fromEntries(agents.map((a) => [a.id, temper(a.status === 'off' ? null : a)]));
   const first = ['wip', 'now', 'you', 'todo'];
   const turn = (c) => first.indexOf(c.column) + 1 || 9;
-  const cardOf = (agent) => cards.find((c) => agent && c.agent === agent);
+  const about = (agent) => {
+    const held = cards.filter((c) => agent && c.agent === agent);
+    return held.length > 1 ? workOf(held) : held.length ? { name: titled(held[0]), project: held[0].project } : null;
+  };
   return [
     ...[...cards].sort((a, b) => turn(a) - turn(b)).map((c) => {
       const feel = feels[c.agent], column = labels[c.column] || COLUMNS[c.column];
       return line('task', c.key, c.project, titled(c), feel ? MOODS[feel] : column, { feel, agent: c.agent, also: column, says: c.says });
     }),
     ...agents.map(({ id, app: project, name: title }) => {
-      const c = cardOf(id), feel = feels[id];
-      return line('talk', id, c ? c.project : id === own ? WS.own : project, c ? titled(c) : id === own ? apps[WS.own].name : title, MOODS[feel], { feel, agent: id, carded: !!c });
+      const work = about(id) ?? (id === own ? { name: apps[WS.own].name, project: WS.own } : { name: title, project }), feel = feels[id];
+      return line('talk', id, work.project, work.name, MOODS[feel], { feel, agent: id, carded: !!about(id) });
     }),
     ...media.map((m) => {
-      const c = cardOf(m.agent), from = c ? titled(c) : m.task;
-      return line('media', m.id, c ? c.project : m.project, m.title, brief(m.at), { also: from, under: from, video: m.kind === 'video' });
+      const { name: from, project } = about(m.agent) ?? { name: m.task, project: m.project };
+      return line('media', m.id, project, m.title, brief(m.at), { also: from, under: from, video: m.kind === 'video' });
     }),
     ...projects.map((p) => line('release', p.id, p.id, apps[p.id].name, p.online.version || p.online.text, { also: p.online.version, under: next(p, apps[p.id]), says: [...p.merged.subjects, ...p.waiting.branches.map((b) => `${b.name}: ${b.subject}`), ...p.writing.places.map((w) => w.branch)].join('\n') })),
     ...runs.map((r) => {

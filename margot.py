@@ -69,11 +69,11 @@ def prune(name=None):
     return bool(gone)
 
 
-def ended(agent, done):
-    """After a conversation ends, closes its views, which would otherwise attach to it again."""
-    if done and agent:
+def ended(agents, done):
+    """After these conversations end, closes their views, which would otherwise attach to them again."""
+    if done and agents:
         with _screening:
-            gone = [one for one in _screens.values() if one.agent == agent]
+            gone = [one for one in _screens.values() if one.agent in agents]
             for one in gone:
                 del _screens[one.id]
         for one in gone:
@@ -195,13 +195,13 @@ class Handler(BaseHTTPRequestHandler):
             "column/add": lambda a: at.add_column(a["label"], a.get("restore"), a.get("after")),
             "column/remove": lambda a: at.remove_column(a["column"]),
             "column/sort": lambda a: at.sort_column(a["column"]),
-            "close": lambda a: ended(at.read("agents.json").get(a["key"]), at.close(a["key"])),
+            "close": lambda a: ended(at.only(a["keys"]), at.close(a["keys"])),
             "task/rename": lambda a: at.rename_task(a["key"], a.get("text"), a.get("project")),
-            "agent/open": lambda a: at.open_agent(a["key"], asked=a.get("pace")),
-            "agent/renew": lambda a: at.open_agent(a["key"], renew=True, asked=a.get("pace")),
+            "agent/open": lambda a: at.open_agent(a["keys"], a.get("subject", ""), asked=a.get("pace")),
+            "agent/renew": lambda a: at.open_agent(a["keys"], a.get("subject", ""), renew=True, asked=a.get("pace")),
             "agent/pace": lambda a: at.set_pace(a["name"], a["value"]),
             "agent/stop": lambda a: at.stop_agent(a["agent"]),
-            "agent/close": lambda a: ended(a["agent"], at.close_agent(a["agent"])),
+            "agent/close": lambda a: ended({a["agent"]}, at.close_agent(a["agent"])),
             "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
             "media/remove": lambda a: media.remove(at.id, a["ids"]),
             "local/stop": lambda a: stop_model(a["model"], a["agents"]),
