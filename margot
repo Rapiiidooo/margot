@@ -100,10 +100,8 @@ case "${1:-}" in
     if screen; then
       python3 "$dir/key.py" bring "$url" "${1:-}"
     elif [ -t 0 ]; then
-      # Nobody asked for the phone yet, and the certificate of its address is public for good. Without Tailscale, its installation asks.
-      [ "$(reached)" = on ] || ! command -v tailscale >/dev/null ||
-        read -rp "This computer has no screen. Press Enter to open Margot on your phone, through Tailscale, or Ctrl+C to stop here. " || exit 1
-      exec "$dir/margot" phone
+      # Drawn again as it runs: a restart would stop the downloads under way.
+      [ "$(reached)" = on ] && python3 "$dir/phone.py" serve "$port" || exec "$dir/margot" phone
     else
       echo "Margot runs. This computer has no screen to show it: margot phone puts it on your phone."
     fi

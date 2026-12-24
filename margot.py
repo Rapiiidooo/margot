@@ -435,6 +435,10 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     request_queue_size = 128  # The five of http.server let connections drop, and a tab of videos opens more at once.
 
+    def handle_error(self, request, client):
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # Whoever hangs up would fill the log.
+            super().handle_error(request, client)
+
 
 class Server6(Server):
     address_family = socket.AF_INET6

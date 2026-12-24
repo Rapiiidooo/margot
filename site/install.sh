@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs Margot in ~/margot, or brings up to date the one that is here:  curl -fsSL https://margot.life/install.sh | bash
-# MARGOT_HOME is another folder for it. Nothing here asks for a password.
+# MARGOT_HOME is another folder for it. Only Tailscale asks for a password, once you agree, on a computer without a screen.
 set -euo pipefail
 
 stop() {
@@ -39,10 +39,11 @@ main() {
   elif [ -e "$home" ]; then
     stop "$home is there already, and is not Margot: choose another folder with MARGOT_HOME."
   else
-    # Its tasks and its log are nobody else's to read on a computer with several accounts.
-    (umask 077 && git clone -q "$from" "$home")
+    git clone -q "$from" "$home"
   fi
   home=$(cd "$home" && pwd)
+  # Its tasks and its log are nobody else's to read on a computer with several accounts.
+  chmod go= "$home"
   [ "$link" -ef "$home/margot" ] || { mkdir -p "$bin" && ln -sfn "$home/margot" "$bin/margot"; }
   "$home/margot" restart >/dev/null
   echo "Margot is installed in $home."

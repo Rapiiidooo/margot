@@ -4,6 +4,7 @@ import os
 import pwd
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -81,15 +82,17 @@ def status():
         return {}
 
 
-def installed():
-    """Has Tailscale here, by its official installer once the owner agrees."""
-    if shutil.which(terminal.find("tailscale")):
-        return
-    if not sys.stdin.isatty() or sys.platform == "darwin" and not setup.installed("brew"):
+def agreed(name):
+    """Asks the owner, the first time, for what nothing undoes, then has Tailscale here by its official installer."""
+    here = shutil.which(terminal.find("tailscale"))
+    if not here and (not sys.stdin.isatty() or sys.platform == "darwin" and not setup.installed("brew")):
         sys.exit(f"Install Tailscale first ({INSTALLER}, or https://tailscale.com/download), then run margot phone again.")
-    print(f"Your phone opens this page through Tailscale, a private network between your own devices, free for personal use.\nMargot runs its official installer, which asks for your password: {INSTALLER}")
-    input("Press Enter to go on, or Ctrl+C to stop here. ")
-    if subprocess.run(["/bin/sh", "-c", INSTALLER]).returncode or not shutil.which(terminal.find("tailscale")):
+    if sys.stdin.isatty() and not (here and ON):
+        print(f"Your phone opens this page through Tailscale, a private network between your own devices, free for personal use.\nThe certificate of its address makes this name public for good: {name or socket.gethostname().partition('.')[0]}. margot phone <name> gives another.")
+        if not here:
+            print(f"Tailscale's official installer runs first, and asks for your password: {INSTALLER}")
+        input("Press Enter to go on, or Ctrl+C to stop here. ")
+    if not here and (subprocess.run(["/bin/sh", "-c", INSTALLER]).returncode or not shutil.which(terminal.find("tailscale"))):
         sys.exit("Tailscale is not installed. margot phone tries again.")
 
 
@@ -116,8 +119,8 @@ def joined(settings=()):
             stopped = now.get("BackendState") == "Stopped"
             if not stopped:
                 print("Sign in to Tailscale by this code or this address: this goes on by itself.", flush=True)
-            # Beside an option, it wants every setting it has told again. One that was only stopped needs none.
-            if tailscale("up", *([] if stopped else ["--qr", *settings])).returncode:
+            # Beside an option, it wants every setting it has told again, a name given before for one. Alone, it signs in with them all, by an address.
+            if (stopped or tailscale("up", "--qr", *settings).returncode) and tailscale("up").returncode:
                 sys.exit(1)
         while (now := status()).get("BackendState") != "Running":
             time.sleep(2)
@@ -137,8 +140,10 @@ def named(name):
 def on(port, *given):
     """Notes the page's address in Tailscale and who may ask there, for Margot to read before Tailscale passes anything on."""
     name, tint = chosen(*given)
-    installed()
+    agreed(name)
     now = joined(allowed())
+    if now["Self"].get("Tags"):
+        sys.exit("Tailscale holds this computer under a tag, as nobody's own, and Margot answers one person's devices alone: sign it in as yourself, then run margot phone again.")
     if name:
         if now["Self"]["HostName"] != name and tailscale("set", f"--hostname={name}").returncode:
             sys.exit(1)

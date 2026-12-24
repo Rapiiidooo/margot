@@ -86,7 +86,7 @@ def load():
         try:
             one = Workspace(folder)
             found[one.id] = one
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             print(f"{folder}: {error!r}", file=sys.stderr)
     return found
 
