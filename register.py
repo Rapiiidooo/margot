@@ -29,15 +29,44 @@ def slug(name):
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")
 
 
+def id_of(config):
+    """A workspace's id, which its name gave when its file tells none."""
+    return config.get("id") or re.sub(r"[^a-z0-9]+", "-", config["name"].lower()).strip("-")
+
+
+def known():
+    """The folders of the workspaces that Margot knows."""
+    return json.loads(REGISTER.read_text()) if REGISTER.exists() else []
+
+
+def opened():
+    """The id and the name of each workspace that Margot knows, by its folder, without those that do not open."""
+    found = {}
+    for folder in known():
+        try:
+            config = json.loads((Path(folder) / "workspace.json").read_text())
+            found[folder] = id_of(config), config["name"]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return found
+
+
 def write(file, value):
     if not file.exists():
         file.write_text(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2) + "\n")
 
 
 def new(name, folder=None):
-    folder = Path(folder).expanduser().resolve() if folder else HERE / "workspaces" / slug(name)
+    """Makes a workspace, or finds the one of that name. Its id is the first of its kind that is free, as a renamed one keeps the id of its former name."""
+    here = opened()
+    folder = Path(folder).expanduser().resolve() if folder else next((Path(at) for at, (_, called) in here.items() if slug(called) == slug(name)), None)
+    id, k = slug(name), 1
+    while any(id == of for at, (of, _) in here.items() if at != str(folder)):
+        k += 1
+        id = f"{slug(name)}-{k}"
+    folder = folder or HERE / "workspaces" / id
     folder.mkdir(parents=True, exist_ok=True)
-    write(folder / "workspace.json", {"id": slug(name), "name": name, "icon": "star", "color": "#e0734f", "projects": [{"id": "general", "name": "General", "icon": "checklist", "color": "#3f8f6b"}]})
+    write(folder / "workspace.json", {"id": id, "name": name, "icon": "star", "color": "#e0734f", "projects": [{"id": "general", "name": "General", "icon": "checklist", "color": "#3f8f6b"}]})
     write(folder / "tasks.json", {"tasks": []})
     write(folder / "notes.json", {"you": []})
     write(folder / "AGENTS.md", AGENTS.format(name=name))
@@ -50,10 +79,15 @@ def add(folder):
     folder = Path(folder).expanduser().resolve()
     if not (folder / "workspace.json").is_file():
         sys.exit(f"{folder} has no workspace.json.")
-    known = json.loads(REGISTER.read_text()) if REGISTER.exists() else []
-    if str(folder) not in known:
+    if str(folder) not in known():
+        try:
+            id = id_of(json.loads((folder / "workspace.json").read_text()))
+        except (ValueError, KeyError, AttributeError) as error:
+            sys.exit(f"{folder}/workspace.json does not open: {error!r}")
+        if any(id == of for of, _ in opened().values()):
+            sys.exit(f"Another workspace has the id {id}: give this one an id of its own in {folder}/workspace.json.")
         REGISTER.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        REGISTER.write_text(json.dumps([*known, str(folder)], indent=2) + "\n")
+        REGISTER.write_text(json.dumps([*known(), str(folder)], indent=2) + "\n")
     print(f"Margot knows {folder}.")
 
 

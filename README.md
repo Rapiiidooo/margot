@@ -10,7 +10,9 @@ The colleague who knows where everything stands: one local page per workspace, w
 margot                       # opens http://localhost:4790, and starts it when it isn't running: the first time, with a workspace, Home
 margot new "Work"            # makes a workspace in workspaces/, or in the folder given after the name
 margot add <folder>          # takes a folder that has a workspace.json
+margot add <address>         # shows another computer's workspaces in this page too, and margot remove <name> takes them out
 margot show <file> "Title"   # puts an image or a video in the page's Media tab, for an agent that has one to show
+margot update                # brings the latest version and restarts on it, the agents going on
 margot restart               # after an edit of Margot or of a workspace.json: the open pages reload by themselves
 margot stop                  # stops it, the agents going on, and margot start starts it again
 margot key                   # prints a code for ten minutes, which a browser new to the page asks for
@@ -18,7 +20,7 @@ margot key new               # shuts out every browser and every phone, a lost o
 margot phone [name] [colour] # puts the page on your phone, through Tailscale, and margot phone off takes it back
 ```
 
-`margot.py` serves the pages on this computer alone, `key.py` keeps the key that opens them, `phone.py` takes them to the owner's phone, by the code that `qr.py` draws, `workspace.py` holds the tasks and the agents of one, `talk.py` finds what was said to them, `setup.py` knows what the agents need on this computer, `catalog.py` the local models worth one and `limits.py` what is left of the week on each plan, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, `media.py` keeps the images and the videos that agents show, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
+`margot.py` serves the pages on this computer alone, `key.py` keeps the key that opens them, `phone.py` takes them to the owner's phone, by the code that `qr.py` draws, `others.py` shows the workspaces of another computer, `updates.py` looks for a newer Margot, `workspace.py` holds the tasks and the agents of one, `talk.py` finds what was said to them, `setup.py` knows what the agents need on this computer, `catalog.py` the local models worth one and `limits.py` what is left of the week on each plan, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, `media.py` keeps the images and the videos that agents show, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
 
 ## Install
 
@@ -31,13 +33,15 @@ margot phone [name] [colour] # puts the page on your phone, through Tailscale, a
 2. Margot opens. On a computer, in your browser. On a server, it draws a code, which you scan with your phone: the phone comes in by a private network, [Tailscale](https://tailscale.com), which that line sets up with you.
 3. Sign in to your agents: the setup has one button for each, on the computer or on the phone. Then write your first task.
 
-Margot lives in `~/margot`, or in `$MARGOT_HOME`, and the same line updates the one you have. By hand, clone this repository and link its `margot` into a folder of your `PATH`, as `site/install.sh` does.
+Margot lives in `~/margot`, or in `$MARGOT_HOME`. By hand, clone this repository and link its `margot` into a folder of your `PATH`, as `site/install.sh` does.
 
 Its agents run in Claude Code, Codex or Antigravity, which the setup installs and signs in to; Codex and Antigravity also need tmux. The CI and Releases tabs read GitHub through `gh`, signed in. Ollama, for local models, is optional.
 
+An **Update** button in the header offers a new version, for this computer and for the others of the page: one click brings it and restarts Margot, as `margot update` does in a terminal, while the agents go on. A version that does not start gives way to the previous one, and `update.log`, in Margot's folder, keeps why. To know of it, Margot asks the branch it was cloned from every half hour, while a page shows. A copy with changes of its own is never offered one.
+
 ## A workspace
 
-A folder with a `workspace.json`. Only `name` is required. The last line of the workspaces menu makes one in `workspaces/`, as `margot new` does, and opens it: Margot's own agent can then set its logo and projects.
+A folder with a `workspace.json`. Only `name` is required. The last line of the workspaces menu makes one in `workspaces/`, as `margot new` does, and opens it: Margot's own agent can then set its logo and projects. The pencil beside a workspace gives it another name, in its `workspace.json`: its `id` stays, and its address with it.
 
 - `root`: the folder its agents start in, from this one, `.` by default. Claude Code starts no agent in a folder whose trust prompt was never accepted: the panel then offers to open Claude Code there, on the provider of the agent's model when it has one, and starts the agent once the owner accepts. Margot's own agent does without the workspace's folder when only that one is not trusted, and asks before each edit of its `workspace.json`.
 - `projects`: each has an `id`, a `name`, an `icon` (the names are in `ICONS`, in `index.html`), a `color` or a `theme`, and a `folder` from the root.
@@ -146,7 +150,7 @@ margot phone off    # back to this computer alone
 
 Tailscale runs on the computer and on the phone, signed in to one account. `margot phone` installs it with its official installer once you agree, has you sign in by a first code, then draws the one of the page: scan it, and add the page to the home screen. The computer stays on, awake and running Margot. On a computer without a screen, `margot` alone does the same.
 
-- Several computers stand side by side on the phone, each with its own icon and its own key. One without a screen takes its name in Tailscale there, and a colour other than the logo's: `margot phone work blue` chooses both, among orange, blue, graphite and green, for any computer.
+- Several computers stand side by side on the phone, each with its own icon and its own key, or in one page, as told further down. One without a screen takes its name in Tailscale there, and a colour other than the logo's: `margot phone work blue` chooses both, among orange, blue, graphite and green, for any computer.
 - The setup works from the phone, for a server that nobody sits at: a button opens the page where a tool signs in, and a field takes the code that this page gives. The terminal waits ten minutes for a phone that has gone to that page.
 - On a Linux computer without a screen, `margot phone` adds a line to the crontab that starts Margot with it, and `margot phone off` removes it.
 - Tailscale carries the page between the owner's devices, encrypted, and names who asks for it. Margot answers only the login that ran `margot phone`, at the address it was given, both kept in `phone.json` beside the list of workspaces: anyone else gets a 403, and nothing is on the internet. The phone also gives a code, once in its browser, which the QR code does, and once on the home screen, which keeps its own key: an icon first opened within ten minutes of the page does it by itself, and any other asks for the code that `margot key` prints.
@@ -160,6 +164,23 @@ Tailscale runs on the computer and on the phone, signed in to one account. `marg
 - An agent open on two devices is drawn for the one used last.
 
 <img src="docs/screenshots/phone.png" width="280" alt="The tasks of a workspace on a phone"> <img src="docs/screenshots/phone-agent.png" width="280" alt="An agent on a phone, with the keys and the message under it">
+
+## Several computers
+
+```bash
+margot add https://work.example.ts.net:4790/_key/ABCDE-FGHIJ   # the address that margot phone gives on the other computer, with its code
+margot remove work                                             # takes its workspaces out of this page
+```
+
+<img src="docs/screenshots/computers.png" width="420" alt="The menu of workspaces, those of a server under those of this computer">
+
+The workspaces of the other computer join the menu of this one, under its name, or under the one given after its address. Their tasks, their agents, their terminals and what they show work as those of this computer do, here and on the phone that opens this page, and the search looks through them too.
+
+- Add the server to your own computer, never the reverse: this one holds the other's key, in `others.json`, which only the owner reads, and gives it orders in the page's place, while the other one holds nothing of this one. This computer must be awake for the phone to reach the other through it.
+- This Margot draws every page itself, on what the other one says: it takes data from there, never a page or a script.
+- A computer that does not answer is marked away, its page says so, and both come back by themselves. `margot key new` on a computer shuts out the ones that show it, until they add it again.
+- A phone is lost: `margot key new` on each computer that it opens by itself.
+- The setup, the models and the week left on each plan are those of the computer whose workspace is open. What is dictated is written down on this one.
 
 ## License
 

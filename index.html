@@ -259,6 +259,12 @@
   #search svg, #search-line svg { flex: none; width: 17px; height: 17px }
   #search kbd { margin-left: auto; font: inherit; font-size: 12.5px }
   @container board (width <= 1240px) { #search { min-width: 0; margin: 0; background: none; color: var(--ink-2) } #search :is(span, kbd) { display: none } }
+  #update { display: flex; align-items: center; gap: 6px; height: 36px; margin-right: 6px; padding: 0 12px 0 9px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--live); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
+  #update[hidden] { display: none }
+  #update:hover { background: color-mix(in srgb, var(--live) 26%, transparent) }
+  #update:disabled { opacity: .6; cursor: progress }
+  #update svg { flex: none; width: 17px; height: 17px }
+  @container board (width <= 560px) { #update { width: 36px; margin: 0; padding: 0; justify-content: center } #update span { display: none } }
   #search-menu { inset: min(12vh, 120px) 0 auto; width: min(660px, 100vw - 16px); margin: 0 auto }
   #search-line { display: flex; align-items: center; gap: 11px; margin: -4px -8px 0; padding: 4px 20px; border-bottom: 1px solid rgb(255 255 255 / .09); color: var(--ink-3); cursor: text }
   .menu #search-line:has(:focus-visible) { outline: 0 }
@@ -296,6 +302,14 @@
   .menu label:has(:focus-visible) { outline: 2px solid var(--you); outline-offset: -2px }
   .option { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 3px 12px 3px 10px; border-radius: 11px; font-size: 14.5px; font-weight: 560; overflow-wrap: anywhere }
   a.option { color: inherit; text-decoration: none }
+  /* A workspace's pencil takes the place of its check while it is pointed at, and stands beside it under a finger. */
+  .place { position: relative }
+  .place .pen { position: absolute; top: 50%; right: 4px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink-3); translate: 0 -50%; cursor: pointer; opacity: 0 }
+  .place:hover .pen, .place .pen:focus-visible { opacity: 1 }
+  .place .pen:hover { background: rgb(255 255 255 / .1); color: var(--ink) }
+  .place .pen svg { width: 15px; height: 15px }
+  @media (hover: hover) { .place:is(:hover, :has(.pen:focus-visible)) .check { opacity: 0 } }
+  @media (hover: none) { .place .option { padding-right: 42px } .place .pen { opacity: 1 } }
   a.option:focus-visible { outline: 2px solid var(--you); outline-offset: -2px }
   .option .tile { width: 28px; height: 28px; border-radius: 9px }
   .option .tile svg { width: 16px; height: 16px }
@@ -384,7 +398,7 @@
   #launch, #pace-menu { width: min(340px, 100vw - 16px) }
   .option.add { width: 100%; border: 0; background: none; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer }
   .option.add:hover { color: var(--ink) }
-  .option.add .tile { background: rgb(255 255 255 / .07); color: inherit }
+  button.option.add .tile { background: rgb(255 255 255 / .07); color: inherit }
   .option.add:has(input) { background: rgb(255 255 255 / .09); color: var(--ink); cursor: text }
   .menu .option.add input { position: static; flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; opacity: 1; pointer-events: auto }
   .menu .option.add input::placeholder { color: var(--ink-3); font-weight: 450 }
@@ -769,7 +783,7 @@
     <h1><button id="workspace" popovertarget="workspace-menu" aria-haspopup="dialog"></button></h1>
     <nav aria-label="Views"><div><a data-view="ci">CI <span id="ci-n"></span></a><a data-view="releases">Releases</a><a data-view="tasks">Tasks <span id="now-n"></span></a><a data-view="media">Media <span id="media-n"></span></a></div></nav>
     <p class="fresh" id="fresh" role="status"></p>
-    <div class="corner"><button id="search" popovertarget="search-menu" aria-haspopup="dialog" aria-label="Search"></button><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
+    <div class="corner"><button id="update" hidden></button><button id="search" popovertarget="search-menu" aria-haspopup="dialog" aria-label="Search"></button><button id="margot" class="agent-row off"></button><button id="pace" popovertarget="pace-menu" aria-haspopup="dialog"></button></div>
     <ul id="apps" aria-label="Start a task in a project"></ul>
     <div class="lives"><ul id="agents" aria-label="Local models in memory, agents on a task, and open terminals"></ul><button id="agents-more" aria-controls="agents" hidden></button></div>
   </section>
@@ -806,7 +820,7 @@
   <p class="setup-head">Tools</p>
   <div id="setup-tools" class="setup-list"></div>
   <p class="setup-head">Local models</p>
-  <p class="setup-note">Free and private: they run on this computer, through Ollama.</p>
+  <p class="setup-note">Free and private: Ollama runs them on the computer itself.</p>
   <div id="setup-local" class="setup-list"></div>
   <form id="setup-pull" class="setup-pull"><input id="setup-model" class="setup-field" placeholder="Another model, as Ollama's library names it" autocomplete="off" spellcheck="false" aria-label="Model to install"><button class="setup-act">Install</button></form>
   <p id="setup-context" class="setup-note" hidden>Agents need a 64k context, counted above: set it in Ollama's settings.</p>
@@ -875,6 +889,7 @@ document.documentElement.addEventListener('pointerleave', () => point(null));
 for (const gone of ['pointerdown', 'focusout', 'keydown', 'wheel']) addEventListener(gone, () => point(null), { capture: true, passive: true });
 const WS = /*WORKSPACE*/ null;
 const url = (path) => `/${WS.id}${path}`;
+const HERE = WS.on || 'this computer';
 // Another account or a container of this computer reaches Margot's port too, without the key that `margot` brings this browser.
 const request = (path, more = {}, at = WS.id) => fetch(`/${at}${path}`, { ...more, headers: { ...more.headers, 'X-Margot-Key': localStorage.getItem('margot:key') ?? '' } });
 const manifest = Object.assign(document.createElement('link'), { rel: 'manifest', href: '/manifest.json' });
@@ -933,7 +948,7 @@ const plusTile = () => { const t = tile({ icon: '' }); t.firstChild.innerHTML = 
 const MARK = { viewBox: '0 0 56 36', path: 'M6 0h20a6 6 0 0 1 6 6v24a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6ZM42 0h9a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5ZM42 20h9a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-5v-6a5 5 0 0 1 5-5Z' };
 const drawn = ({ viewBox, path }) => { const t = document.createElement('template'); t.innerHTML = '<svg class="drawn" aria-hidden="true"><path fill="currentColor"/></svg>'; const one = t.content.firstChild; one.setAttribute('viewBox', viewBox); one.firstChild.setAttribute('d', path); return one; };
 const face = (one) => (one.icon ? tile(one) : el('span', 'tile mark-tile', drawn(one.mark || MARK)));
-const logo = face(WS.all.find((one) => one.id === WS.id));
+const logo = face(WS.all.find((one) => one.id === WS.id) ?? WS);
 {
   const edge = (cls) => `<rect class="${cls}" x=".75" y=".75" width="36.5" height="36.5" rx="10.25" pathLength="100"/>`;
   logo.id = 'logo';
@@ -941,62 +956,69 @@ const logo = face(WS.all.find((one) => one.id === WS.id));
   document.body.classList.toggle('solo', !WS.themes.length);
   for (const a of document.querySelectorAll('nav a')) a.href = url(`/${a.dataset.view}`);
 }
-// The workspaces, and how many agents of each wait for the owner.
+const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>';
+// The workspaces, by computer, and how many agents of each wait for the owner.
 let placed = '';
 function workspaces(s) {
   const all = s.all || WS.all;
-  const now = JSON.stringify([s.waiting, all]);
+  const drawn = JSON.stringify([s.waiting, all]);
   // A name being typed keeps its menu.
-  if (now === placed || $('workspace-menu').querySelector('.add input')) return;
-  placed = now;
+  if (drawn === placed || $('workspace-menu').querySelector('label.add')) return;
+  placed = drawn;
+  WS.name = all.find((one) => one.id === WS.id)?.name ?? WS.name;
   const down = svg('<path d="m5 7 4 4 4-4"/>', 'currentColor');
   down.classList.add('down');
   const elsewhere = Object.entries(s.waiting).some(([id, k]) => k && id !== WS.id);
   $('workspace').replaceChildren(logo, el('b', '', WS.name), elsewhere ? el('i', 'elsewhere') : '', down);
   tip($('workspace'), elsewhere ? 'An agent waits for you in another workspace' : 'Change workspace');
-  $('workspace-menu').replaceChildren(el('p', '', WS.computer ? `Workspaces on ${WS.computer}` : 'Workspaces'), ...all.map((one) => {
+  const line = (one) => {
     const check = svg('<path d="m4 9.5 3.4 3.4L14 6"/>', 'currentColor');
     check.classList.add('check');
     const k = s.waiting[one.id];
-    const a = el('a', `option ${one.id === WS.id ? 'here' : ''}`, face(one), one.name, el('small', k ? 'asks' : '', k ? (k > 1 ? `${k} need you` : 'Needs you') : ''), check);
+    const a = el('a', `option ${one.id === WS.id ? 'here' : one.away ? 'off' : ''}`, face(one), one.name, el('small', k ? 'asks' : '', k ? (k > 1 ? `${k} need you` : 'Needs you') : one.away ? 'Away' : ''), check);
     a.href = `/${one.id}`;
-    return a;
-  }), adder());
-}
-// The last line of the menu makes a workspace: a click asks its name, Enter makes and opens it.
-function adder() {
-  const b = el('button', 'option add', plusTile(), 'New workspace');
-  b.onclick = () => {
-    const input = el('input', '');
-    Object.assign(input, { placeholder: 'Its name, Enter to create', maxLength: 40, ariaLabel: 'Name of the new workspace' });
-    const row = el('label', 'option add', tile({ icon: 'star', color: '#e0734f' }), input);
-    const hint = el('p', 'hint', 'Margot makes it and opens it, and its own agent can then set its logo and projects.');
-    const back = () => { placed = ''; row.replaceWith(adder()); hint.remove(); };
-    input.onkeydown = async (e) => {
-      if (e.isComposing) return;
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return back(); }
-      if (e.key !== 'Enter' || !input.value.trim()) return;
-      input.disabled = true;
-      const r = await post('/workspace/new', { name: input.value }).catch(() => null);
-      if (r?.ok) return (location.href = `/${(await r.json()).id}/tasks`);
-      input.disabled = false;
-      input.focus();
-      hint.className = 'hint wrong';
-      hint.textContent = r ? await r.text() : 'Margot did not answer.';
-    };
-    b.replaceWith(row);
-    row.after(hint);
-    input.focus();
+    const pen = el('button', 'pen', svg(PENCIL, 'currentColor'));
+    pen.onclick = () => nameLine(place, face(one), { value: one.name, ariaLabel: `Another name for ${one.name}` }, 'Enter gives it this name. Its address stays the same.', (name) => request('/workspace/rename', { method: 'POST', body: JSON.stringify({ name }) }, one.id), async (r) => { const { all, waiting } = await r.json(); now = { ...now, all, waiting }; relisted(); });
+    const place = el('div', 'place', a, tip(pen, `Rename ${one.name}`));
+    return place;
   };
+  const on = (one) => (one.on || WS.computer ? `Workspaces on ${one.on || WS.computer}` : 'Workspaces');
+  $('workspace-menu').replaceChildren(...all.flatMap((one, k) => (k && on(one) === on(all[k - 1]) ? [line(one)] : [el('p', '', on(one)), line(one)])), adder());
+}
+// A line of the menu takes a name in its place: Enter gives it.
+function nameLine(line, face, more, hint, give, then) {
+  const input = Object.assign(el('input', ''), { maxLength: 40, ...more });
+  const row = el('label', 'option add', face, input);
+  const said = el('p', 'hint', hint);
+  input.onkeydown = async (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return relisted(); }
+    if (e.key !== 'Enter' || !input.value.trim()) return;
+    input.disabled = true;
+    const r = await give(input.value).catch(() => null);
+    if (r?.ok) return then(r);
+    input.disabled = false;
+    input.focus();
+    said.className = 'hint wrong';
+    said.textContent = r?.headers.get('Content-Type')?.startsWith('text/plain') ? await r.text() : 'Margot did not answer.';
+  };
+  line.replaceWith(row);
+  row.after(said);
+  input.focus();
+  input.select();
+}
+function relisted() {
+  for (const one of $('workspace-menu').querySelectorAll('label.add')) one.remove();
+  placed = '';
+  workspaces(now || { waiting: {} });
+}
+// The last line of the menu makes a workspace, on the computer of the one that is open, and opens it.
+function adder() {
+  const b = el('button', 'option add', plusTile(), WS.on ? `New workspace on ${WS.on}` : 'New workspace');
+  b.onclick = () => nameLine(b, tile({ icon: 'star', color: '#e0734f' }), { placeholder: 'Its name, Enter to create', ariaLabel: 'Name of the new workspace' }, 'Margot makes it and opens it, and its own agent can then set its logo and projects.', (name) => post('/workspace/new', { name }), async (r) => { location.href = `/${(await r.json()).id}/tasks`; });
   return b;
 }
-$('workspace-menu').addEventListener('toggle', (e) => {
-  const row = e.newState === 'closed' && $('workspace-menu').querySelector('label.add');
-  if (!row) return;
-  $('workspace-menu').querySelector('.hint')?.remove();
-  row.replaceWith(adder());
-  placed = '';
-});
+$('workspace-menu').addEventListener('toggle', (e) => { if (e.newState === 'closed' && $('workspace-menu').querySelector('label.add')) relisted(); });
 workspaces({ waiting: {} });
 // A menu opens under its button, its choice under the keyboard.
 function under(button, menu) {
@@ -1315,11 +1337,11 @@ async function readCi() {
 function block(title, lines) { return lines.length ? el('div', '', el('p', '', title), el('ul', '', ...lines)) : null; }
 function more(p) {
   const places = p.writing.places.filter((w) => w.files || w.notes).map((w) => el('li', '', el('em', '', w.branch), `: ${[w.files && many(w.files, 'file', 'files'), w.notes && many(w.notes, 'note', 'notes')].filter(Boolean).join(' and ')} to commit`));
-  const branches = p.waiting.branches.map((b) => el('li', '', el('em', '', b.name), `: ${many(b.commits, 'commit', 'commits')}, ${b.paused ? `paused for ${ago(b.at)}` : `last one ${ago(b.at)} ago`}${b.pushed ? '' : ', only on this Mac'}`));
+  const branches = p.waiting.branches.map((b) => el('li', '', el('em', '', b.name), `: ${many(b.commits, 'commit', 'commits')}, ${b.paused ? `paused for ${ago(b.at)}` : `last one ${ago(b.at)} ago`}${b.pushed ? '' : `, only on ${HERE}`}`));
   const merged = p.merged.subjects.map((s) => el('li', '', s));
   const left = p.merged.commits - p.merged.subjects.length;
   if (left > 0) merged.push(el('li', '', `and ${n.format(left)} more`));
-  const git = [p.unpushed && `${many(p.unpushed, 'commit', 'commits')} of the shared branch only on this Mac`, p.behind && 'GitHub has commits this Mac has not fetched yet'].filter(Boolean).map((t) => el('li', '', t));
+  const git = [p.unpushed && `${many(p.unpushed, 'commit', 'commits')} of the shared branch only on ${HERE}`, p.behind && `GitHub has commits ${HERE} has not fetched yet`].filter(Boolean).map((t) => el('li', '', t));
   const runs = p.runs.map((r) => {
     const queue = QUEUE[r.status];
     const a = el('a', '', r.title || 'the run');
@@ -1919,7 +1941,6 @@ $('viewer').ontoggle = (e) => {
   if (history.state?.looking) history.back();
 };
 const CHECK = '<path d="m4 9.5 3.4 3.4L14 6"/>';
-const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>';
 // Closing a task that comes from a repository's files takes an agent.
 const clears = (c) => !c.own && app(c.project).repository;
 // A line of tasks.json or notes.json, which the page changes itself.
@@ -2180,7 +2201,7 @@ async function show({ key, keys = key ? [key] : [], id, renew, pace }) {
   document.querySelector('.card.open')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 // What Margot answered instead of doing it: Claude Code's own words, with the folder it does not trust yet.
-const refused = async (r, other) => (r?.status === 502 ? r.text() : r?.status === 428 ? (await r.json()).text : other);
+const refused = async (r, other) => ([502, 504].includes(r?.status) ? r.text() : r?.status === 428 ? (await r.json()).text : other);
 // Claude Code starts no agent in a folder whose trust prompt was never accepted, a question only the owner answers:
 // the panel opens Claude Code there to ask it, and starts the agent once it is accepted.
 function trust(mine, folder, renew, pace) {
@@ -2331,7 +2352,7 @@ function makeView(ask, into = $('screen')) {
     try {
       const { cols, rows } = term;
       const r = await post(ask.tool ? '/setup/run' : ask.folder ? '/trust' : '/screen', { ...ask, cols, rows, screen, at: got, used }, mine.signal);
-      if (!r.ok) { if (ask.tool && r.status === 409) refusal = await r.text(); over = ask.tool && r.status < 500; throw new Error(r.status); }
+      if (!r.ok) { if (ask.tool && r.status === 409) refusal = await r.text(); over = ask.tool && r.status < 500; lost = r.status === 504; throw new Error(r.status); }
       // A view the server no longer holds starts again, on a blank terminal.
       if (r.headers.get('X-Screen') !== screen || Number(r.headers.get('X-Screen-From')) !== got) { term.reset(); got = Number(r.headers.get('X-Screen-From')); }
       screen = r.headers.get('X-Screen');
@@ -2346,7 +2367,7 @@ function makeView(ask, into = $('screen')) {
         got += drawn.length;
       }
       ended = true;
-    } catch (e) { ended = !mine.signal.aborted; lost = ended && e instanceof TypeError; }
+    } catch (e) { ended = !mine.signal.aborted; lost = ended && (lost || e instanceof TypeError); }
     if (live === mine) live = null;
     if (!ended) return;
     // The network went, not the view, which goes on from there once Margot answers. Only Margot says that a setup's command is over, as a phone's network may cut it without a word.
@@ -3123,7 +3144,7 @@ $('pace-menu').onchange = ({ target: { name, value } }) => send('/agent/pace', {
 const stopping = new Set();
 function localRow(one) {
   const b = row(Object.keys(one.agents).length ? 'busy' : 'shell', { icon: 'cpu' }, `Ollama ${gigabytes(one.memory)}`, one.name);
-  tip(b, `${one.name} is in this computer's memory ${leaves(one)}`);
+  tip(b, `${one.name} is in ${HERE}'s memory ${leaves(one)}`);
   const stop = el('button', '', stopping.has(one.name) ? 'Stopping…' : 'Stop');
   stop.disabled = stopping.has(one.name);
   stop.dataset.id = `stop-${one.name}`;
@@ -3261,7 +3282,7 @@ async function install(tool, name, command) {
 async function pull(model, takes) {
   const state = setupOf.known?.ollama.state;
   const size = takes ? `: ${takes}` : ', often several gigabytes';
-  const text = { missing: `Ollama runs local models on this computer: Margot runs its official installer, then downloads ${model}${size}.`, stopped: `Margot opens Ollama, then downloads ${model}${size}.` }[state] || `Ollama downloads it from its library${size}.`;
+  const text = { missing: `Ollama runs local models on ${HERE}: Margot runs its official installer, then downloads ${model}${size}.`, stopped: `Margot opens Ollama, then downloads ${model}${size}.` }[state] || `Ollama downloads it from its library${size}.`;
   if (await ask({ head: state === 'missing' ? `Install Ollama and ${model}?` : `Install ${model}?`, text, yes: 'Install' })) runSetup({ tool: 'ollama', act: 'pull', model });
 }
 // The sign-in under way, for a page that a phone let go of while its owner was at another.
@@ -3286,7 +3307,7 @@ function runSetup(asked) {
   v.resume();
   if (!TOUCH) v.term.focus();
   // A phone cannot type or paste in the terminal, nor touch an address that takes ten of its lines.
-  $('setup-answer').hidden = !TOUCH && !(signs && (setupOf.known?.screen === false || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)));
+  $('setup-answer').hidden = !TOUCH && !(signs && (WS.on || setupOf.known?.screen === false || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)));
   $('setup-page').hidden = true;
   setupOf.page = '';
   Object.assign($('setup-line'), { value: '', hidden: false, placeholder: signs ? 'The code that page gives' : 'A line for this terminal' });
@@ -3351,7 +3372,7 @@ async function removeProvider(one) {
 // `providers` opens it at its providers, a new one's card folded until its button is pressed.
 function openSetup(providers) {
   localStorage.setItem('margot:setup', '1');
-  if (!setupOf.known) $('setup-tools').replaceChildren(el('p', 'setup-note', 'Margot looks at what this computer has.'));
+  if (!setupOf.known) $('setup-tools').replaceChildren(el('p', 'setup-note', `Margot looks at what ${HERE} has.`));
   if (!$('setup').matches(':popover-open')) { $('setup-shade').showPopover(); $('setup').showPopover(); }
   if (providers) { $('setup-add').focus(); $('setup-add').scrollIntoView({ block: 'nearest' }); } else $('setup').focus({ preventScroll: true });
   readSetup();
@@ -3476,6 +3497,7 @@ function draw(s) {
     setTimeout(() => $('board').classList.remove('arrived'), 400);
   }
   now = s;
+  updates(s);
   workspaces(s);
   const asks = Object.values(s.waiting).reduce((a, b) => a + b, 0);
   document.title = `${asks ? `(${asks}) ` : ''}${WS.name}`;
@@ -3510,15 +3532,46 @@ function draw(s) {
   if (focused) document.querySelector(`[data-id="${focused}"]`)?.focus();
 }
 let notice = '';
+let heldBack = '';
 function say(text) { notice = text; fresh(); setTimeout(() => { notice = ''; fresh(); }, 8000); }
 function fresh() {
   // A first reading takes seconds: the board is stopped only once one has failed.
   const late = last ? Date.now() - last > 25000 : failed;
   $('board').classList.toggle('stalled', late && !now);
   logo.classList.toggle('lost', late);
-  const text = late ? 'Margot is stopped: run margot' : notice;
+  const text = late ? (WS.on ? `${WS.on} does not answer` : 'Margot is stopped: run margot') : notice || heldBack;
   if ($('fresh').textContent !== text) $('fresh').textContent = text;
 }
+// An update, for this computer or for another of this page: one button brings it to them all.
+const computer = (on) => on || WS.computer || 'this computer';
+const bringing = new Set();
+function updates({ updates: all = [] }) {
+  const due = all.filter((one) => !one.refused);
+  for (const on of bringing) if (!due.some((one) => one.on === on)) bringing.delete(on);
+  const left = due.filter((one) => !bringing.has(one.on));
+  const vain = all.filter((one) => one.refused).map((one) => computer(one.on));
+  heldBack = vain.length ? `The last update did not start on ${vain.join(' and ')}` : '';
+  $('update').hidden = !due.length;
+  $('update').disabled = !left.length;
+  $('update').ariaLabel = left.length ? 'Update' : 'Updating';
+  $('update').replaceChildren(svg('<path d="M9 14.5v-11M4.5 8 9 3.5 13.5 8"/>', 'currentColor'), el('span', '', left.length ? 'Update' : 'Updating…'));
+  tip($('update'), left.length ? `An update is available for ${left.map((one) => computer(one.on)).join(' and ')}` : 'Margot restarts by itself');
+}
+$('update').onclick = async () => {
+  const left = now.updates.filter((one) => !one.refused && !bringing.has(one.on));
+  const text = `${left.map((one) => `${many(one.behind, 'change', 'changes')} for ${computer(one.on)}`).join(', ')}. Margot restarts by itself, and the agents go on.`;
+  if (!await ask({ head: 'Update Margot?', text, yes: 'Update' })) return;
+  // This computer comes last, as the page reloads with it.
+  for (const { on } of left.toSorted((a, b) => !a.on - !b.on)) {
+    bringing.add(on);
+    updates(now);
+    const at = now.all.find((one) => (one.on ?? '') === on);
+    const r = at && await request('/update', { method: 'POST', body: '{}' }, at.id).catch(() => null);
+    const fail = (text) => { if (bringing.delete(on)) { updates(now); say(text); } };
+    if (r?.ok) setTimeout(fail, 60000, `The update did not go through on ${computer(on)}: margot update says why there`);
+    else fail(`${computer(on)} did not answer`);
+  }
+};
 const busy = () => held || heldColumn || composing || editing || setupOf.running || $('launch').matches(':popover-open') || $('viewer').matches(':popover-open') || document.querySelector('.column input');
 function gleam() {
   for (const a of logo.getAnimations({ subtree: true })) { a.currentTime = 0; a.play(); }
@@ -3626,7 +3679,7 @@ function hitRow(one, words) {
 // Draws the parts that hold something for the words typed.
 function seek() {
   const words = typed();
-  const places = (now.all || WS.all).map((one) => ({ part: 'place', id: one.id, on: one, title: one.name, head: plainly(one.name), body: '' }));
+  const places = (now.all || WS.all).map((one) => ({ part: 'place', id: one.id, on: one, title: one.name, aside: one.on, head: plainly(`${one.name} ${one.on || ''}`), body: '' }));
   const all = words.length ? [...places.filter((one) => one.id !== WS.id), ...places.toSorted((a, b) => (b.id === WS.id) - (a.id === WS.id)).flatMap((one) => known.get(one.id) ?? [])] : [];
   const found = all.map((one) => matched(one, words)).filter(Boolean).sort((a, b) => a.rank - b.rank || (b.said?.at ?? 0) - (a.said?.at ?? 0));
   const parts = Object.keys(PARTS).map((part) => [part, found.filter((one) => one.part === part)]).filter(([, some]) => some.length);
@@ -3654,7 +3707,7 @@ function seek() {
     b.setAttribute('role', 'option');
   });
   pick(0);
-  $('search-hint').textContent = !words.length ? 'Tasks, conversations, media, releases and CI, in every workspace.' : over ? `And ${over} more: add a word.` : parts.length ? '' : heard.words === words.join(' ') ? 'Nothing says that.' : 'Looking through the conversations…';
+  $('search-hint').textContent = !words.length ? 'Tasks, conversations, media, releases and CI, in every workspace.' : over ? `And ${over} more: add a word.` : parts.length ? '' : heard.words === words.join(' ') && !heard.left ? 'Nothing says that.' : 'Looking through the conversations…';
 }
 function pick(k) {
   chosen = Math.max(0, Math.min(k, hits.length - 1));
@@ -3668,18 +3721,28 @@ function reseek() {
   if (was) pick(hits.findIndex((one) => one.part === was.part && one.id === was.id && one.in === was.in));
   $('search-found').scrollTop = scrollTop;
 }
-// The server looks through the conversations, once the typing rests, for the words that do not name them.
+// Each computer looks through its conversations, once the typing rests, for the words that do not name them.
 function listenFor() {
   clearTimeout(hearing);
   const words = typed();
   if (!words.length) return;
-  hearing = setTimeout(async () => {
-    const agents = Object.fromEntries([...known.values()].flat().filter((one) => one.part === 'talk').map((one) => [one.id, lacking(one, words)]).filter(([, left]) => left.length));
-    const r = await post('/search/said', { agents }).catch(() => null);
-    const said = r?.ok ? await r.json() : {};
-    if (typed().join(' ') !== words.join(' ')) return;
-    heard = { words: words.join(' '), said };
-    reseek();
+  hearing = setTimeout(() => {
+    const found = { words: words.join(' '), said: {} };
+    const asked = { [WS.on ?? '']: { by: WS.id, agents: {} } };
+    for (const one of [...known.values()].flat()) {
+      const left = one.part === 'talk' ? lacking(one, words) : [];
+      if (left.length) (asked[one.in.split('.').at(-2) ?? ''] ??= { by: one.in, agents: {} }).agents[one.id] = left;
+    }
+    found.left = Object.keys(asked).length;
+    for (const { by, agents } of Object.values(asked)) {
+      request('/search/said', { method: 'POST', body: JSON.stringify({ agents }) }, by).then((r) => (r.ok ? r.json() : {}), () => ({})).then((said) => {
+        found.left--;
+        if (typed().join(' ') !== found.words) return;
+        Object.assign(found.said, said);
+        heard = found;
+        reseek();
+      });
+    }
   }, 120);
 }
 async function openSearch() {
@@ -3689,10 +3752,11 @@ async function openSearch() {
   $('search-text').select();
   seek();
   // Each workspace answers for itself, as one that no page shows takes seconds to read its releases.
-  await Promise.all((now.all || WS.all).map(async ({ id }) => {
+  await Promise.all((now.all || WS.all).filter((one) => !one.away).map(async ({ id, on }) => {
     const r = await request('/search.json', {}, id).catch(() => null);
     if (!r?.ok) { if (id === WS.id) $('search-hint').textContent = 'Margot did not answer.'; return; }
-    known.set(id, lines(await r.json()));
+    const found = await r.json();
+    known.set(id, lines({ ...found, id, name: on ? `${found.name} on ${on}` : found.name }));
     reseek();
     listenFor();
   }));

@@ -82,7 +82,7 @@ def sessions():
 def load():
     """The workspaces of the register by their id, without those that do not open."""
     found = {}
-    for folder in json.loads(register.REGISTER.read_text()) if register.REGISTER.exists() else []:
+    for folder in register.known():
         try:
             one = Workspace(folder)
             found[one.id] = one
@@ -96,7 +96,7 @@ class Workspace:
         self.folder = Path(folder).resolve()
         config = json.loads((self.folder / "workspace.json").read_text())
         self.name = config["name"]
-        self.id = config.get("id") or re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-")
+        self.id = register.id_of(config)
         # The page writes it in its addresses, where `/another.site` would lead its requests there, its key with them.
         if not re.fullmatch(r"[A-Za-z0-9_-]+", self.id):
             raise ValueError(f"the id {self.id!r} holds more than letters, digits and dashes")
@@ -134,6 +134,27 @@ class Workspace:
         draft = self.folder / f"{name}.tmp"
         draft.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
         draft.replace(self.folder / name)
+
+    def call(self, name):
+        """Gives it another name, in its file as the owner wrote it. Its id stays: its address goes by it, and what browsers remember of it."""
+        if not name:
+            return False
+        file = (self.folder / "workspace.json").resolve()
+        text = file.read_bytes().decode()  # With the ends of its lines, which read_text would change.
+        config = json.loads(text)
+        wanted, draft = {**config, "id": self.id, "name": name}, ""
+        for found in re.finditer(r'(\s*)("name"\s*:\s*)"(?:[^"\\]|\\.)*"', text):
+            id = "" if "id" in config else f'"id": {json.dumps(self.id)},{found[1] or " "}'
+            draft = f"{text[:found.start()]}{found[1]}{id}{found[2]}{json.dumps(name, ensure_ascii=False)}{text[found.end():]}"
+            if json.loads(draft) == wanted:
+                break
+        else:
+            draft = json.dumps(wanted, ensure_ascii=False, indent=2) + "\n"
+        made = file.with_name("workspace.json.tmp")
+        made.write_bytes(draft.encode())
+        made.replace(file)
+        self.name = name
+        return True
 
     def read_list(self, name, key):
         """The list that people and agents keep by hand, with a line that says so when the file is broken."""

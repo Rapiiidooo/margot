@@ -49,6 +49,18 @@ const SHOTS = {
   tasks: { height: 860, loaded: true },
   wide: { view: 'releases', width: 2560, height: 1120, scale: 1 },
   workspaces: { height: 860, clip: { x: 0, y: 0, width: 590, height: 320 }, act: (page) => page.click('#workspace') },
+  computers: {
+    height: 860, clip: { x: 0, y: 0, width: 590, height: 470 },
+    act: async (page) => {
+      await page.evaluate(() => {
+        WS.computer = 'mac';
+        now.all = [...now.all, { id: 'server.api', name: 'API', icon: 'server', color: '#7c6cf0', on: 'server' }, { id: 'server.nightly', name: 'Nightly jobs', icon: 'hammer', color: '#2f9e8f', on: 'server' }];
+        now.waiting['server.api'] = 2;
+        relisted();
+      });
+      await page.click('#workspace');
+    },
+  },
 };
 
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));

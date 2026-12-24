@@ -30,7 +30,7 @@ STYLE = """<style>
   body { display: grid; place-content: center; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 0 24px; box-sizing: border-box; background: #090909; color: rgb(255 255 255 / .7); font: 16px/1.5 -apple-system, system-ui, sans-serif; }
   main { max-width: 380px; } h1 { margin: 20px 0 8px; color: rgb(250 250 250 / .95); font-size: 21px; line-height: 1.3; } p { margin: 0 0 20px; }
   code { padding: 2px 6px; border-radius: 6px; background: #29292c; color: #fff; font-size: 14px; } form { display: flex; gap: 8px; }
-  input, button { box-sizing: border-box; height: 46px; border: 0; border-radius: 12px; font: inherit; } button { padding: 0 20px; background: linear-gradient(135deg, #ff9a5a, #e5487f); color: #090909; font-weight: 600; cursor: pointer; }
+  input, button, main > a { box-sizing: border-box; height: 46px; border: 0; border-radius: 12px; font: inherit; } button, main > a { padding: 0 20px; background: linear-gradient(135deg, #ff9a5a, #e5487f); color: #090909; font-weight: 600; cursor: pointer; } main > a { display: inline-grid; place-content: center; text-decoration: none; }
   input { flex: 1; min-width: 0; padding: 0 14px; background: #19191b; color: #fff; font: 20px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; } :focus-visible { outline: 2px solid #f2716c; outline-offset: 2px; }
   @media (pointer: coarse) { body { place-content: start center; padding-top: 12vh; } }  /* above the keyboard */
 </style>"""
@@ -96,6 +96,13 @@ def locked(path, wrong=False):
 def entered(path, key):
     """Leaves the key with the page, whose storage no other port reads, then opens it."""
     return f"{HEAD}<script>localStorage.setItem('margot:key', {json.dumps(key)}); location.replace({json.dumps(inner(path))});</script>".encode()
+
+
+def away(name, home):
+    """The page of a workspace whose computer does not answer, which looks again by itself, or goes to the workspace `home` of this one."""
+    return f"""{HEAD}{STYLE}<main><img src="/logo.svg" width="44" height="44" alt=""><h1>{html.escape(name)} does not answer</h1>
+<p>It sleeps, its Margot is stopped, or its key has changed: <code>margot add</code> takes it again, with the address that <code>margot phone</code> gives there.</p>
+<a href="/{home}">Workspaces of this computer</a></main><script>setTimeout(() => location.reload(), 10000);</script>""".encode()
 
 
 def renew():

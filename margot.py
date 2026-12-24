@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Margot: one local page per workspace, with its releases, its tasks and the agents that work on them."""
+import contextlib
 import errno
 import gzip
+import http.client
 import json
 import os
 import re
 import secrets
+import select
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -20,11 +24,13 @@ import dictation
 import hosted
 import key
 import media
+import others
 import phone
 import register
 import setup
 import talk
 import terminal
+import updates
 from workspace import Workspace, load
 
 HERE = Path(__file__).resolve().parent
@@ -39,9 +45,10 @@ KEY = key.read()
 COOKIE = f"margot-{PORT}={key.seen(KEY)}"
 # What the page may load and run: a script of Margot's own, and never one that a title, a branch or a run would bring. The sound of a dictation goes through one that the page writes.
 POLICY = "default-src 'none'; script-src 'nonce-{}' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+OTHERS = others.known()
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("ci", "releases", "tasks", "media")
-READINGS = ("state.json", "setup.json", "ci.json", "search.json")
+READINGS = ("state.json", "setup.json", "ci.json", "search.json", "page.json")
 NAME_MAX = 40
 # The workspace a first start makes, so that the page opens on its setup.
 FIRST = "Home"
@@ -82,10 +89,33 @@ def ended(agents, done):
 
 
 def state(workspace):
-    """A workspace's state, and for each of them how many agents wait for the owner."""
+    """A workspace's state, and what the menu shows of them all."""
     prune()
-    waiting = {one.id: sum(a["status"] == "waiting" for a in one.agents()) for one in WORKSPACES.values()}
-    return json.dumps({**workspace.state(), "media": media.listed(workspace.id), "loaded": loaded(), "waiting": waiting, "all": every(), "page": PAGE_VERSION}).encode()
+    return json.dumps({**workspace.state(), "media": media.listed(workspace.id), "loaded": loaded(), **around(), "page": PAGE_VERSION}).encode()
+
+
+def own():
+    """The workspaces of this computer, as the menu shows them."""
+    return [{"id": one.id, "name": one.name, "mark": one.mark, "icon": one.icon, "color": one.color} for one in WORKSPACES.values()]
+
+
+def every():
+    """Those of every computer."""
+    return own() + [{**one, "away": other.away} for other in OTHERS.values() for one in other.look().all]
+
+
+def waiting():
+    """How many agents of each workspace of this computer wait for the owner."""
+    return {one.id: sum(a["status"] == "waiting" for a in one.agents()) for one in WORKSPACES.values()}
+
+
+def around():
+    """What the page shows of every computer beside a workspace: the menu, who waits for the owner, and which of them an update is there for."""
+    return {
+        "all": every(),
+        "waiting": waiting() | {id: count for other in OTHERS.values() for id, count in other.waiting.items()},
+        "updates": [{"on": name, **one} for name, one in [("", updates.look()), *((other.name, other.update) for other in OTHERS.values())] if one["behind"]],
+    }
 
 
 def loaded():
@@ -101,16 +131,15 @@ def stop_model(model, agents):
     return setup.unload(model)
 
 
-def every():
-    """The workspaces, as their menu shows them."""
-    return [{"id": one.id, "name": one.name, "mark": one.mark, "icon": one.icon, "color": one.color} for one in WORKSPACES.values()]
+def tidy(name):
+    return " ".join(str(name).split())[:NAME_MAX]
 
 
 def create(name):
-    """Makes a workspace in Margot's folder, as `margot new` does, and returns its id. None when the name gives no id, or one taken."""
+    """Makes a workspace in Margot's folder, as `margot new` does, and returns its id. None when the name gives no id, or is taken."""
     global WORKSPACES
-    name = " ".join(str(name).split())[:NAME_MAX]
-    if not register.slug(name) or register.slug(name) in WORKSPACES:
+    name = tidy(name)
+    if not register.slug(name) or any(register.slug(one.name) == register.slug(name) for one in WORKSPACES.values()):
         return None
     folder = register.new(name)
     register.add(folder)
@@ -119,8 +148,9 @@ def create(name):
     return one.id
 
 
-def page(workspace):
-    known = {**workspace.page(), "all": every(), "dictation": dictation.ENGINE, "computer": phone.ON.get("called", "")}
+def page(facts, computer):
+    """The page of a workspace of any computer, drawn by this one, which whoever asks calls `computer`, and which writes down what is dictated."""
+    known = {**facts, "all": every(), "dictation": dictation.ENGINE, "computer": computer}
     return PAGE.replace("/*WORKSPACE*/ null", json.dumps(known).replace("<", "\\u003c"), 1).encode()
 
 
@@ -134,6 +164,8 @@ def on_screen(name, act):
 
 
 class Handler(BaseHTTPRequestHandler):
+    known = phone.ON  # What the owner's phone knows this computer by.
+
     def origin(self):
         """The origin of the owner's own page, on this computer or on their phone, or None when the request is anyone else's."""
         host = self.headers.get("Host")
@@ -171,9 +203,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.go(key.inner(to))
         return self.answer(key.locked(to, wrong=bool(code)), "text/html; charset=utf-8", 401)
 
-    def open_page(self, page):
+    def open_page(self, page, status=200):
         """Sends a page to a browser that has the key, whose cookie starts its year again."""
-        return self.answer(page, "text/html; charset=utf-8", more=(("Set-Cookie", f"{COOKIE}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{'; Secure' if self.is_passed() else ''}"),))
+        return self.answer(page, "text/html; charset=utf-8", status, more=(("Set-Cookie", f"{COOKIE}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{'; Secure' if self.is_passed() else ''}"),))
 
     def go(self, address):
         self.send_response(302)
@@ -184,6 +216,9 @@ class Handler(BaseHTTPRequestHandler):
     def route(self):
         """The workspace an address names, or None, and the rest of the address."""
         first, _, rest = self.path.removeprefix("/").partition("/")
+        name, _, id = first.partition(".")
+        if name in OTHERS and others.ID.fullmatch(id):
+            return others.Place(OTHERS[name], id), rest
         return (WORKSPACES[first], rest) if first in WORKSPACES else (None, self.path.removeprefix("/"))
 
     def do_POST(self):
@@ -200,11 +235,14 @@ class Handler(BaseHTTPRequestHandler):
         at, path = self.route()
         if not at:
             return self.send_error(404)
+        if isinstance(at, others.Place) and not path.startswith("dictate"):
+            return self.pass_on(at, path)
         actions = {
             "add": lambda a: at.add(a["project"], a["text"], a["column"]),
             "move": lambda a: at.move(a["keys"], a["column"], a.get("before")),
             "arrange": lambda a: at.arrange(a["columns"]),
             "rename": lambda a: at.rename(a["column"], a["label"]),
+            "workspace/rename": lambda a: at.call(tidy(a["name"])),
             "column/add": lambda a: at.add_column(a["label"], a.get("restore"), a.get("after")),
             "column/remove": lambda a: at.remove_column(a["column"]),
             "column/sort": lambda a: at.sort_column(a["column"]),
@@ -219,6 +257,7 @@ class Handler(BaseHTTPRequestHandler):
             "media/remove": lambda a: media.remove(at.id, a["ids"]),
             "local/stop": lambda a: stop_model(a["model"], a["agents"]),
             "local/play": lambda a: setup.load(a["model"]),
+            "update": lambda a: updates.bring(),
         }
         screens = {
             "screen/type": lambda a: on_screen(a["screen"], lambda s: (terminal.PASTE in a["text"] and hosted.leave_history(s.agent), s.type(a["text"], a.get("used")))),
@@ -353,11 +392,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(json.dumps({**json.loads(body), **({"start_url": f"{key.DOOR}?code={code}"} if key.is_code(code) else {})}).encode(), kind)
         if re.fullmatch(rf"{key.DOOR}/[0-9a-f]{{32}}", self.path):
             return self.answer(key.proof(KEY, self.path[-32:]).encode(), "text/plain")
+        if code := re.fullmatch(rf"{key.DOOR}/([A-Z0-9]{{5}}-?[A-Z0-9]{{5}})", self.path):  # No shell takes this address for a pattern, as it would with a question mark.
+            return self.enter(f"code={code[1]}")
+        if self.path == f"{key.DOOR}/all":
+            if not self.holds_key() and not key.is_code(self.headers.get("X-Margot-Code", "")):
+                return self.send_error(401)
+            return self.answer(json.dumps({"all": own(), "waiting": waiting(), "update": updates.look(), "key": KEY, "cookie": COOKIE, "computer": self.known.get("called") or socket.gethostname().partition(".")[0]}).encode(), "application/json")
         if not self.has_entered():
             return self.answer(key.locked(self.path), "text/html; charset=utf-8", 401)
         at, path = self.route()
         if at and path in READINGS and not self.holds_key():
             return self.send_error(401)
+        view, _, agent = path.partition("/")
+        drawn = not path or view in VIEWS and "/" not in agent
+        if isinstance(at, others.Place):
+            return self.draw_there(at) if drawn else self.pass_on(at, path)
+        if at and path == "page.json":
+            return self.answer(json.dumps(at.page()).encode(), "application/json")
         if at and path == "state.json":
             return self.answer(state(at), "application/json")
         if at and path == "setup.json":
@@ -371,16 +422,103 @@ class Handler(BaseHTTPRequestHandler):
         if at and path.startswith("file/"):
             found = media.find(at.id, path.removeprefix("file/"))
             return self.send_file(*found) if found else self.send_error(404)
-        view, _, agent = path.partition("/")
         if view == "images" and "/" not in agent:
             # The first name of Media, which an open page or a bookmark may still ask for.
             return self.go("/" + "/".join(filter(None, [at and at.id, "media", agent])))
-        if not path or view in VIEWS and "/" not in agent:
+        if drawn:
             # The page reads the view and the agent of its address by itself. Without a workspace in the address, the one opened last, which the page names in a cookie.
-            last = re.search(r"workspace=([a-z0-9-]+)", self.headers.get("Cookie", ""))
-            at = at or WORKSPACES.get(last[1] if last else "") or next(iter(WORKSPACES.values()))
-            return self.open_page(page(at))
+            last = re.search(r"workspace=([\w.-]+)", self.headers.get("Cookie", ""))
+            last = last[1] if last else ""
+            other = OTHERS.get(last.partition(".")[0]) if "." in last else None
+            if not at and other and other.answers() and any(one["id"] == last for one in other.all):
+                return self.go(f"/{last}")
+            at = at or WORKSPACES.get(last) or next(iter(WORKSPACES.values()))
+            return self.open_page(page(at.page(), self.known.get("called", "")))
         self.send_error(404)
+
+    def draw_there(self, at):
+        """The page of another computer's workspace: this Margot's own, on what that one says of it, as a page that it sent would run beside this one's key."""
+        try:
+            told = at.other.tell(f"/{at.id}/page.json") if at.other.answers() else {}
+        except LookupError:
+            return self.send_error(404)
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):
+            told = {}
+        if not told:
+            return self.open_page(key.away(at.other.name, next(iter(WORKSPACES))), 502)
+        if all(one["id"] != at.name for one in at.other.all):
+            at.other.now()
+        return self.open_page(page({**told, "id": at.name, "on": at.other.name}, self.known.get("called", "")))
+
+    def pass_on(self, at, path):
+        """Asks the Margot of another computer in the page's place, and passes its answer on. It lends that one's key to the page alone: a cookie opens there what it opens here."""
+        size = self.size()
+        if size > terminal.HANDED_MAX:
+            return self.send_error(413)
+        body = self.body(size) if self.command == "POST" else None
+        sent = {one: self.headers[one] for one in ("Content-Type", "Range", "X-Name") if one in self.headers}
+        try:
+            if at.other.look().away:
+                raise OSError("it did not answer a moment ago")
+            with at.other.ask(self.command, f"/{at.id}/{path}", body, orders=self.holds_key(), **sent) as (said, held):
+                kind = said.headers.get_content_type()
+                if said.status in (200, 206) and others.passes(path, kind):
+                    return self.pass_through(at.other, said, held, kind)
+                if said.status == 401 or said.status < 400 and (said.status != 200 or kind != "application/json"):
+                    raise OSError("it takes this computer for a stranger, or is no Margot")
+                if kind == "text/plain":
+                    return self.answer(said.read(others.SAID_MAX), "text/plain; charset=utf-8", said.status)
+                if kind != "application/json":
+                    return self.send_error(said.status)
+                told = json.loads(said.read(others.SAID_MAX))
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):
+            return self.answer(f"{at.other.name} does not answer.".encode(), "text/plain; charset=utf-8", 504)
+        if path in ("workspace/new", "workspace/rename"):
+            at.other.now()
+        if isinstance(told, dict) and "id" in told:
+            told["id"] = f"{at.other.name}.{told['id']}" if path == "workspace/new" and others.ID.fullmatch(str(told["id"])) else at.name
+        if isinstance(told, dict) and "all" in told:
+            told |= {**around(), "page": f"{PAGE_VERSION} {told.get('page')}"}
+        self.answer(json.dumps(told).encode(), "application/json", said.status)
+
+    def pass_through(self, other, said, held, kind):
+        """Passes on what comes by and by, a terminal or a video, until its end or until the page has left, which nothing tells while an agent draws nothing. Its kind and its length are as read here: a browser could read theirs otherwise, and take what follows for a page."""
+        self.send_response(said.status)
+        self.send_header("Content-Type", kind)
+        for one in ("Content-Range", "Accept-Ranges", "Cache-Control", "X-Screen", "X-Screen-From"):
+            if (told := said.headers.get(one, "")) and told.isprintable():
+                self.send_header(one, told)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        endless, over, whole = said.length is None, threading.Event(), False
+        if endless:
+            self.send_header("Connection", "close")
+            held.settimeout(None)
+        else:
+            self.send_header("Content-Length", str(said.length))
+        self.end_headers()
+
+        def watch():
+            while not over.wait(1):
+                if select.select([self.connection], [], [], 0)[0]:
+                    return others.cut(held)
+
+        if endless:
+            threading.Thread(target=watch, daemon=True).start()
+        try:
+            while part := said.read1(1 << 16):
+                self.wfile.write(part)
+            whole = not said.length and not other.away
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            over.set()
+        if not whole:  # The page has to tell a view that was cut, which it joins again, from one that has closed.
+            self.close_connection = True
+            with contextlib.suppress(OSError):
+                self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                self.connection.close()
 
     def answer(self, body, kind, status=200, more=()):
         self.send_response(status)

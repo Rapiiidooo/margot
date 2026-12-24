@@ -259,7 +259,7 @@
       else { Object.assign(at.view, { cols: asks.cols, rows: asks.rows, shown: null }); draw(at.one, at.view); }
       return plain('');
     }
-    if (path === 'workspace/new' || path.startsWith('setup/provider')) return plain('This page is made up. Install Margot to make your own.', 409);
+    if (path.startsWith('workspace/') || path.startsWith('setup/provider')) return plain('This page is made up. Install Margot to make your own.', 409);
     const done = orders[path]?.(asks);
     if (!done) return plain('', 409);
     const said = json({ ...db, at: now() });
@@ -270,6 +270,7 @@
   window.fetch = (asks, how) => {
     const path = String(asks);
     if (path === '/_key/code') return Promise.resolve(plain('', 409));
+    if (path.endsWith('/workspace/rename')) return serve('workspace/rename', how);
     return path.startsWith(`/${WS.id}/`) ? serve(path.slice(WS.id.length + 2), how) : outside(asks, how);
   };
 
