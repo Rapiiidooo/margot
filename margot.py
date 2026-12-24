@@ -348,9 +348,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.partition("?")[0] == key.DOOR:
             return self.enter(self.path.partition("?")[2])
         manifest, _, code = self.path.partition("?code=")
-        if manifest == "/manifest.json" and key.is_code(code):
+        if manifest == "/manifest.json" and code:
             kind, body = FILES[manifest]
-            return self.answer(json.dumps({**json.loads(body), "start_url": f"{key.DOOR}?code={code}"}).encode(), kind)
+            return self.answer(json.dumps({**json.loads(body), **({"start_url": f"{key.DOOR}?code={code}"} if key.is_code(code) else {})}).encode(), kind)
         if re.fullmatch(rf"{key.DOOR}/[0-9a-f]{{32}}", self.path):
             return self.answer(key.proof(KEY, self.path[-32:]).encode(), "text/plain")
         if not self.has_entered():

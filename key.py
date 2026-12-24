@@ -1,6 +1,6 @@
 """The page's key, which tells the owner's browser from another account or a container of this computer, as they all reach its port.
 
-A browser is given it once, for a code: the one in the file that `margot` opens, or the one that `margot key` and `margot phone` print."""
+A browser is given it once, for a code: the one in the file that `margot` opens, the one that `margot key` and `margot phone` print, or the one that the page lends its icon on an iPhone's home screen."""
 import hashlib
 import hmac
 import html
@@ -65,8 +65,9 @@ def proof(key, asked):
 
 
 def new_code():
-    for one in [one for one, until in _codes.items() if until < time.time()]:
-        del _codes[one]
+    for one, until in list(_codes.items()):
+        if until < time.time():
+            _codes.pop(one, None)
     made = "".join(secrets.choice(LETTERS) for _ in range(LENGTH))
     _codes[made] = time.time() + CODE_S
     return made

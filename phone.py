@@ -178,7 +178,7 @@ def told(origin, code, *first):
     address = f"{origin}{key.DOOR}?code={code}"
     steps = [*first, "Scan this with your phone: Margot opens, its code filled in."]
     print("", *(f"{n}. {step}" for n, step in enumerate(steps, 1)), "", qr.drawn(address), "", f"   Or open this there: {address}", sep="\n")
-    print(f"{len(steps) + 1}. Add it to the home screen. If it asks for a code, it is {key.shown(code)} for ten minutes, and margot key prints another.")
+    print(f"{len(steps) + 1}. Add it to the home screen, and open it from there now. If it asks for a code, it is {key.shown(code)} for ten minutes, and margot key prints another.")
 
 
 def serve(port):
