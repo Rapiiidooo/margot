@@ -21,13 +21,16 @@ margot phone [name] [colour] # puts the page on your phone, through Tailscale, a
 
 ## Install
 
-Margot runs on macOS and Linux, with Python 3.11 or later and Git:
+1. Paste one line in a terminal, on a Mac, a Linux computer or a server, with Python 3.11 or later and Git:
 
-```bash
-curl -fsSL https://margot.life/install.sh | bash   # in ~/margot, or in $MARGOT_HOME; the same line updates the one you have
-```
+   ```bash
+   curl -fsSL https://margot.life/install.sh | bash
+   ```
 
-By hand, clone this repository and link its `margot` into a folder of your `PATH`, as `site/install.sh` does. A computer without a screen, such as a server, is set up from a phone: see [Phone](#phone).
+2. Margot opens. On a computer, in your browser. On a server, it draws a code, which you scan with your phone: the phone comes in by a private network, [Tailscale](https://tailscale.com), which that line sets up with you.
+3. Sign in to your agents: the setup has one button for each, on the computer or on the phone. Then write your first task.
+
+Margot lives in `~/margot`, or in `$MARGOT_HOME`, and the same line updates the one you have. By hand, clone this repository and link its `margot` into a folder of your `PATH`, as `site/install.sh` does.
 
 Its agents run in Claude Code, Codex or Antigravity, which the setup installs and signs in to; Codex and Antigravity also need tmux. The CI and Releases tabs read GitHub through `gh`, signed in. Ollama, for local models, is optional.
 
@@ -135,13 +138,12 @@ The square with a plus in the panel makes a task of the conversation shown: its 
 ## Phone
 
 ```bash
-brew install --cask tailscale-app                  # on a Mac
-curl -fsSL https://tailscale.com/install.sh | sh   # on Linux, then once: sudo tailscale set --operator=$USER
-margot phone mac                                   # mac: the name this computer takes in Tailscale
-margot phone off                                   # back to this computer alone
+margot phone        # draws the code to scan, and first sets up Tailscale with you
+margot phone mac    # mac: the name this computer takes in Tailscale
+margot phone off    # back to this computer alone
 ```
 
-Tailscale runs on the computer and on the phone, signed in to one account. `margot phone` prints the page's address and its QR code: open it on the phone, then add it to the home screen. The computer stays on, awake and running Margot.
+Tailscale runs on the computer and on the phone, signed in to one account. `margot phone` installs it with its official installer once you agree, has you sign in by a first code, then draws the one of the page: scan it, and add the page to the home screen. The computer stays on, awake and running Margot. On a computer without a screen, `margot` alone does the same.
 
 - Several computers stand side by side on the phone, each with its own icon and its own key. One without a screen takes its name in Tailscale there, and a colour other than the logo's: `margot phone work blue` chooses both, among orange, blue, graphite and green, for any computer.
 - The setup works from the phone, for a server that nobody sits at: a button opens the page where a tool signs in, and a field takes the code that this page gives. The terminal waits ten minutes for a phone that has gone to that page.

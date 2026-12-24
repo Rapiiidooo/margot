@@ -84,10 +84,10 @@ setInterval(() => {
   $('needs').textContent = mood === 'Needs you' && now - since > 1000 ? spell(now - since) : 'now';
 }, 1000);
 
-$('copy').onclick = async () => {
-  await navigator.clipboard.writeText(document.querySelector('.code code').textContent);
-  $('copy').textContent = 'Copied';
-  setTimeout(() => { $('copy').textContent = 'Copy'; }, 2000);
+for (const copy of document.querySelectorAll('.copy')) copy.onclick = async () => {
+  await navigator.clipboard.writeText(copy.previousElementSibling.textContent);
+  copy.textContent = 'Copied';
+  setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
 };
 
 // Margot's page itself, over the picture of it. It takes the pointer once the visitor asks for it, as it would hold their scrolling.

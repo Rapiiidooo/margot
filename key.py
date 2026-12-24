@@ -116,8 +116,6 @@ def shown(code):
 
 def bring(address, path=""):
     """Opens the page in the owner's browser. On a Mac, a file that only they read brings the code, as an address shows it in the list of processes; elsewhere, a browser may not be let into that file, so they type it."""
-    if not setup.has_screen():
-        return print("Margot runs on this computer, which has no screen to show it: margot phone puts it on your phone.")
     code = ask(address)
     if sys.platform != "darwin":
         print(f"A browser that is new to the page asks for this code: {shown(code)}")

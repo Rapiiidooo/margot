@@ -1,6 +1,7 @@
 """`margot phone`: the page on the owner's phone, which Tailscale carries there, naming who asks for it."""
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -18,7 +19,7 @@ import terminal
 HERE = Path(__file__).resolve().parent
 KEPT = register.REGISTER.with_name("phone.json")
 NAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
-INSTALL = f"Install Tailscale first ({'brew install --cask tailscale-app' if sys.platform == 'darwin' else 'curl -fsSL https://tailscale.com/install.sh | sh'}, or https://tailscale.com/download), then run margot phone again."
+INSTALLER = "brew install --cask tailscale-app" if sys.platform == "darwin" else "curl -fsSL https://tailscale.com/install.sh | sh"
 # The two ends of the logo's colour, and of those that tell this Margot from another of the same owner on their phone.
 OWN = ("#ff9a5a", "#e5487f")
 TINTS = {"blue": ("#5aa2ff", "#5b4be5"), "graphite": ("#98a1b3", "#434a5a"), "green": ("#4fd18b", "#0e8f8a")}
@@ -80,15 +81,44 @@ def status():
         return {}
 
 
-def joined():
+def installed():
+    """Has Tailscale here, by its official installer once the owner agrees."""
+    if shutil.which(terminal.find("tailscale")):
+        return
+    if not sys.stdin.isatty() or sys.platform == "darwin" and not setup.installed("brew"):
+        sys.exit(f"Install Tailscale first ({INSTALLER}, or https://tailscale.com/download), then run margot phone again.")
+    print(f"Your phone opens this page through Tailscale, a private network between your own devices, free for personal use.\nMargot runs its official installer, which asks for your password: {INSTALLER}")
+    input("Press Enter to go on, or Ctrl+C to stop here. ")
+    if subprocess.run(["/bin/sh", "-c", INSTALLER]).returncode or not shutil.which(terminal.find("tailscale")):
+        sys.exit("Tailscale is not installed. margot phone tries again.")
+
+
+def allowed():
+    """Lets this account command Tailscale, which obeys root alone at first on Linux. Gives the setting that says so."""
+    if sys.platform == "darwin" or not os.getuid():
+        return []
+    mine = f"--operator={pwd.getpwuid(os.getuid()).pw_name}"
+    if tailscale("set", mine, capture_output=True).returncode:
+        print("Tailscale takes its orders from root alone at first: sudo lets this account give them too.", flush=True)
+        if subprocess.run(["sudo", terminal.find("tailscale"), "set", mine]).returncode:
+            sys.exit(1)
+    return [mine]
+
+
+def joined(settings=()):
     """Tailscale's state once this computer is signed in to it, which only the owner can do."""
     now = status()
     if now.get("BackendState") != "Running":
         if sys.platform == "darwin":
             print("Sign in to Tailscale in the window it opens, and allow what it asks: this goes on by itself.", flush=True)
             subprocess.run(["open", "-a", "Tailscale"])
-        elif tailscale("up").returncode:
-            sys.exit(1)
+        else:
+            stopped = now.get("BackendState") == "Stopped"
+            if not stopped:
+                print("Sign in to Tailscale by this code or this address: this goes on by itself.", flush=True)
+            # Beside an option, it wants every setting it has told again. One that was only stopped needs none.
+            if tailscale("up", *([] if stopped else ["--qr", *settings])).returncode:
+                sys.exit(1)
         while (now := status()).get("BackendState") != "Running":
             time.sleep(2)
     return now
@@ -106,10 +136,9 @@ def named(name):
 
 def on(port, *given):
     """Notes the page's address in Tailscale and who may ask there, for Margot to read before Tailscale passes anything on."""
-    if not shutil.which(terminal.find("tailscale")):
-        sys.exit(INSTALL)
     name, tint = chosen(*given)
-    now = joined()
+    installed()
+    now = joined(allowed())
     if name:
         if now["Self"]["HostName"] != name and tailscale("set", f"--hostname={name}").returncode:
             sys.exit(1)
@@ -125,6 +154,13 @@ def off(port):
     print("Margot answers this computer alone again.")
 
 
+def told(origin, code, *first):
+    """Draws the address for the phone, then says what is left to do there."""
+    steps = [*first, "Scan this code with your phone: the page opens.", f"Add it to the home screen. Its icon asks once for {key.shown(code)}, which lasts ten minutes. margot key prints another."]
+    print(qr.drawn(f"{origin}{key.DOOR}?code={code}"))
+    print("\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1)) + f"\n{origin}/")
+
+
 def serve(port):
     """Has Tailscale pass the page on, for which it first fetches a certificate, then prints its address for the phone."""
     # On its own port, as another app of the owner's may be served on the usual one. Tailscale says where to allow certificates, once.
@@ -134,14 +170,12 @@ def serve(port):
     seen = subprocess.run(["curl", "-sS", "--max-time", "90", "-o", os.devnull, "-w", "%{http_code}", address], capture_output=True, text=True)
     if seen.stdout != "401":  # Its page without the key.
         print(f"Margot did not answer there yet: {seen.stderr.strip() or f'error {seen.stdout}'}")
-    code = key.ask(f"http://localhost:{port}")
-    print(qr.drawn(f"{address.rstrip('/')}{key.DOOR}?code={code}"))
-    print(f"{address}\nOpen it on your phone, signed in to Tailscale as {ON['login']}, then add it to the home screen, which asks for this code once: {key.shown(code)}. It lasts ten minutes, and margot key prints another.")
+    told(ON["origin"], key.ask(f"http://localhost:{port}"), f"On your phone, install the Tailscale app and sign in to it as {ON['login']}.")
 
 
 if __name__ == "__main__":
     verb, *rest = sys.argv[1:]
     try:
         {"on": on, "off": off, "serve": serve}[verb](*rest)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         sys.exit(1)

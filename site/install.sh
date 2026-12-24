@@ -44,9 +44,15 @@ main() {
   home=$(cd "$home" && pwd)
   [ "$link" -ef "$home/margot" ] || { mkdir -p "$bin" && ln -sfn "$home/margot" "$bin/margot"; }
   "$home/margot" restart >/dev/null
-  "$home/margot"
+  echo "Margot is installed in $home."
   command -v tmux >/dev/null || echo "Codex and Antigravity also need tmux: $(how tmux)"
   command -v margot >/dev/null || echo "In this terminal, call it $bin/margot. The next ones find it as margot once $bin is in their PATH."
+  # The terminal is asked, as this script may come by the input.
+  if { : </dev/tty; } 2>/dev/null; then
+    "$home/margot" </dev/tty || echo "margot goes on from there."
+  else
+    "$home/margot"
+  fi
 }
 
 # Read whole before anything runs, as the network may cut it short.

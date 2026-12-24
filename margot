@@ -1,5 +1,5 @@
 #!/bin/bash
-# margot [workspace]           opens Margot, and starts it when it isn't running
+# margot [workspace]           opens Margot, and starts it when it isn't running: on your phone when this computer has no screen
 # margot start                 only starts it
 # margot restart               takes an edit of Margot or of a workspace.json, the open pages reloading by themselves
 # margot stop                  stops it, the agents going on
@@ -15,6 +15,9 @@ port=4790
 url="http://localhost:$port"
 # The server alone, and no command that names it.
 server="^[^ ]*[Pp]ython[^ ]* $dir/margot.py $port"
+
+# Whether a browser can open here, as setup.has_screen says.
+screen() { [ "$(uname)" = Darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }
 
 alive() { pgrep -u "$(id -u)" -f "$server" >/dev/null; }
 running() { alive && curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$url/xterm.css" | grep -q 200; }
@@ -38,10 +41,13 @@ restart() {
   start
 }
 
+# Whether a phone reaches the page.
+reached() { [ -e "$(dirname "${MARGOT_REGISTER:-$HOME/.config/margot/workspaces.json}")/phone.json" ] && echo on || echo off; }
+
 # A computer without a screen has nobody to start it again after a cut: it does so itself, with the variables of its owner's sessions.
 at_boot() {
   [ "$(uname)" = Linux ] && command -v crontab >/dev/null || return 0
-  [ "$1" = off ] || [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
+  [ "$1" = off ] || ! screen || return 0
   local was now line="@reboot bash -lc '\"$dir/margot\" start'"
   was=$(crontab -l 2>/dev/null)
   now=$([ -z "$was" ] || grep -vxF -- "$line" <<<"$was"; [ "$1" = off ] || echo "$line")
@@ -85,6 +91,15 @@ case "${1:-}" in
     ;;
   *)
     running || start
-    python3 "$dir/key.py" bring "$url" "${1:-}"
+    if screen; then
+      python3 "$dir/key.py" bring "$url" "${1:-}"
+    elif [ -t 0 ]; then
+      # Nobody asked for the phone yet, and the certificate of its address is public for good. Without Tailscale, its installation asks.
+      [ "$(reached)" = on ] || ! command -v tailscale >/dev/null ||
+        read -rp "This computer has no screen. Press Enter to open Margot on your phone, through Tailscale, or Ctrl+C to stop here. " || exit 1
+      exec "$dir/margot" phone
+    else
+      echo "Margot runs. This computer has no screen to show it: margot phone puts it on your phone."
+    fi
     ;;
 esac

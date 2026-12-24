@@ -155,9 +155,9 @@ html:not(.live) .alive iframe { opacity: 1 }
 /* Between two chapters, the words of a title go their own way, and Tilt Warp turns their letters: walk.js moves them. */
 .live .words span { display: inline-block; white-space: nowrap; text-align: center; will-change: transform }
 .live .pin > *, .live .said > * { will-change: opacity }
-.live .pin :is(.lead, .acts, .free, .facts, .hint, .card, .code, footer) { opacity: calc(1 - var(--far, 0) * 4); translate: calc(var(--off, 0) * var(--gx, 0) * 1px) calc(var(--off, 0) * var(--gy, -110) * 1px) }
+.live .pin :is(.lead, .acts, .free, .facts, .hint, .card, .steps, footer) { opacity: calc(1 - var(--far, 0) * 4); translate: calc(var(--off, 0) * var(--gx, 0) * 1px) calc(var(--off, 0) * var(--gy, -110) * 1px) }
 /* What the scene measures is what the page is at rest. */
-.measured :is(.words span, .tell, .bits li, .lead, .acts, .free, .facts, .hint, .card, .code, footer) { translate: none !important; font-variation-settings: normal !important }
+.measured :is(.words span, .tell, .bits li, .lead, .acts, .free, .facts, .hint, .card, .steps, footer) { translate: none !important; font-variation-settings: normal !important }
 .measured .words span { width: auto !important; transform: none !important }
 
 /* The first one. */
@@ -230,7 +230,7 @@ html .frame.turning iframe { opacity: 0; transition: opacity .2s }
 .live #install { --after: 0px; height: auto; margin-bottom: 0 }
 .live #install::after { content: ""; display: block; height: var(--before) }
 .live #install .pin { height: auto; min-height: 100lvh }
-#install .said { gap: 22px }
+#install .said { gap: 24px }
 .card { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; align-items: center; width: min(100%, 27em); padding: 14px 16px 14px 14px; border-radius: 16px; background: var(--high); font-size: clamp(17px, 1.1vw, 22px); line-height: 1.35 }
 .card svg { grid-row: 1 / 3; width: 44px; height: 44px; padding: 8px; border-radius: 13px; background: var(--margot) }
 .card > p { font-weight: 560 }
@@ -238,11 +238,22 @@ html .frame.turning iframe { opacity: 0; transition: opacity .2s }
 .card .of { color: rgb(255 255 255 / .64); font-size: 14px }
 .card .of span, .needs { padding: 2px 9px; border-radius: 10px; background: rgb(255 255 255 / .07); color: var(--ink-2); font-size: 14px }
 .of, .needs { white-space: nowrap }
-.code { display: flex; align-items: center; width: min(100%, max(620px, 42vw)); border-radius: 16px; background: var(--card); overflow: clip }
-.code pre { flex: 1; min-width: 0; padding: 18px 20px; white-space: pre-wrap; font: clamp(13px, .95vw, 19px)/1.7 ui-monospace, Menlo, monospace }
-.code code { padding: 0; background: none; font: inherit }
-.code button { flex: none; margin-right: 10px; height: 36px; padding: 0 16px; border-radius: 11px; background: var(--ink); color: #141414; font-size: 14.5px; font-weight: 600 }
-.code button:hover { background: #fff }
+.code { display: flex; align-items: center; gap: 14px; width: fit-content; max-width: 100%; padding: 8px 8px 8px 18px; border-radius: 15px; background: var(--card) }
+.code code { min-width: 0; padding: 0; background: none; font: clamp(13px, .95vw, 19px)/1.6 ui-monospace, Menlo, monospace }
+.copy { flex: none; height: clamp(36px, 2.4vw, 48px); padding: 0 16px; border-radius: 10px; background: var(--ink); color: #141414; font-size: clamp(14.5px, 1vw, 20px); font-weight: 600 }
+.copy:hover { background: #fff }
+.acts .plain:not(:only-of-type) { display: none }
+/* The way in: each step is a cell of the hive. */
+.steps { display: grid; gap: clamp(18px, 1.5vw, 30px); counter-reset: step; max-width: 100% }
+.steps > li { position: relative; display: grid; gap: 9px; justify-items: start; padding-left: clamp(46px, 3.4vw, 68px); counter-increment: step }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: -3px; display: grid; place-items: center; width: clamp(32px, 2.4vw, 48px); aspect-ratio: .885; background: var(--margot); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); color: #fff; font: 400 clamp(16px, 1.15vw, 23px)/1 var(--big) }
+.steps h3 { font-size: clamp(20px, 1.6vw, 34px); line-height: 1.25 }
+.steps p { color: var(--ink-2); font-size: clamp(16px, 1.12vw, 23px); line-height: 1.45; text-wrap: pretty }
+.where { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100% }
+.where li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 13px; align-items: center; padding: 13px 16px 13px 14px; border-radius: 15px; background: var(--card) }
+.where svg { width: 44px; fill: none; stroke: var(--you); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.where .dots { fill: var(--you); stroke: none }
+.where strong { display: block; color: var(--ink); font-weight: 600 }
 footer { display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--ink-3); font-size: 14px }
 footer :is(a, button) { padding: 8px 0; font-size: 14px; font-weight: 400; color: var(--ink-3) }
 footer :is(a, button):hover { color: var(--ink) }
@@ -253,6 +264,7 @@ footer :is(a, button):hover { color: var(--ink) }
   :root { --bar: 76px }
   .live #tasks .pin { --w: min(100vw - 2 * var(--edge), (100svh - 282px) * var(--of)); padding: calc(var(--bar) + 4px) var(--edge) 22px; gap: 14px }
   .live #tasks .facts { width: max(var(--w), min(100vw - 2 * var(--edge), 980px)); margin-top: 12px }
+  #install .said { gap: 16px } .steps { gap: 13px } .steps > li { gap: 7px } .where li { padding-block: 9px }
 }
 @media (max-width: 860px) {
   :root { --bar: 84px; --around: 318px }
@@ -285,7 +297,10 @@ footer :is(a, button):hover { color: var(--ink) }
   #more :is(h2, h3) { font-size: clamp(34px, 10vw, 56px) } #more .pin { gap: 4px }
   .frame:has(.files) { aspect-ratio: auto } .frame .files { font-size: clamp(11px, 3.1vw, 14px); padding: 18px 20px } .frame:has(.files) :is(.glass, .near) { position: static; width: auto }
   .live #install footer { position: static }
-  .code pre { padding: 16px; font-size: clamp(10.5px, 2.75vw, 14px) }
+  .code { padding-left: 14px } .code code { font-size: clamp(10.5px, 2.75vw, 14px) }
+  .acts .code { display: none } .acts .plain:not(:only-of-type) { display: inline-flex }
+  .steps { gap: 24px } .steps > li { padding-left: 0 } .steps h3 { padding-left: 44px; min-height: 34px; align-content: center }
+  .where { grid-template-columns: minmax(0, 1fr) }
 }
 /* A small phone. */
 @media (max-width: 860px) and (max-height: 640px) {
