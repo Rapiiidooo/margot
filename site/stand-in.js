@@ -269,6 +269,7 @@
   const outside = window.fetch;
   window.fetch = (asks, how) => {
     const path = String(asks);
+    if (path === '/_key/code') return Promise.resolve(plain('', 409));
     return path.startsWith(`/${WS.id}/`) ? serve(path.slice(WS.id.length + 2), how) : outside(asks, how);
   };
 

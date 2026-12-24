@@ -167,11 +167,19 @@ class Handler(BaseHTTPRequestHandler):
         code, to = (urllib.parse.parse_qs(asked).get(name, [""])[0] for name in ("code", "to"))
         if code and key.is_code(code):
             return self.open_page(key.entered(to, KEY))
+        if code and self.command == "GET" and self.has_entered():  # An icon always opens with the code it was added with.
+            return self.go(key.inner(to))
         return self.answer(key.locked(to, wrong=bool(code)), "text/html; charset=utf-8", 401)
 
     def open_page(self, page):
         """Sends a page to a browser that has the key, whose cookie starts its year again."""
         return self.answer(page, "text/html; charset=utf-8", more=(("Set-Cookie", f"{COOKIE}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{'; Secure' if self.is_passed() else ''}"),))
+
+    def go(self, address):
+        self.send_response(302)
+        self.send_header("Location", address)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def route(self):
         """The workspace an address names, or None, and the rest of the address."""
@@ -339,6 +347,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(body, kind)
         if self.path.partition("?")[0] == key.DOOR:
             return self.enter(self.path.partition("?")[2])
+        manifest, _, code = self.path.partition("?code=")
+        if manifest == "/manifest.json" and key.is_code(code):
+            kind, body = FILES[manifest]
+            return self.answer(json.dumps({**json.loads(body), "start_url": f"{key.DOOR}?code={code}"}).encode(), kind)
         if re.fullmatch(rf"{key.DOOR}/[0-9a-f]{{32}}", self.path):
             return self.answer(key.proof(KEY, self.path[-32:]).encode(), "text/plain")
         if not self.has_entered():
@@ -362,10 +374,7 @@ class Handler(BaseHTTPRequestHandler):
         view, _, agent = path.partition("/")
         if view == "images" and "/" not in agent:
             # The first name of Media, which an open page or a bookmark may still ask for.
-            self.send_response(302)
-            self.send_header("Location", "/" + "/".join(filter(None, [at and at.id, "media", agent])))
-            self.send_header("Content-Length", "0")
-            return self.end_headers()
+            return self.go("/" + "/".join(filter(None, [at and at.id, "media", agent])))
         if not path or view in VIEWS and "/" not in agent:
             # The page reads the view and the agent of its address by itself. Without a workspace in the address, the one opened last, which the page names in a cookie.
             last = re.search(r"workspace=([a-z0-9-]+)", self.headers.get("Cookie", ""))

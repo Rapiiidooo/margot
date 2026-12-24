@@ -6,7 +6,6 @@
 <title>Margot</title>
 <link rel="icon" href="/logo.svg">
 <link rel="apple-touch-icon" href="/icon.png">
-<link rel="manifest" href="/manifest.json">
 <link rel="stylesheet" href="/xterm.css">
 <style>
   :root {
@@ -878,6 +877,10 @@ const WS = /*WORKSPACE*/ null;
 const url = (path) => `/${WS.id}${path}`;
 // Another account or a container of this computer reaches Margot's port too, without the key that `margot` brings this browser.
 const request = (path, more = {}, at = WS.id) => fetch(`/${at}${path}`, { ...more, headers: { ...more.headers, 'X-Margot-Key': localStorage.getItem('margot:key') ?? '' } });
+const manifest = Object.assign(document.createElement('link'), { rel: 'manifest', href: '/manifest.json' });
+// An iPhone keeps the page of its home screen apart from its browser, which alone has the key: an icon added within ten minutes comes in with a code of its own. It waits for that one, as Safari keeps the first manifest it finds.
+if (navigator.standalone === false) request('/code', { method: 'POST' }, '_key').then(async (r) => { if (r.ok) manifest.href += `?code=${await r.text()}`; }).catch(() => {}).finally(() => document.head.append(manifest));
+else document.head.append(manifest);
 document.cookie = `workspace=${WS.id}; path=/; max-age=31536000; SameSite=Strict`;
 // What this browser remembers of a workspace.
 const memo = { get: (key, other) => JSON.parse(localStorage.getItem(`${WS.id}:${key}`)) ?? other, set: (key, value) => localStorage.setItem(`${WS.id}:${key}`, JSON.stringify(value)) };
