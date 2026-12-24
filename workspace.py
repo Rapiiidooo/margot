@@ -28,7 +28,7 @@ KEPT = ("todo", "wip")
 MODELS = {"claude-opus-5-6": "Opus 5.6", "claude-fable-5-2": "Fable 5.2", "gpt-6.3-astra": "Astra 6.3", "gemini-4-neon": "Neon 4"}
 EFFORTS = {"max": "Max", "xhigh": "X-high", "high": "High", "medium": "Medium", "low": "Low"}
 TOOL = {"claude": "claude", "gpt": "codex", "gemini": "agy"}
-NAME_MAX, LABEL_MAX, TEXT_MAX = 60, 40, 300
+NAME_MAX, LABEL_MAX, TEXT_MAX = 60, 40, 500
 CLOSE_EFFORT = "medium"
 CLOSE_STARTS_S = 20
 FRESH_S = 4
@@ -41,6 +41,15 @@ def efforts_of(model):
     if "/" in model:
         return {}
     return {effort: name for effort, name in EFFORTS.items() if not (effort == "max" and model.startswith("gemini-"))}
+
+
+def apart(card, text):
+    """The subject and the title of a tracker's entry in what is typed for it, as `Subject: title`: the subject is new when the title is the entry's own, or the one the card has."""
+    if found := re.fullmatch(rf"(.+?)\s?: {re.escape(card['text'])}", text):
+        return found[1], card["text"]
+    if card["subject"] and (found := re.fullmatch(rf"{re.escape(card['subject'])}\s?: (.+)", text)):
+        return card["subject"], found[1]
+    return "", text
 
 
 def starter(pace):
@@ -143,8 +152,8 @@ class Workspace:
         found = [{"project": y.get("project", ""), "state": "you", "text": y.get("text", ""), "file": self.named("notes.json"), "own": False} for y in self.read_list("notes.json", "you")]
         found += [{"project": t.get("project", ""), "state": "todo", "text": t.get("text", ""), "file": self.named("tasks.json"), "own": True} for t in self.read_list("tasks.json", "tasks")]
         found += [{"project": p["id"], **b, "file": f"{self.specs[p['id']].get('folder', '.')}/{b['file']}", "own": False} for p in projects for b in p.pop("backlog")]
-        times = self.read("estimates.json")
-        return {key: {**card, "time": times.get(key, "")} for card in found for key in [f"{card['project'] or 'all'}: {card['text']}"]}
+        times, subjects = self.read("estimates.json"), self.read("subjects.json")
+        return {key: {**card, "time": times.get(key, ""), "subject": subjects.get(key, "")} for card in found for key in [f"{card['project'] or 'all'}: {card['text']}"]}
 
     def column_ids(self, saved=None):
         """The page's own columns the owner kept, then the ones they made."""
@@ -333,7 +342,7 @@ class Workspace:
             return True
 
     def rename_task(self, key, text=None, project=None):
-        """Gives a task another title or another project, None keeping its own, and leaves it its column, its estimate and its agent: a line of `notes.json` or `tasks.json` at once, a tracker's entry, which stays in its repository, by an agent that commits it. False when the card has gone or is closing, the title is empty or another card's, or the project is not one it can take."""
+        """Gives a task another title or another project, None keeping its own, and leaves it its column, its estimate and its agent: a line of `notes.json` or `tasks.json` at once, a tracker's entry, which stays in its repository, by an agent that commits it, unless only the subject ahead of its title changes, which the board keeps. False when the card has gone or is closing, the title is empty or another card's, or the project is not one it can take."""
         with self.staffing:
             cards = self.fresh["cards"]
             card, renaming = cards.get(key), self.read("renaming.json")
@@ -342,9 +351,18 @@ class Workspace:
             text = card["text"] if text is None else " ".join(str(text).split())[:TEXT_MAX]
             project = card["project"] if project is None else project
             mine = next(((name, lines) for name, lines in (("notes.json", "you"), ("tasks.json", "tasks")) if card["file"] == self.named(name)), None)
+            if mine:  # Its line takes the subject with the title.
+                subject = card["subject"] if text == card["text"] else ""
+            else:
+                subject, text = apart(card, text)
             to = f"{project or 'all'}: {text}"
             if not text or to != key and to in cards or project != card["project"] and not (mine and (not project or project in self.specs)):
                 return False
+            if subject != card["subject"]:
+                subjects = self.read("subjects.json")
+                subjects.pop(key, None)
+                self.save("subjects.json", {**subjects, **({key: subject} if subject else {})})
+                self.fresh["at"] = 0
             if to == key:
                 return True
             if mine:
@@ -367,12 +385,12 @@ class Workspace:
             return True
 
     def rekey(self, old, new):
-        """Hands a renamed card's column, estimate, agent and model over to its new key."""
+        """Hands a renamed card's column, estimate, subject, agent and model over to its new key."""
         with self.arranging:
             saved = self.read("kanban.json")
             if any(old in value for value in saved.values() if isinstance(value, list)):
                 self.save("kanban.json", {name: [new if one == old else one for one in value] if isinstance(value, list) else value for name, value in saved.items()})
-        for name in ("agents.json", "estimates.json"):
+        for name in ("agents.json", "estimates.json", "subjects.json"):
             kept = self.read(name)
             if old in kept:
                 self.save(name, {new if one == old else one: value for one, value in kept.items()})
@@ -394,7 +412,7 @@ class Workspace:
                 found = one["to"] if one["to"] in cards else came[0] if len(came) == 1 else None
                 if found:
                     self.rekey(key, found)
-                    cards[found]["time"] = self.read("estimates.json").get(found, "")
+                    cards[found].update(time=self.read("estimates.json").get(found, ""), subject=self.read("subjects.json").get(found, ""))
                 one.update(done=True, to=found or one["to"])
                 changed = True
             if changed:

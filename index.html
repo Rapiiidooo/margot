@@ -1269,6 +1269,7 @@ function more(p) {
   const kids = [block('Running on GitHub', runs), block('In progress', places), block('To merge', branches), block(app(p.id).waits, merged), block('Good to know', git)].filter(Boolean);
   return el('div', 'more', ...(kids.length ? kids : ['Nothing is waiting here.']));
 }
+const TEXT_MAX = 500;
 let held = null;
 // The pile of a card would be dragged in its place.
 const draggable = (li, can) => { for (const one of [li, li.closest('.pile')]) if (one) one.draggable = can; };
@@ -1291,7 +1292,7 @@ function compose(column, list) {
   composing?.remove();
   const text = el('textarea');
   text.placeholder = 'What is there to do?';
-  text.maxLength = 300;
+  text.maxLength = TEXT_MAX;
   text.setAttribute('aria-label', 'Task');
   const picks = projects(text);
   picks.tabIndex = -1;  // A press on a project then keeps the focus in the card, which closes without it when empty.
@@ -1638,14 +1639,16 @@ function total(times) {
   const by = (unit) => +(all / unit).toFixed(1);
   return !all ? '' : all < 60 ? `${all} min` : all < 480 ? `${by(60)} h` : many(by(480), 'day', 'days');
 }
-// A title's subject is what comes before its first comma, colon or parenthesis.
-const subjectOf = (text) => text.split(/\s?: |, | \(/)[0] || text;
-const detailOf = (text) => text.slice(subjectOf(text).length).replace(/^[\s:,]+/, '') || text;
+// A card's subject is the one it was given, or what comes before the first comma, colon or parenthesis of its title.
+const startOf = (text) => text.split(/\s?: |, | \(/)[0] || text;
+const subjectOf = (c) => c.subject || startOf(c.text);
+const detailOf = (text) => text.slice(startOf(text).length).replace(/^[\s:,]+/, '') || text;
+const titled = (c) => (c.subject ? `${c.subject}: ${c.text}` : c.text);
 // The keys of a column by subject, each at the place of its first card. A card with an agent stands apart, as its state must show.
 function piles(s, id) {
   const found = new Map();
   for (const key of s.kanban[id]) {
-    const on = s.linked[key] ? key : subjectOf(s.cards[key].text).toLowerCase();
+    const on = s.linked[key] ? key : subjectOf(s.cards[key]).toLowerCase();
     found.set(on, [...(found.get(on) ?? []), key]);
   }
   return [...found.values()];
@@ -1690,7 +1693,7 @@ function kanban(s) {
     }
     const closer = closerOf(s, key);
     const title = ['busy', 'asks'].includes(renamerOf(s, key)) ? s.renaming[key].text : c.text;
-    const words = within ? detailOf(title) : title;
+    const words = within && !c.subject ? detailOf(title) : title;
     const pen = el('button', 'rename', svg(PENCIL, 'currentColor'));
     pen.firstChild.setAttribute('width', 16);
     tip(pen, renameTip(c));
@@ -1709,7 +1712,7 @@ function kanban(s) {
   };
   const pile = (keys, column) => {
     const all = keys.map((key) => s.cards[key]);
-    const name = subjectOf(all[0].text);
+    const name = subjectOf(all[0]);
     const on = name.toLowerCase();
     // A card that asks the owner something is never left under its pile.
     const open = unpiled.has(on) || keys.some((key) => [closerOf(s, key), renamerOf(s, key)].some((feel) => ['asks', 'left'].includes(feel)));
@@ -1831,7 +1834,7 @@ const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><
 const clears = (c) => !c.own && app(c.project).repository;
 // A line of tasks.json or notes.json, which the page changes itself.
 const written = (c) => c.own || c.file.endsWith('notes.json');
-const renameTip = (c) => (written(c) ? 'Rename the task or change its project' : 'Rename the task, an agent rewords its tracker');
+const renameTip = (c) => (written(c) ? 'Rename the task or change its project' : 'Rename the task through an agent, or only add a subject ahead, as “Subject: title”');
 // Closing a task or a conversation ends it for good: the panel goes, and the view the page kept of it.
 function unview(agent) {
   views.get(agent)?.drop();
@@ -1891,7 +1894,7 @@ function rewording(was, title, field, cls, done) {
   const holder = title.parentElement;
   const picks = written(was) ? projects(field, was.project) : '';
   const form = el('form', 'rewording', field, picks);
-  Object.assign(field, { value: was.text, maxLength: 300, autocomplete: 'off', ariaLabel: 'Title of the task' });
+  Object.assign(field, { value: titled(was), maxLength: TEXT_MAX, autocomplete: 'off', ariaLabel: 'Title of the task' });
   let open = true;
   const close = async (save) => {
     if (!open) return;
@@ -1931,7 +1934,7 @@ async function rename(was, typed, project) {
   const key = keyOf(was.project, was.text);
   const plain = (text) => text.trim().split(/\s+/).join(' ');
   const text = plain(typed);
-  const reworded = text && text !== plain(was.text);
+  const reworded = text && text !== plain(titled(was));
   const moved = project !== was.project;
   if (!reworded && !moved) return;
   // One not named yet takes the number free in its new project.
@@ -1985,7 +1988,7 @@ function launch(button, { key, project, renew }) {
   const efforts = el('div', 'efforts');
   const weigh = () => efforts.replaceChildren(...effortGroup(s, chosen.model, effort()));
   const title = key ? null : el('input');
-  if (title) Object.assign(title, { placeholder: UNNAMED, maxLength: 300, autocomplete: 'off', ariaLabel: 'Title of the task' });
+  if (title) Object.assign(title, { placeholder: UNNAMED, maxLength: TEXT_MAX, autocomplete: 'off', ariaLabel: 'Title of the task' });
   const picks = key || project !== undefined ? '' : projects(title);
   const about = app(key ? s.cards[key]?.project ?? key : project ?? picks.querySelector(':checked').value);
   const subject = el('div', 'subject', face(about), title || el('span', '', s.cards[key]?.text || about.name));
@@ -2897,7 +2900,7 @@ function adopt() {
   const header = $('panel').querySelector('header');
   const title = $('panel-title');
   const input = el('input', 'naming');
-  Object.assign(input, { placeholder: 'The task, in a few words', maxLength: 300, ariaLabel: 'Title of the task' });
+  Object.assign(input, { placeholder: 'The task, in a few words', maxLength: TEXT_MAX, ariaLabel: 'Title of the task' });
   const add = el('button', 'act go', 'Add the task');
   const cancel = el('button', 'act', 'Cancel');
   let over = false;
