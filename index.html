@@ -661,9 +661,14 @@
   #screen .still { position: absolute; z-index: 1; inset: 0 0 auto; min-height: 100%; background: var(--card); pointer-events: auto; -webkit-user-select: text; user-select: text }
   /* A finger that rests on a card lifts it, instead of selecting its words. */
   @media (pointer: coarse) { .card:not(.compose, .editing) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none } }
+  @media (pointer: coarse) {
+    /* The keyboard comes as the search opens: were it still fading in, Safari would scroll no list under a finger until the keyboard goes. */
+    #search-menu { top: calc(var(--seen-top, 0px) + 8px + env(safe-area-inset-top)); touch-action: none; transition: none }
+    #search-found { max-height: calc(var(--seen, 100vh) - 130px); touch-action: pan-y }
+    /* A short list has a pixel to scroll too, or the finger would move the page behind. */
+    #search-found > :last-child { margin-bottom: -1px }
+  }
   /* A first tap only shows a card's tools: a card with an agent opens it instead, whose panel has them. */
-  /* A phone zooms on a field whose letters are smaller, and its keyboard takes the lower half. */
-  @media (pointer: coarse) { #search-menu { top: calc(var(--seen-top, 0px) + 8px + env(safe-area-inset-top)) } #search-found { max-height: calc(var(--seen, 100vh) - 130px) } }
   @media (hover: none) { .card:not(:hover, :focus-within) .tools { pointer-events: none } .card.linked .tools { display: none } }
   /* On a phone the panel takes the screen, less what its keyboard covers. */
   @media (pointer: coarse) and ((width < 700px) or (height < 500px)) {
