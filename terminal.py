@@ -51,7 +51,8 @@ def keep(name, data):
         if time.time() - old.stat().st_mtime > HANDED_S:
             old.unlink(missing_ok=True)
     stem = re.sub(r"[^\w-]+", "-", Path(name).stem).strip("-")[:60] or "pasted"
-    file = HANDED / f"{secrets.token_hex(4)}-{stem}{re.sub(r'[^\w.]', '', Path(name).suffix)[:10]}"
+    suffix = re.sub(r"[^\w.]", "", Path(name).suffix)[:10]
+    file = HANDED / f"{secrets.token_hex(4)}-{stem}{suffix}"
     file.write_bytes(data)
     return str(file)
 
