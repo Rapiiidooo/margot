@@ -40,7 +40,7 @@ KEY = key.read()
 COOKIE = f"margot-{PORT}={key.seen(KEY)}"
 PAGE_VERSION = secrets.token_hex(6)  # One per start: the agent a page shows goes with the server that opened it.
 VIEWS = ("ci", "releases", "tasks", "media")
-READINGS = ("state.json", "setup.json", "ci.json")
+READINGS = ("state.json", "setup.json", "ci.json", "search.json")
 NAME_MAX = 40
 # The workspace a first start makes, so that the page opens on its setup.
 FIRST = "Home"
@@ -338,6 +338,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(json.dumps(setup.status()).encode(), "application/json")
         if at and path == "ci.json":
             return self.answer(json.dumps(at.ci()).encode(), "application/json")
+        if at and path == "search.json":
+            return self.answer(json.dumps([one.search() for one in WORKSPACES.values()]).encode(), "application/json")
         if at and path.startswith("file/"):
             found = media.find(at.id, path.removeprefix("file/"))
             return self.send_file(*found) if found else self.send_error(404)

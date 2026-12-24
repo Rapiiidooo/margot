@@ -253,6 +253,13 @@ class Workspace:
         over = sorted((run for run in runs if run["ended"]), key=lambda run: -run["ended"])[: repository.FINISHED]
         return {"going": [run for run in runs if not run["ended"]], "over": over, "runners": [host for one in found for host in one["runners"]]}
 
+    def search(self):
+        """Every task in the order of its columns, with what its entry says, for the page to look through."""
+        cards = self.read_cards([{"id": spec["id"], "backlog": repository.backlog(self.path_of(spec), whole=True)} for spec in self.repositories])
+        linked, status = self.read("agents.json"), {one["id"]: one["status"] for one in self.agents()}
+        found = [{"key": key, "column": name, "agent": linked.get(key), "status": status.get(linked.get(key), ""), **{one: cards[key].get(one, "") for one in ("project", "text", "subject", "says")}} for name, keys in self.kanban(cards).items() for key in keys]
+        return {"id": self.id, "name": self.name, "apps": self.page()["apps"], "labels": self.read_labels(), "cards": found}
+
     # What the owner does to the tasks
 
     def add(self, project, text, column):

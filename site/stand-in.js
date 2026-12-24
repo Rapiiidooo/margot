@@ -238,6 +238,7 @@
     if (path === 'state.json') { goOn(); return json({ ...db, at: now() }); }
     if (path === 'ci.json') { goOn(); return json(ci); }
     if (path === 'setup.json') return json(SETUP);
+    if (path === 'search.json') return json([{ id: WS.id, name: WS.name, apps: WS.apps, labels: db.labels, cards: Object.entries(db.kanban).flatMap(([column, keys]) => keys.map((key) => ({ key, column, agent: db.linked[key], status: agentOf(db.linked[key])?.status ?? '', ...db.cards[key], says: '' }))) }]);
     if (path === 'screen/file') return json({ path: `/tmp/margot/${decodeURIComponent(headers['X-Name'])}` });
     if (path === 'dictate/audio') return plain('');
     const asks = body ? JSON.parse(body) : {};

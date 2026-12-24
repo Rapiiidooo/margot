@@ -307,20 +307,30 @@ def version_at(repo, ref, file):
     return found.group(1) if found else ""
 
 
+def bare(text):
+    """A line of Markdown without its marks."""
+    return re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", re.sub(r"^\s*(?:#+ |- (?:\[[ x]\] )?|\d+\. )", "", text)).replace("`", "").replace("**", "").strip()
+
+
 def plain(text):
-    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text).replace("`", "").replace("**", "").strip(" .:;")
+    text = bare(text).strip(" .:;")
     return text[:1].upper() + text[1:] if re.match(r"[a-z]+(?![\w.-])", text) else text  # A name such as my-app keeps its case.
 
 
-def backlog(repo):
-    """The open work the trackers name, as `{state, text, file}`, `state` being `you` (the owner), `todo` or `later`."""
+def entry(lines, at, end=r"#|- |\d+\. "):
+    """The lines of an entry, down to the next one."""
+    return lines[at : next((k for k in range(at + 1, len(lines)) if re.match(end, lines[k])), len(lines))]
+
+
+def backlog(repo, whole=False):
+    """The open work the trackers name, as `{state, text, file}`, `state` being `you` (the owner), `todo` or `later`, with what each entry `says` when `whole`."""
     found = []
 
-    def add(text, file, state=None, cut=r" \("):
+    def add(text, file, state=None, cut=r" \(", says=()):
         state = state or ("later" if LATER.search(text) else "you" if OWNER.search(text) else "todo")
         text = plain(re.split(cut, text)[0])
         if all(one["text"] != text for one in found):
-            found.append({"state": state, "text": text, "file": str(file.relative_to(repo))})
+            found.append({"state": state, "text": text, "file": str(file.relative_to(repo)), **({"says": "\n".join(filter(None, map(bare, says)))} if whole else {})})
 
     for file in sorted([*repo.glob("tasks/todo*.md"), *repo.glob("docs/milestones.md")]):
         lines = file.read_text().splitlines()
@@ -329,25 +339,25 @@ def backlog(repo):
         title, many = lines[0].removeprefix("# "), file.stem in LISTS
         boxes = any(line.startswith("- [ ] ") for line in lines)
         if not many:
-            add(title, file, "later" if any(line.startswith("Parked") for line in lines[1:4]) else None)
+            add(title, file, "later" if any(line.startswith("Parked") for line in lines[1:4]) else None, says=lines[1:])
         section = ""
-        for line in lines[1:]:
+        for at, line in enumerate(lines[1:], 1):
             heading = re.match(r"#+ (.+)", line)
             item = re.match(r"(?:- (?:\[ \] )?|\d+\. )(.+)", line)
             if heading:
                 section = heading[1]
                 if many and not boxes and file.stem != "milestones" and not re.match(r"(Parked|Later)\b", section):
-                    add(section, file)
+                    add(section, file, says=entry(lines, at, "#"))
             elif item and (owner := re.match(r"Owner(?: decisions)?: (.+)", item[1])):
                 for part in owner[1].split(". ")[0].split("; "):
-                    add(part if many or len(title) > 20 else f"{title}: {part}", file, "you")
+                    add(part if many or len(title) > 20 else f"{title}: {part}", file, "you", says=entry(lines, at))
             elif item and (section == "Open decisions" or section == "Owner decisions" and line.startswith("- [ ] ")):
-                add(item[1], file, "you", r" \(|[:.;] ")
+                add(item[1], file, "you", r" \(|[:.;] ", entry(lines, at))
             elif item and many and re.match(r"(Parked|Later)\b", section):
-                add(item[1], file, "later", r" \(|[:.;,] ")
+                add(item[1], file, "later", r" \(|[:.;,] ", entry(lines, at))
             elif line.startswith("- [ ] ") and many:
                 bold = re.match(r"\*\*.+?\*\*(?: \([^)]*)?", item[1])
-                add(bold[0], file) if bold else add(item[1], file, "later" if "parked" in line else "todo", r" \(|[:.;] ")
+                add(bold[0], file, says=entry(lines, at)) if bold else add(item[1], file, "later" if "parked" in line else "todo", r" \(|[:.;] ", entry(lines, at))
     return found
 
 
