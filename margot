@@ -42,8 +42,8 @@ restart() {
   start
 }
 
-# Whether a phone reaches the page.
-reached() { [ -e "$(dirname "${MARGOT_REGISTER:-$HOME/.config/margot/workspaces.json}")/phone.json" ] && echo on || echo off; }
+# What the phone's way is made of, which the server reads once.
+way() { cat "$(dirname "${MARGOT_REGISTER:-$HOME/.config/margot/workspaces.json}")/phone.json" 2>/dev/null; }
 
 # A computer without a screen has nobody to start it again after a cut: it does so itself, with the variables of its owner's sessions.
 at_boot() {
@@ -85,8 +85,10 @@ case "${1:-}" in
   phone)
     verb=on
     [ "${2:-}" = off ] && verb=off && shift
+    was=$(way)
     python3 "$dir/phone.py" "$verb" "$port" "${@:2}" || exit 1
-    restart
+    # For nothing new, a restart would only stop the downloads under way.
+    { [ "$(way)" = "$was" ] && running; } || restart
     # Only now, as a Margot started before would let in whoever Tailscale brings.
     [ "$verb" = off ] || python3 "$dir/phone.py" serve "$port" || exit 1
     at_boot "$verb"
@@ -100,8 +102,7 @@ case "${1:-}" in
     if screen; then
       python3 "$dir/key.py" bring "$url" "${1:-}"
     elif [ -t 0 ]; then
-      # Drawn again as it runs: a restart would stop the downloads under way.
-      [ "$(reached)" = on ] && python3 "$dir/phone.py" serve "$port" || exec "$dir/margot" phone
+      exec "$dir/margot" phone
     else
       echo "Margot runs. This computer has no screen to show it: margot phone puts it on your phone."
     fi

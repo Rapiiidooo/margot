@@ -82,18 +82,30 @@ def status():
         return {}
 
 
+def label(now):
+    """The name that this computer's address starts with in Tailscale, empty before it is signed in."""
+    return now.get("Self", {}).get("DNSName", "").partition(".")[0]
+
+
+def published(name, *before):
+    """Has the owner agree to what nothing undoes."""
+    if sys.stdin.isatty():
+        print(*before, f"The certificate of its address makes this name public for good: {name}. margot phone <name> gives another.", sep="\n")
+        input("Press Enter to go on, or Ctrl+C to stop here. ")
+
+
 def agreed(name):
-    """Asks the owner, the first time, for what nothing undoes, then has Tailscale here by its official installer."""
+    """Has Tailscale here, by its official installer, once the owner knows which name becomes public. Returns that name."""
     here = shutil.which(terminal.find("tailscale"))
+    kept = ON["origin"].removeprefix("https://").partition(".")[0] if ON else ""
     if not here and (not sys.stdin.isatty() or sys.platform == "darwin" and not setup.installed("brew")):
         sys.exit(f"Install Tailscale first ({INSTALLER}, or https://tailscale.com/download), then run margot phone again.")
-    if sys.stdin.isatty() and not (here and ON):
-        print(f"Your phone opens this page through Tailscale, a private network between your own devices, free for personal use.\nThe certificate of its address makes this name public for good: {name or socket.gethostname().partition('.')[0]}. margot phone <name> gives another.")
-        if not here:
-            print(f"Tailscale's official installer runs first, and asks for your password: {INSTALLER}")
-        input("Press Enter to go on, or Ctrl+C to stop here. ")
+    name = name or kept or label(status()) or re.sub(r"[^a-z0-9]+", "-", socket.gethostname().partition(".")[0].lower()).strip("-")
+    if not here or name != kept:
+        published(name, "Your phone opens this page through Tailscale, a private network between your own devices, free for personal use.", *([] if here else [f"Its official installer runs first, and asks for your password: {INSTALLER}"]))
     if not here and (subprocess.run(["/bin/sh", "-c", INSTALLER]).returncode or not shutil.which(terminal.find("tailscale"))):
         sys.exit("Tailscale is not installed. margot phone tries again.")
+    return name
 
 
 def allowed():
@@ -131,7 +143,7 @@ def named(name):
     """Tailscale's state once this computer's address has the name, with a number after it when another device has it too."""
     for _ in range(20):
         now = status()
-        if re.fullmatch(rf"{name}(-\d+)?", now.get("Self", {}).get("DNSName", "").partition(".")[0]):
+        if re.fullmatch(rf"{name}(-\d+)?", label(now)):
             return now
         time.sleep(0.5)
     sys.exit(f"Tailscale does not give this computer the name {name}: run margot phone {name} again, or margot phone to keep the name it has.")
@@ -140,7 +152,7 @@ def named(name):
 def on(port, *given):
     """Notes the page's address in Tailscale and who may ask there, for Margot to read before Tailscale passes anything on."""
     name, tint = chosen(*given)
-    agreed(name)
+    told = agreed(name)
     now = joined(allowed())
     if now["Self"].get("Tags"):
         sys.exit("Tailscale holds this computer under a tag, as nobody's own, and Margot answers one person's devices alone: sign it in as yourself, then run margot phone again.")
@@ -148,8 +160,10 @@ def on(port, *given):
         if now["Self"]["HostName"] != name and tailscale("set", f"--hostname={name}").returncode:
             sys.exit(1)
         now = named(name)
+    if not re.fullmatch(rf"{re.escape(told)}(-\d+)?", label(now)):
+        published(label(now))
     me = now["Self"]
-    setup.keep_secret(KEPT, {"origin": f"https://{me['DNSName'].rstrip('.')}:{port}", "login": now["User"][str(me["UserID"])]["LoginName"], **called(ON, me["DNSName"].partition(".")[0], bool(name), tint)})
+    setup.keep_secret(KEPT, {"origin": f"https://{me['DNSName'].rstrip('.')}:{port}", "login": now["User"][str(me["UserID"])]["LoginName"], **called(ON, label(now), bool(name), tint)})
 
 
 def off(port):
@@ -174,7 +188,7 @@ def serve(port):
     address = f"{ON['origin']}/"
     seen = subprocess.run(["curl", "-sS", "--max-time", "90", "-o", os.devnull, "-w", "%{http_code}", address], capture_output=True, text=True)
     if seen.stdout != "401":  # Its page without the key.
-        print(f"Margot did not answer there yet: {seen.stderr.strip() or f'error {seen.stdout}'}")
+        print(f"Margot did not answer there yet: {seen.stderr.strip() or f'error {seen.stdout}'}. If that lasts, run margot restart.")
     told(ON["origin"], key.ask(f"http://localhost:{port}"), f"On your phone, install the Tailscale app and sign in to it as {ON['login']}.")
 
 
