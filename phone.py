@@ -6,26 +6,23 @@ import shutil
 import subprocess
 import sys
 import time
+import zlib
+from pathlib import Path
 
 import key
+import qr
 import register
 import setup
 import terminal
 
+HERE = Path(__file__).resolve().parent
 KEPT = register.REGISTER.with_name("phone.json")
 NAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
-INSTALL = "Install Tailscale first (brew install --cask tailscale-app on a Mac, or https://tailscale.com/download), then run margot phone again."
-# CoreImage draws the code, two of its rows in each line of text.
-QR = """ObjC.import("AppKit"); ObjC.import("CoreImage");
-function run() {
-  const text = $.NSString.alloc.initWithDataEncoding($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, 4);
-  const made = $.CIFilter.filterWithName("CIQRCodeGenerator");
-  made.setValueForKey(text.dataUsingEncoding(4), "inputMessage");
-  const bits = $.NSBitmapImageRep.alloc.initWithCIImage(made.outputImage);
-  const [wide, high] = [Number(bits.pixelsWide), Number(bits.pixelsHigh)];
-  const light = (x, y) => y >= high || bits.colorAtXY(x, y).redComponent > 0.5;
-  return Array.from({ length: Math.ceil(high / 2) }, (_, k) => Array.from({ length: wide }, (_, x) => " ▄▀█"[2 * light(x, 2 * k) + light(x, 2 * k + 1)]).join("")).join("\\n");
-}"""
+INSTALL = f"Install Tailscale first ({'brew install --cask tailscale-app' if sys.platform == 'darwin' else 'curl -fsSL https://tailscale.com/install.sh | sh'}, or https://tailscale.com/download), then run margot phone again."
+# The two ends of the logo's colour, and of those that tell this Margot from another of the same owner on their phone.
+OWN = ("#ff9a5a", "#e5487f")
+TINTS = {"blue": ("#5aa2ff", "#5b4be5"), "graphite": ("#98a1b3", "#434a5a"), "green": ("#4fd18b", "#0e8f8a")}
+COLOURS = ("orange", *TINTS)
 
 
 def read():
@@ -36,6 +33,35 @@ def read():
 
 
 ON = read()  # Once, as the page: `margot phone` restarts Margot.
+
+
+def chosen(name="", tint="", *more):
+    """The name and the colour that the owner gives this computer on their phone. A colour alone leaves its name."""
+    if name in COLOURS and not tint:
+        name, tint = "", name
+    if name and not NAME.fullmatch(name):
+        sys.exit("A computer's name on the phone takes small letters, digits and dashes.")
+    if more or tint and tint not in COLOURS:
+        sys.exit(f"A computer's colour on the phone is {', '.join(COLOURS[:-1])} or {COLOURS[-1]}.")
+    return name, tint
+
+
+def called(was, name, given=False, tint=""):
+    """What `margot phone` notes for the phone's home screen, where another Margot of the same owner may stand: Margot's own name and colour, unless the owner gives others to this computer, now or before, or it has no screen."""
+    screen = setup.has_screen()
+    tint = tint or was.get("tint") or ("" if screen else sorted(TINTS)[zlib.crc32(name.encode()) % len(TINTS)])
+    return {**({"called": name} if given or was.get("called") or not screen else {}), **({"tint": tint} if tint else {})}
+
+
+def dressed(on):
+    """The logo, the icon and the name that a browser and a phone's home screen show, those of this computer once it has its own."""
+    logo, icon, manifest = (HERE / "logo.svg").read_text(), HERE / "icon.png", json.loads((HERE / "manifest.json").read_text())
+    if on.get("tint") in TINTS:
+        icon = HERE / "icons" / f"{on['tint']}.png"
+        for own, its in zip(OWN, TINTS[on["tint"]]):
+            logo = logo.replace(own, its)
+    manifest["name"] = on.get("called") or manifest["name"]
+    return {"/logo.svg": ("image/svg+xml", logo.encode()), "/icon.png": ("image/png", icon.read_bytes()), "/manifest.json": ("application/manifest+json", json.dumps(manifest).encode())}
 
 
 def origin(host, login):
@@ -78,19 +104,18 @@ def named(name):
     sys.exit(f"Tailscale does not give this computer the name {name}: run margot phone {name} again, or margot phone to keep the name it has.")
 
 
-def on(port, name=""):
+def on(port, *given):
     """Notes the page's address in Tailscale and who may ask there, for Margot to read before Tailscale passes anything on."""
     if not shutil.which(terminal.find("tailscale")):
         sys.exit(INSTALL)
-    if name and not NAME.fullmatch(name):
-        sys.exit("A computer's name in Tailscale takes small letters, digits and dashes.")
+    name, tint = chosen(*given)
     now = joined()
     if name:
         if now["Self"]["HostName"] != name and tailscale("set", f"--hostname={name}").returncode:
             sys.exit(1)
         now = named(name)
     me = now["Self"]
-    setup.keep_secret(KEPT, {"origin": f"https://{me['DNSName'].rstrip('.')}:{port}", "login": now["User"][str(me["UserID"])]["LoginName"]})
+    setup.keep_secret(KEPT, {"origin": f"https://{me['DNSName'].rstrip('.')}:{port}", "login": now["User"][str(me["UserID"])]["LoginName"], **called(ON, me["DNSName"].partition(".")[0], bool(name), tint)})
 
 
 def off(port):
@@ -110,10 +135,7 @@ def serve(port):
     if seen.stdout != "401":  # Its page without the key.
         print(f"Margot did not answer there yet: {seen.stderr.strip() or f'error {seen.stdout}'}")
     code = key.ask(f"http://localhost:{port}")
-    # The code goes by the input, as an argument would show in the list of processes.
-    drawn = subprocess.run(["osascript", "-l", "JavaScript", "-e", QR], input=f"{address.rstrip('/')}{key.DOOR}?code={code}", capture_output=True, text=True).stdout.rstrip("\n") if sys.platform == "darwin" else ""
-    for line in drawn.splitlines():
-        print(f"\033[97;40m{line}\033[0m")
+    print(qr.drawn(f"{address.rstrip('/')}{key.DOOR}?code={code}"))
     print(f"{address}\nOpen it on your phone, signed in to Tailscale as {ON['login']}, then add it to the home screen, which asks for this code once: {key.shown(code)}. It lasts ten minutes, and margot key prints another.")
 
 

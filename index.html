@@ -935,7 +935,7 @@ function workspaces(s) {
   const elsewhere = Object.entries(s.waiting).some(([id, k]) => k && id !== WS.id);
   $('workspace').replaceChildren(logo, el('b', '', WS.name), elsewhere ? el('i', 'elsewhere') : '', down);
   tip($('workspace'), elsewhere ? 'An agent waits for you in another workspace' : 'Change workspace');
-  $('workspace-menu').replaceChildren(el('p', '', 'Workspaces'), ...all.map((one) => {
+  $('workspace-menu').replaceChildren(el('p', '', WS.computer ? `Workspaces on ${WS.computer}` : 'Workspaces'), ...all.map((one) => {
     const check = svg('<path d="m4 9.5 3.4 3.4L14 6"/>', 'currentColor');
     check.classList.add('check');
     const k = s.waiting[one.id];

@@ -75,6 +75,17 @@ def ollama_address(value):
 OLLAMA_URL = ollama_address(os.environ.get("OLLAMA_HOST", ""))
 
 
+def packaged(name):
+    """The command that installs a package on this Linux, for its owner to run as it asks for their password."""
+    how = {"apt-get": "apt-get install -y", "dnf": "dnf install -y", "pacman": "pacman -S"}
+    return next((f"sudo {how[one]} {name}" for one in how if installed(one)), "")
+
+
+def has_screen():
+    """Whether a browser can open here, for whoever runs the command."""
+    return platform.system() == "Darwin" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
 def installed(name):
     return os.sep in terminal.find(name)
 

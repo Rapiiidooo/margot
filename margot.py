@@ -33,9 +33,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4790
 # Read once, so that an open page reloads on a restart and never on a half-written edit.
 PAGE = (HERE / "index.html").read_text()
 FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kind in {"xterm.css": "text/css", "xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "addon-unicode11.js": "text/javascript"}.items()}
-FILES["/logo.svg"] = ("image/svg+xml", (HERE / "logo.svg").read_bytes())
-FILES["/icon.png"] = ("image/png", (HERE / "icon.png").read_bytes())
-FILES["/manifest.json"] = ("application/manifest+json", (HERE / "manifest.json").read_bytes())
+FILES |= phone.dressed(phone.ON)
 KEY = key.read()
 # Named by its port, as one browser may hold the keys of two servers of this computer.
 COOKIE = f"margot-{PORT}={key.seen(KEY)}"
@@ -120,7 +118,7 @@ def create(name):
 
 
 def page(workspace):
-    known = {**workspace.page(), "all": every(), "dictation": dictation.ENGINE}
+    known = {**workspace.page(), "all": every(), "dictation": dictation.ENGINE, "computer": phone.ON.get("called", "")}
     return PAGE.replace("/*WORKSPACE*/ null", json.dumps(known).replace("</", "<\\/"), 1).encode()
 
 
