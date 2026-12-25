@@ -2296,6 +2296,9 @@ function pasted(data) {
 }
 // A paste may come from any site: a control character in it would end it, and what follows would be keys, Enter among them.
 const pastable = (text) => text.replace(/[^\P{Cc}\t\r\n]/gu, '');
+// The text of a copy that a terminal is sent, or nothing when it is asked for what the clipboard holds.
+const decoded = (base64) => { try { return new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))); } catch { return ''; } };
+const COPY_MS = 5000;  // How long after the owner's last act here a copy still answers it.
 const MICROPHONE = '<rect x="6.5" y="2.5" width="5" height="8.5" rx="2.5"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v1.9"/>';
 // A view of an agent, of Claude Code opened in a folder to accept its trust prompt, or of a command of the setup, which runs once.
 function makeView(ask, into = $('screen')) {
@@ -2483,6 +2486,21 @@ function makeView(ask, into = $('screen')) {
     else term.paste(pastable(e.clipboardData?.getData('text/plain') ?? ''));
     term.focus();
   }, true);
+  // From a server or in tmux, an agent copies by its terminal alone. The write begins with the owner's press, as a browser refuses one that comes after a long drag, and an agent writes nothing by itself.
+  let copied = null;
+  holder.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    navigator.clipboard?.write([new ClipboardItem({ 'text/plain': new Promise((go) => { copied = go; }) })]).catch(() => {});
+    addEventListener('pointerup', () => { used = Date.now(); }, { once: true });  // A drag may end anywhere.
+  }, true);
+  term.parser.registerOscHandler(52, (data) => {
+    const text = pastable(decoded(data.slice(data.indexOf(';') + 1)));
+    if (!text || Date.now() - used > COPY_MS) return true;
+    if (copied) copied(new Blob([text], { type: 'text/plain' }));
+    else if (navigator.userActivation?.isActive) navigator.clipboard?.writeText(text).catch(() => {});
+    copied = null;
+    return true;
+  });
   holder.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   holder.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); view.hand([...e.dataTransfer.files]); term.focus(); } });
   const dictates = WS.dictation && ask.agent && navigator.mediaDevices;
