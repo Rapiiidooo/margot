@@ -541,7 +541,8 @@
   .card .rewording { display: grid; gap: 9px }
   .rewording .wording:has(+ .picks) { min-height: 0 }
   .rewording .picks { gap: 5px; outline: 0 }
-  .card .agent + :is(.agent, .unpile) { margin-left: 0 }
+  .card .agent + .agent { margin-left: 0 }
+  .card .ends { display: flex; gap: 8px; margin-left: auto }
   .card.linked { cursor: pointer }
   .card .tile { width: 26px; height: 26px; border-radius: 8px }
   .card .tile svg { width: 15px; height: 15px }
@@ -1833,7 +1834,7 @@ function kanban(s) {
     toggle.setAttribute('aria-expanded', open);
     tip(toggle, open ? 'Pile them up under their subject' : 'Lay out the tasks of this subject');
     toggle.onclick = () => { unpiled[open ? 'delete' : 'add'](on); memo.set('unpiled', [...unpiled]); shown = ''; redraw(); };
-    const head = el('div', `card pile-head ${held && desk?.id === held ? 'open' : ''}`, tile(app(project)), el('span', 'words', name, el('small', '', where.map((id) => app(id).name).join(', '), left ? time(all.every((c) => c.time) ? left : `${left}+`) : '', free.length > 1 ? agent(s, free, column === 'now' || column === 'wip') : '', toggle)));
+    const head = el('div', `card pile-head ${held && desk?.id === held ? 'open' : ''}`, tile(app(project)), el('span', 'words', name, el('small', '', where.map((id) => app(id).name).join(', '), left ? time(all.every((c) => c.time) ? left : `${left}+`) : '', el('span', 'ends', toggle, free.length > 1 ? agent(s, free, column === 'now' || column === 'wip') : ''))));
     head.onclick = (e) => { if (e.target.closest('button')) return; if (!held) return toggle.click(); go('tasks'); show({ keys }); };
     return carried(el('li', `pile ${open ? 'unpiled' : ''}`, head, open ? el('ul', '', ...keys.map((key) => card(key, column, true))) : ''), keys, name);
   };
