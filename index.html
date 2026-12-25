@@ -29,7 +29,7 @@
 
   /* The top is built as an agent's panel is: a tile, a title, the actions on the right, then what it holds. */
   .top { --areas: "ws tabs note pace" "line line line line" "apps apps apps apps" "agents agents agents agents"; --tracks: minmax(0, auto) auto minmax(0, 1fr) auto; display: grid; grid-template-areas: var(--areas); grid-template-columns: var(--tracks); align-items: center; column-gap: 14px; padding: 14px 18px 12px; container-type: inline-size }
-  .top::before { content: ""; grid-area: line; height: 1px; margin: 12px -18px 10px; background: var(--hair) }
+  .top::before { content: ""; grid-area: line; display: var(--last, block); height: 1px; margin: 12px -18px 10px; background: var(--hair) }
   .top { --second: "ws agents agents agents" }
   .top:has(#agents:empty) { --second: ; }
   .top h1 { grid-area: ws; min-width: 0 }
@@ -259,6 +259,11 @@
   #search svg, #search-line svg { flex: none; width: 17px; height: 17px }
   #search kbd { margin-left: auto; font: inherit; font-size: 12.5px }
   @container board (width <= 1240px) { #search { min-width: 0; margin: 0; background: none; color: var(--ink-2) } #search :is(span, kbd) { display: none } }
+  /* One project alone takes no line of its own: its button stands beside Margot's, by its icon where the search has no words either. The rule that led to it goes unless agents follow. */
+  .lone #apps { display: flex; margin: 0 }
+  .lone #apps b { max-width: clamp(90px, 14cqi, 200px) }
+  @container board (width <= 1240px) { .lone #apps .agent-row { margin: 0; padding: 0 5px } .lone #apps b { position: absolute; width: 1px; clip-path: inset(50%) } }
+  .lone .top:has(#agents:empty) { --last: none }
   #update { display: flex; align-items: center; gap: 6px; height: 36px; margin-right: 6px; padding: 0 12px 0 9px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--live); font: inherit; font-size: 14px; font-weight: 560; white-space: nowrap; cursor: pointer }
   #update[hidden] { display: none }
   #update:hover { background: color-mix(in srgb, var(--live) 26%, transparent) }
@@ -730,20 +735,22 @@
     #tasks, #gutter { position: sticky; top: 16px }
     #gutter { display: grid; height: max(360px, calc(100dvh - var(--above, 190px) - 32px)); margin-top: 16px }
     .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
-    .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
-    .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
+    .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; display: var(--last, block); justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
+    .top::before { grid-area: 1 / 1 / -1 / 2; display: block; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
     nav::before { display: none }
+    .top.abreast { --areas: "ws tabs agents note pace" } .abreast .lives { margin-top: 0 }
   }
   /* Its two views leave the projects that room sooner. */
   @container board (width > 1100px) {
     .solo .top { --areas: "ws tabs apps note pace" var(--second); --tracks: auto auto minmax(0, 1fr) auto auto; --second: "ws tabs agents agents agents"; column-gap: 30px }
-    .solo .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
-    .solo .top::before { grid-area: 1 / 1 / -1 / 2; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
+    .solo .top::after { content: ""; grid-area: 1 / 2 / -1 / 3; display: var(--last, block); justify-self: end; align-self: stretch; width: 1px; margin: 0 -15px 0 0; background: var(--hair) }
+    .solo .top::before { grid-area: 1 / 1 / -1 / 2; display: block; justify-self: end; align-self: stretch; width: 1px; height: auto; margin: 0 -14px 0 0 }
     .solo nav::before { display: none }
+    .solo .top.abreast { --areas: "ws tabs agents note pace" } .solo .abreast .lives { margin-top: 0 }
   }
   @container board (width <= 1100px) { .top { --areas: "ws tabs . pace" "note note note note" "line line line line" "apps apps apps apps" "agents agents agents agents" } }
   /* The least width that holds the views on the first line leaves the workspace's name none to spare. */
-  @container board (836px < width <= 916px) { .top { column-gap: 8px } #workspace { padding-right: 4px } nav::before { display: none } }
+  @container board (836px < width <= 916px) { .top { column-gap: 8px } #workspace { padding-right: 4px } nav::before { display: none } .lone:not(.solo) #pace b { display: none } }
   @container board (width <= 836px) {
     .top { --areas: "ws pace" "tabs tabs" "note note" "line line" "apps apps" "agents agents"; --tracks: minmax(0, 1fr) auto }
     /* Each line goes from one edge to the other, its buttons all as wide. A finger may fall beside a view. */
@@ -752,10 +759,11 @@
     #agents li, #agents-more { max-width: none }
     #apps { display: grid; grid-template-columns: repeat(auto-fit, 26px); justify-content: space-between; gap: 0 5px; margin-left: 0 } #apps .agent-row { margin: 0 -2.5px; padding: 0 2.5px } #apps b { position: absolute; width: 1px; clip-path: inset(50%) }
   }
-  /* The model's name gives way to the workspace's: its mark and the effort still say it. The first line and the projects' icons close up, to hold on one line each. */
+  /* The model's name gives way to the workspace's: its mark and the effort still say it. The first line and the projects' icons close up, to hold on one line each, and a project alone takes the room of the arrow beside that name. */
   @container board (width <= 480px) {
     .top { column-gap: 6px } .corner { gap: 0 } #workspace { gap: 9px; padding-right: 4px }
     #pace { gap: 6px; padding: 0 6px } #pace:empty { width: 108px } #pace b, .local i { display: none } #pace .week { margin-left: -2px; color: var(--ink); font-weight: 560 }
+    .lone #workspace .down { display: none } .lone #search { padding: 0 6px } .lone :is(#margot, #apps .agent-row) { padding: 0 2.5px }
   }
   /* Two buttons no longer hold side by side: the agent keeps its name, and the one that shows the others its words. */
   @container board (width <= 450px) { nav div { gap: 4px } #agents li { flex-basis: calc(100% - 130px) } #agents-more { flex: 0 0 auto; padding: 0 12px } }
@@ -950,11 +958,13 @@ const MARK = { viewBox: '0 0 56 36', path: 'M6 0h20a6 6 0 0 1 6 6v24a6 6 0 0 1-6
 const drawn = ({ viewBox, path }) => { const t = document.createElement('template'); t.innerHTML = '<svg class="drawn" aria-hidden="true"><path fill="currentColor"/></svg>'; const one = t.content.firstChild; one.setAttribute('viewBox', viewBox); one.firstChild.setAttribute('d', path); return one; };
 const face = (one) => (one.icon ? tile(one) : el('span', 'tile mark-tile', drawn(one.mark || MARK)));
 const logo = face(WS.all.find((one) => one.id === WS.id) ?? WS);
+const LONE = WS.starts.length === 1;
 {
   const edge = (cls) => `<rect class="${cls}" x=".75" y=".75" width="36.5" height="36.5" rx="10.25" pathLength="100"/>`;
   logo.id = 'logo';
   logo.insertAdjacentHTML('beforeend', `<svg class="ring" viewBox="0 0 38 38">${edge('')}${edge('sweep')}${edge('gleam')}</svg>`);
   document.body.classList.toggle('solo', !WS.themes.length);
+  document.body.classList.toggle('lone', LONE);
   for (const a of document.querySelectorAll('nav a')) a.href = url(`/${a.dataset.view}`);
 }
 const PENCIL = '<path d="M12.4 3.6a1.6 1.6 0 0 1 2.3 2.3L6.3 14.3l-3 .7.7-3z"/><path d="m10.8 5.2 2.3 2.3"/>';
@@ -1592,7 +1602,8 @@ $('apps').append(...WS.starts.map((id) => {
   b.onclick = () => launch(b, { project: id });
   return el('li', '', b);
 }));
-$('agents').append(...[150, 120, 170].map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
+if (LONE) $('margot').before($('apps'));
+$('agents').append(...(LONE ? [150] : [150, 120, 170]).map((width) => ghost('li', '', el('span', 'agent-row', bone('26px', 26, 8), bone(`${width}px`, 11)))));
 // The columns as the last visit left them, which the first reading confirms.
 for (const [id, name] of memo.get('columns', [])) {
   const c = columns.find((one) => one.id === id);
@@ -3492,6 +3503,10 @@ function fold() {
   more.hidden = true;
   more.setAttribute('aria-expanded', unfolded);  // The layout goes by it.
   const first = (node) => node.offsetTop < all[0].offsetTop + all[0].offsetHeight;
+  // In a wide window, those of a project alone stand beside the views as long as each has its room there.
+  const { classList } = document.querySelector('.top');
+  classList.toggle('abreast', LONE);
+  if (all.length && !(first(all.at(-1)) && all[0].offsetWidth >= 204)) classList.remove('abreast');
   // The local models stay in sight, for the room they take.
   const least = Math.max(1, all.filter((li) => li.matches('.local')).length);
   if (all.length <= least || first(all.at(-1))) return;
@@ -3559,7 +3574,7 @@ function fresh() {
   $('board').classList.toggle('stalled', late && !now);
   logo.classList.toggle('lost', late);
   const text = late ? (WS.on ? `${WS.on} does not answer` : 'Margot is stopped: run margot') : notice || heldBack;
-  if ($('fresh').textContent !== text) $('fresh').textContent = text;
+  if ($('fresh').textContent !== text) { $('fresh').textContent = text; fold(); }
 }
 // An update, for this computer or for another of this page: one button brings it to them all.
 const computer = (on) => on || WS.computer || 'this computer';
@@ -3875,6 +3890,7 @@ addEventListener('popstate', () => {
 });
 // The columns of Tasks end where the agent's panel does, under however many lines the strip takes.
 const above = new ResizeObserver(() => { fold(); document.documentElement.style.setProperty('--above', `${document.querySelector('.top').getBoundingClientRect().bottom + scrollY}px`); });
+fold();
 above.observe(document.querySelector('.top'));
 // The agent opened is the one in the address, or else the one this tab had, as when it comes back from another workspace. The setup opens over its
 // panel once it is drawn, as its terminal takes the keyboard.
