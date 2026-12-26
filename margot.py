@@ -4,8 +4,10 @@ import contextlib
 import errno
 import gzip
 import http.client
+import io
 import json
 import os
+import random
 import re
 import secrets
 import select
@@ -21,8 +23,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import dictation
+import door
 import hosted
 import key
+import link
 import media
 import others
 import phone
@@ -39,7 +43,6 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4790
 # Read once, so that an open page reloads on a restart and never on a half-written edit.
 PAGE = (HERE / "index.html").read_text()
 FILES = {f"/{name}": (kind, (HERE / "vendor" / name).read_bytes()) for name, kind in {"xterm.css": "text/css", "xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "addon-unicode11.js": "text/javascript"}.items()}
-FILES |= phone.dressed(phone.ON)
 KEY = key.read()
 # Named by its port, as one browser may hold the keys of two servers of this computer.
 COOKIE = f"margot-{PORT}={key.seen(KEY)}"
@@ -115,6 +118,9 @@ def around():
         "all": every(),
         "waiting": waiting() | {id: count for other in OTHERS.values() for id, count in other.waiting.items()},
         "updates": [{"on": name, **one} for name, one in [("", updates.look()), *((other.name, other.update) for other in OTHERS.values())] if one["behind"]],
+        "phones": door.shown() if link.ON else [],
+        "tailscale": bool(phone.ON),
+        "relay": link.trouble(),
     }
 
 
@@ -164,7 +170,11 @@ def on_screen(name, act):
 
 
 class Handler(BaseHTTPRequestHandler):
-    known = phone.ON  # What the owner's phone knows this computer by.
+    # What the owner's phone knows this computer by, which Tailscale and a relay may each say in their own way.
+    known = phone.ON or link.ON
+    files = FILES | phone.dressed(known)
+    # What the address of an icon calls the code that it was added with.
+    icon = "code"
 
     def origin(self):
         """The origin of the owner's own page, on this computer or on their phone, or None when the request is anyone else's."""
@@ -192,25 +202,46 @@ class Handler(BaseHTTPRequestHandler):
         return int(said) if re.fullmatch(r"[0-9]{1,18}", said) else 0
 
     def body(self, most):
-        return self.rfile.read(min(self.size(), most))
+        part = self.rfile.read(min(self.size(), most))
+        self.taken = len(part)
+        if self.taken < min(self.size(), most):  # Whoever asks was cut in the middle of it, as one who is turned away is.
+            raise ConnectionError("this order was cut")
+        return part
+
+    def guest(self):
+        """Which of those that the door of a relay lets in asks, or None by any other way."""
+        return None
 
     def enter(self, asked):
         """Gives the key to a browser that brings a code, or the page that asks for one."""
-        code, to = (urllib.parse.parse_qs(asked).get(name, [""])[0] for name in ("code", "to"))
-        if code and key.is_code(code):
+        code, icon, to = (urllib.parse.parse_qs(asked).get(name, [""])[0] for name in ("code", "icon", "to"))
+        if (code or icon) and key.served(code or icon, self.guest()):
             return self.open_page(key.entered(to, KEY))
-        if code and self.command == "GET" and self.has_entered():  # An icon always opens with the code it was added with.
+        if (code or icon) and self.command == "GET" and self.has_entered():  # An icon always opens with the code it was added with.
             return self.go(key.inner(to))
-        return self.answer(key.locked(to, wrong=bool(code)), "text/html; charset=utf-8", 401)
+        if self.comes_back():
+            return self.open_page(key.entered(to, KEY))
+        return self.lock(to, wrong=bool(code))
+
+    def comes_back(self):
+        """Whether a browser that has lost the key still has what brings it again. None has on this computer, whose other ports are sent its cookies too."""
+        return False
+
+    def lock(self, path, wrong=False):
+        """Answers a browser that has no key."""
+        return self.answer(key.locked(path, wrong), "text/html; charset=utf-8", 401)
 
     def open_page(self, page, status=200):
-        """Sends a page to a browser that has the key, whose cookie starts its year again."""
-        return self.answer(page, "text/html; charset=utf-8", status, more=(("Set-Cookie", f"{COOKIE}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{'; Secure' if self.is_passed() else ''}"),))
+        """Sends a page to a browser that has the key, whose cookies start their year again."""
+        return self.answer(page, "text/html; charset=utf-8", status, more=[("Set-Cookie", one) for one in self.cookies()])
 
-    def go(self, address):
+    def cookies(self):
+        return [f"{COOKIE}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{'; Secure' if self.is_passed() else ''}"]
+
+    def go(self, address, more=()):
         self.send_response(302)
-        self.send_header("Location", address)
-        self.send_header("Content-Length", "0")
+        for name, value in (("Location", address), ("Content-Length", "0"), *more):
+            self.send_header(name, value)
         self.end_headers()
 
     def route(self):
@@ -231,7 +262,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.holds_key():
             return self.send_error(401)
         if self.path == f"{key.DOOR}/code":
-            return self.answer(key.new_code().encode(), "text/plain")
+            return self.answer(key.new_code(by=self.guest()).encode(), "text/plain")
+        if self.path == f"{key.DOOR}/door":  # A phone is let in by the relay from this computer, never from another phone.
+            return self.send_error(403) if self.is_passed() else self.answer(key.new_code(door=True).encode(), "text/plain")
+        if self.path == f"{key.DOOR}/again":
+            return self.open_page(b"")
         at, path = self.route()
         if not at:
             return self.send_error(404)
@@ -258,6 +293,7 @@ class Handler(BaseHTTPRequestHandler):
             "local/stop": lambda a: stop_model(a["model"], a["agents"]),
             "local/play": lambda a: setup.load(a["model"]),
             "update": lambda a: updates.bring(),
+            "phone/remove": lambda a: door.turn_away(a["id"]),
         }
         screens = {
             "screen/type": lambda a: on_screen(a["screen"], lambda s: (terminal.PASTE in a["text"] and hosted.leave_history(s.agent), s.type(a["text"], a.get("used")))),
@@ -270,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
                 size = self.size()
                 if not 0 < size <= terminal.HANDED_MAX:
                     return self.send_error(413)
-                kept = terminal.keep(urllib.parse.unquote(self.headers.get("X-Name", "")), self.rfile.read(size))
+                kept = terminal.keep(urllib.parse.unquote(self.headers.get("X-Name", "")), self.body(size))
                 return self.answer(json.dumps({"path": kept}).encode(), "application/json")
             if path == "dictate/audio":
                 audio = self.body(dictation.AUDIO_MAX)
@@ -361,6 +397,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Screen", screen.id)
             self.send_header("X-Screen-From", str(start))
+            self.send_header("Connection", "close")
             self.end_headers()
             screen.stream(self.connection, self.wfile.write, int(start))
         except ConnectionError:
@@ -373,6 +410,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Dictation", session.id)
+            self.send_header("Connection", "close")
             self.end_headers()
             session.run(self.connection, self.wfile.write)
         except ConnectionError:
@@ -381,25 +419,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.origin():
             return self.send_error(403)
-        if self.path in FILES:
-            kind, body = FILES[self.path]
+        if self.path in self.files:
+            kind, body = self.files[self.path]
             return self.answer(body, kind)
         if self.path.partition("?")[0] == key.DOOR:
             return self.enter(self.path.partition("?")[2])
         manifest, _, code = self.path.partition("?code=")
         if manifest == "/manifest.json" and code:
-            kind, body = FILES[manifest]
-            return self.answer(json.dumps({**json.loads(body), **({"start_url": f"{key.DOOR}?code={code}"} if key.is_code(code) else {})}).encode(), kind)
+            kind, body = self.files[manifest]
+            return self.answer(json.dumps({**json.loads(body), **({"start_url": f"{key.DOOR}?{self.icon}={code}"} if key.is_code(code, by=self.guest()) else {})}).encode(), kind)
         if re.fullmatch(rf"{key.DOOR}/[0-9a-f]{{32}}", self.path):
             return self.answer(key.proof(KEY, self.path[-32:]).encode(), "text/plain")
         if code := re.fullmatch(rf"{key.DOOR}/([A-Z0-9]{{5}}-?[A-Z0-9]{{5}})", self.path):  # No shell takes this address for a pattern, as it would with a question mark.
             return self.enter(f"code={code[1]}")
         if self.path == f"{key.DOOR}/all":
-            if not self.holds_key() and not key.is_code(self.headers.get("X-Margot-Code", "")):
+            if not self.holds_key() and not key.served(self.headers.get("X-Margot-Code", ""), self.guest()):
                 return self.send_error(401)
             return self.answer(json.dumps({"all": own(), "waiting": waiting(), "update": updates.look(), "key": KEY, "cookie": COOKIE, "computer": self.known.get("called") or socket.gethostname().partition(".")[0]}).encode(), "application/json")
         if not self.has_entered():
-            return self.answer(key.locked(self.path), "text/html; charset=utf-8", 401)
+            return self.lock(self.path)
         at, path = self.route()
         if at and path in READINGS and not self.holds_key():
             return self.send_error(401)
@@ -579,6 +617,101 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def wait(seconds):
+    """Waits by the time of day, as the other clock stops while the computer sleeps: what was due by then comes within a minute."""
+    end = time.time() + seconds
+    for _ in range(int(seconds // 60) + 1):
+        if time.time() < end:
+            time.sleep(min(seconds, 60))
+
+
+class Again(io.RawIOBase):
+    """What the door has read of a connection, then the rest of it."""
+
+    def __init__(self, came, line):
+        self.came, self.line = came, line
+
+    def readable(self):
+        return True
+
+    def readinto(self, room):
+        if not self.came:
+            return self.line.recv_into(room)
+        part, self.came = self.came[:len(room)], self.came[len(room):]
+        room[:len(part)] = part
+        return len(part)
+
+
+class Relayed(Handler):
+    """What a phone asks through the relay once past the door, on connections that serve several times, as each new one takes three trips."""
+    protocol_version = "HTTP/1.1"
+    timeout = 60
+    known = link.ON
+    files = FILES | phone.dressed(known)
+    # The door reads it first: an old one there is no code that someone types.
+    icon = "icon"
+
+    def __init__(self, line, came, server):
+        self.came = came
+        super().__init__(line, None, server)
+
+    def setup(self):
+        super().setup()
+        self.rfile = io.BufferedReader(Again(self.came, self.connection))
+
+    def origin(self):
+        return link.ORIGIN if link.ORIGIN == f"https://{self.headers.get('Host')}" else None
+
+    def is_passed(self):
+        return True
+
+    def guest(self):
+        return self.server.guests.get(self.connection, ("",))[0]
+
+    def back(self):
+        # Safari clears what a page keeps after a week without a visit, the key with it, and no cookie that no script can read.
+        return f"__Host-margot-back={key.back(KEY, self.guest())}"
+
+    def comes_back(self):
+        return any(key.same(one.strip(), self.back()) for one in self.headers.get("Cookie", "").split(";"))
+
+    def cookies(self):
+        return [*super().cookies(), f"{self.back()}; {door.KEPT_BY}"]
+
+    def body(self, most):
+        part = super().body(most)
+        if not self.server.still_in(self.connection):  # Turned away while it was still speaking.
+            raise ConnectionError("whoever asked is no longer let in")
+        return part
+
+    def send_error(self, code, message=None, explain=None):
+        if code != 431:
+            return super().send_error(code, message, explain)
+        # Read to its end, as an answer given before may be lost.
+        while self.rfile.readline(1 << 16) not in (b"\r\n", b""):
+            pass
+        self.go(key.inner(self.path), (("Clear-Site-Data", door.FORGET), ("Connection", "close")))
+
+    def parse_request(self):
+        # Whoever was turned away since the last request has no other.
+        self.close_connection = True
+        if not self.server.still_in(self.connection) or not super().parse_request():
+            return False
+        if self.origin() and (door.known(self.headers.get("Cookie", "")) or ("",))[0] != self.guest():
+            # A browser that has lost its pass goes back to the door, which it would meet in the middle of a page otherwise, by its next connection.
+            self.close_connection = True
+            self.go(key.inner(self.path), (("Connection", "close"),))
+            return False
+        return True
+
+    def handle_one_request(self):
+        self.taken, self.headers = 0, {}
+        super().handle_one_request()
+        # What was left of a body would be read as the next request, which another site may have written.
+        if "Transfer-Encoding" in self.headers or self.headers.get("Content-Length", "0") != str(self.taken):
+            self.close_connection = True
+
+
 class Server(ThreadingHTTPServer):
     request_queue_size = 128  # The five of http.server let connections drop, and a tab of videos opens more at once.
 
@@ -589,6 +722,99 @@ class Server(ThreadingHTTPServer):
 
 class Server6(Server):
     address_family = socket.AF_INET6
+
+
+class Bridge(Server):
+    """The server of what the relay brings, which holds no port: its connections come from inside. Whoever has not passed the door has one for 15 s in all, and they have 32 together: the relay's other places stay free for the owner's phones."""
+    STRANGER_S, STRANGERS = 15, 32
+
+    def __init__(self):
+        super().__init__(("", 0), Relayed, bind_and_activate=False)
+        self.socket.close()
+        self.tls, self.mark = link.context(), link.own_mark()
+        # A stranger learns the colour that the icon has on the home screen, never the name.
+        self.door = door.Door(link.ORIGIN, link.own_name(link.ON), link.ON.get("called") or socket.gethostname().partition(".")[0], phone.dressed({"tint": link.ON.get("tint")}))
+        self.strangers, self.guests, self.lock = {}, {}, threading.Lock()
+        for work in (self.renew, self.watch, self.look):
+            threading.Thread(target=work, daemon=True).start()
+
+    def take(self, phone):
+        """Serves a connection that the relay brings. Gives what tells whether it has passed the door."""
+        known = threading.Event()
+        self.process_request(phone, known)
+        return known.is_set
+
+    def finish_request(self, request, known):
+        with self.tls.wrap_socket(request, server_side=True, do_handshake_on_connect=False) as inner:
+            with self.lock:
+                self.strangers[inner] = time.monotonic()
+            self.turn_out()
+            try:
+                inner.settimeout(link.SLOW_S)
+                inner.do_handshake()
+                if passed := self.door.admit(inner):
+                    with self.lock:
+                        # Cut in the meantime, it has no place left among the strangers.
+                        if self.strangers.pop(inner, None) is None:
+                            return
+                        self.guests[inner] = passed[:2]
+                    known.set()
+                    Relayed(inner, passed[2], self)
+            finally:
+                with self.lock:
+                    self.strangers.pop(inner, None)
+                    self.guests.pop(inner, None)
+
+    def still_in(self, inner):
+        return door.stays(door.read(), *self.guests.get(inner, ("", None)))
+
+    def turn_out(self):
+        """Cuts the strangers who came too long ago, the first ones once they are too many, and whoever is no longer let in."""
+        kept = door.read()
+        with self.lock:
+            many = len(self.strangers) - self.STRANGERS
+            late = [one for k, (one, at) in enumerate(self.strangers.items()) if k < many or time.monotonic() - at > self.STRANGER_S]
+            for one in late:
+                del self.strangers[one]
+            late += [one for one, (id, until) in self.guests.items() if not door.stays(kept, id, until)]
+        for one in late:
+            try:
+                socket.socket.shutdown(one, socket.SHUT_RDWR)  # Its own thread waits on it, and closes it.
+            except OSError:
+                pass
+
+    def watch(self):
+        while True:
+            time.sleep(1)
+            with contextlib.suppress(OSError):  # Without a file left to open, for one: the next second may have.
+                self.turn_out()
+
+    def handle_error(self, request, client):
+        if not isinstance(sys.exc_info()[1], OSError):  # A phone that leaves, or a stranger to TLS.
+            super().handle_error(request, client)
+
+    def renew(self):
+        while True:
+            try:
+                if link.renewed():
+                    self.tls = link.context()
+            except Exception as error:  # Whatever it is, the next try has weeks to go through.
+                link.log(f"The phone's certificate: {error!r}")
+            wait(6 * 3600)
+
+    def look(self):
+        """Looks from outside that nobody poses as this computer, often at first, as a new certificate takes minutes to be seen by all, then about every hour. Takes it off the relay otherwise, after a second look when it may be a slip."""
+        waits, again = [5, 180, 600, 1800], False
+        while True:
+            wait(600 if again else waits.pop(0) if waits else 3600 * random.uniform(0.7, 1))
+            with contextlib.suppress(Exception):  # Whatever it is, the next look comes.
+                why, sure = link.impostor(link.ON, self.mark)
+                if why and (sure or again):
+                    return link.shut(why)
+                # A doubt lasts until the same is looked at again, whatever could not be looked at in between.
+                again = bool(why) or again and link.locks_unseen()
+                if blind := link.unseen(link.BLIND):
+                    link.log(f"Whether someone poses as this computer cannot be seen: {blind}")
 
 
 def held(number):
@@ -651,6 +877,12 @@ if __name__ == "__main__":
     signal.signal(signal.SIGUSR1, lambda *_: restart(servers))
     signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1})
     threading.Thread(target=reap, args=(sys.argv[3:],), daemon=True).start()
+    if link.ON:
+        try:
+            bridge = Bridge()
+            link.start(bridge.take)
+        except (OSError, ValueError) as error:  # This computer's own page needs no relay.
+            print(f"The relay is left out: {error}", file=sys.stderr, flush=True)
     for one in servers[1:]:
         threading.Thread(target=one.serve_forever, daemon=True).start()
     servers[0].serve_forever()

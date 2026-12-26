@@ -1,6 +1,8 @@
 """The page's key, which tells the owner's browser from another account or a container of this computer, as they all reach its port.
 
-A browser is given it once, for a code: the one in the file that `margot` opens, the one that `margot key` and `margot phone` print, or the one that the page lends its icon on an iPhone's home screen."""
+A browser is given it once, for a code: the one in the file that `margot` opens, the one that `margot key` and `margot phone` print, or the one that the page lends its icon on an iPhone's home screen. Nothing else brings it, the door of a relay neither (door.py): whoever got past that one would still need a code from here."""
+import contextlib
+import fcntl
 import hashlib
 import hmac
 import html
@@ -16,6 +18,8 @@ import register
 import setup
 
 KEPT = register.REGISTER.with_name("key.json")
+# Those that the door of a relay lets in (door.py).
+PHONES = register.REGISTER.with_name("phones.json")
 ENTRY = register.REGISTER.with_name("open.html")
 KEY = re.compile(r"[A-Za-z0-9_-]{43}")
 PATH = re.compile(r"(?:/[\w.-]+)*/?")
@@ -34,6 +38,7 @@ STYLE = """<style>
   input { flex: 1; min-width: 0; padding: 0 14px; background: #19191b; color: #fff; font: 20px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; } :focus-visible { outline: 2px solid #f2716c; outline-offset: 2px; }
   @media (pointer: coarse) { body { place-content: start center; padding-top: 12vh; } }  /* above the keyboard */
 </style>"""
+# Each code made lately: until when it serves, and whether it opens the door of a relay, which none does twice.
 _codes = {}
 
 
@@ -64,19 +69,50 @@ def proof(key, asked):
     return hmac.new(key.encode(), f"proof {asked}".encode(), hashlib.sha256).hexdigest()
 
 
-def new_code():
-    for one, until in list(_codes.items()):
+def back(key, who):
+    """What brings the key again to one that a relay lets in, and to it alone, once its browser has lost it."""
+    return hmac.new(key.encode(), f"back {who}".encode(), hashlib.sha256).hexdigest()
+
+
+def of():
+    """What tells this key from the one before, and nothing of either."""
+    return hashlib.sha256(f"of {read()}".encode()).hexdigest()
+
+
+def new_code(door=False, by=None):
+    """A code that brings the key. With `door`, it lets one phone in by a relay too, and with `by`, it serves that one alone, among those let in there."""
+    for one, (until, *_) in list(_codes.items()):
         if until < time.time():
             _codes.pop(one, None)
     made = "".join(secrets.choice(LETTERS) for _ in range(LENGTH))
-    _codes[made] = time.time() + CODE_S
+    _codes[made] = time.time() + CODE_S, door, by
     return made
 
 
-def is_code(said):
-    """Whether it was made in the last ten minutes. It serves more than once, as a phone's browser and the page on its home screen each keep their own key."""
+def is_code(said, door=False, by=None):
+    """Whether it was made in the last ten minutes, for whoever brings it, and opens the door of a relay when that is asked."""
+    return bool(_found(said, door, by))
+
+
+def _found(said, door=False, by=None):
     said = re.sub(r"[\s-]", "", said).upper()
-    return any(same(said, one) for one, until in list(_codes.items()) if time.time() < until)
+    return next((one for one, (until, opens, whose) in list(_codes.items()) if time.time() < until and (opens or not door) and whose in (None, by) and same(said, one)), None)
+
+
+def spend(said):
+    """Whether it opened the door of a relay, and is a code no more."""
+    return _codes.pop(_found(said, door=True), None) is not None
+
+
+def served(said, by=None):
+    """Whether it was a code, which has brought the key and opens no door from then on. It serves more than once, as a phone's browser and the page on its home screen each keep their own key, but for one that was typed behind the door of a relay."""
+    found = _found(said, by=by)
+    until, _, whose = _codes.get(found, (0, False, None))
+    if until and by is not None and not whose:
+        return _codes.pop(found, None) is not None
+    if until:
+        _codes[found] = until, False, whose
+    return bool(until)
 
 
 def inner(path):
@@ -90,7 +126,16 @@ def locked(path, wrong=False):
     return f"""{HEAD}{STYLE}<main><img src="/logo.svg" width="44" height="44" alt=""><h1>{said}</h1>
 <p>Run <code>margot key</code> in a terminal of the computer, then type the code it prints.</p>
 <form method="post" action="{DOOR}"><input type="hidden" name="to" value="{html.escape(inner(path))}"><input name="code" aria-label="The code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" required autofocus><button>Open</button></form></main>
-<script>addEventListener('storage', (e) => e.key === 'margot:key' && location.replace({json.dumps(inner(path))}));</script>""".encode()
+<script>
+if (navigator.standalone) document.querySelector('p').append(' Or open Margot in Safari, add it to the home screen again, and open it from there within ten minutes.');
+const to = {json.dumps(inner(path))}, kept = localStorage.getItem('margot:key');
+addEventListener('storage', (e) => e.key === 'margot:key' && location.replace(to));
+// It has the key, and has only lost the cookie. Every three seconds at most, as a browser that takes no cookie comes back here each time.
+if (kept) setTimeout(() => {{
+  sessionStorage.setItem('margot:again', Date.now());
+  fetch('{DOOR}/again', {{ method: 'POST', headers: {{ 'X-Margot-Key': kept }} }}).then((r) => r.ok && location.replace(to), () => {{}});
+}}, Math.max(0, +sessionStorage.getItem('margot:again') + 3000 - Date.now()));
+</script>""".encode()
 
 
 def entered(path, key):
@@ -105,19 +150,35 @@ def away(name, home):
 <a href="/{home}">Workspaces of this computer</a></main><script>setTimeout(() => location.reload(), 10000);</script>""".encode()
 
 
+@contextlib.contextmanager
+def alone():
+    """Keeps the commands and the Margot that runs from writing the list of those let in over each other."""
+    register.REGISTER.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(PHONES.with_name("phones.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def forget():
+    """Turns away everyone that the door of a relay has let in."""
+    with alone():
+        PHONES.unlink(missing_ok=True)
+
+
 def renew():
     """Another key: every browser and every phone is out, a lost one too, and asks for a code again."""
+    forget()
     setup.keep_secret(KEPT, {"key": secrets.token_urlsafe(32)})
 
 
-def ask(address):
-    """A new code of the Margot that runs, once it has proved that it has the key: another account could answer on its port in its place."""
+def ask(address, door=False):
+    """A new code of the Margot that runs, for the door of a relay too when that is asked, once it has proved that it has the key: another account could answer on its port in its place."""
     key, asked, here = read(), secrets.token_hex(16), urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with here.open(f"{address}{DOOR}/{asked}", timeout=10) as answer:
             if not same(answer.read(100).decode(errors="replace"), proof(key, asked)):
                 raise OSError("what answers there does not have its key")
-        with here.open(urllib.request.Request(f"{address}{DOOR}/code", data=b"", headers={"Origin": address, "X-Margot-Key": key}), timeout=10) as answer:
+        with here.open(urllib.request.Request(f"{address}{DOOR}/{'door' if door else 'code'}", data=b"", headers={"Origin": address, "X-Margot-Key": key}), timeout=10) as answer:
             return answer.read().decode()
     except OSError as error:
         sys.exit(f"Margot gave no code: {error}. If {KEPT} has changed, run margot restart.")
@@ -144,4 +205,4 @@ if __name__ == "__main__":
         sys.exit(bring(*rest))
     if verb == "renew":
         sys.exit(renew())
-    print(f"{shown(ask(*rest))}, for ten minutes")
+    print(f"{shown(ask(*rest, door=verb == 'door'))}, for ten minutes")

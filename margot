@@ -4,15 +4,17 @@
 # margot update                brings the latest version and restarts on it, the agents going on
 # margot restart               takes an edit of Margot or of a workspace.json, the open pages reloading by themselves
 # margot stop                  stops it, the agents going on
-# margot key                   prints a code for ten minutes, which a browser new to the page asks for
+# margot key                   prints a code for ten minutes, which a browser new to the page asks for. margot phone draws the one of a new phone
 # margot key new               shuts out every browser and every phone, a lost one first: each asks for a code again
 # margot new <name> [folder]   makes a workspace, in workspaces/ without a folder
 # margot add <folder>          takes a folder that has a workspace.json
 # margot add <address> [name]  shows the workspaces of another computer in this page too, by what margot phone draws there
 # margot remove <name>         takes that computer out of the page
 # margot show <file> [title]   puts an image or a video in the page's Media tab, for the owner to see
-# margot phone [name] [colour] puts the page on your phone, through Tailscale, which may give this computer another name
+# margot phone [name] [colour] puts the page on your phone, by the relay that this computer has joined, or through Tailscale
 # margot phone off             takes it back to this computer alone
+# margot phones                lists those that the relay's door lets in, and margot phones remove <name> turns one away for good
+# margot phone relay ...       joins a relay, <relay>, by the invitation that it asks for, takes another address and key for a lost phone, new, or leaves it, off
 set -uo pipefail
 dir=$(dirname "$(readlink -f "$0")")
 port=4790
@@ -45,8 +47,11 @@ restart() {
   start
 }
 
-# What the phone's way is made of, which the server reads once.
-way() { cat "$(dirname "${MARGOT_REGISTER:-$HOME/.config/margot/workspaces.json}")/phone.json" 2>/dev/null; }
+# Whether a phone reaches the page, by Tailscale or by a relay, what its way is made of, which the server reads once, and whether this computer has a place at a relay, be it at rest.
+kept=$(dirname "${MARGOT_REGISTER:-$HOME/.config/margot/workspaces.json}")
+reached() { [ -e "$kept/phone.json" ] || [ -e "$kept/relay.json" ] && echo on || echo off; }
+way() { cat "$kept/phone.json" "$kept/relay.json" "$kept/relay.pem" "$kept/key.json" 2>/dev/null | cksum; }
+placed() { [ -e "$kept/relay.json" ] || [ -e "$kept/relay.next.json" ] || [ -e "$kept/relay.off.json" ] || [ -e "$kept/relay.shut.json" ]; }
 
 # A computer without a screen has nobody to start it again after a cut: it does so itself, with the variables of its owner's sessions.
 at_boot() {
@@ -84,7 +89,7 @@ case "${1:-}" in
     if [ "${2:-}" = new ]; then
       python3 "$dir/key.py" renew || exit 1
       restart
-      echo "Every browser and every phone is out. Each asks for a code again:"
+      echo "Every browser and every phone is out. margot phone lets a phone in again, and a browser asks for this code:"
     fi
     running || start
     python3 "$dir/key.py" code "$url"
@@ -100,18 +105,33 @@ case "${1:-}" in
     python3 "$dir/media.py" "${@:2}"
     ;;
   phone)
-    verb=on
-    [ "${2:-}" = off ] && verb=off && shift
-    was=$(way)
-    python3 "$dir/phone.py" "$verb" "$port" "${@:2}" || exit 1
+    was=$(way) by=phone
+    # What a command wrote before it failed or was cut counts too.
+    left() { [ "$(way)" = "$was" ] || restart; exit 1; }
+    trap left INT
+    if [ "${2:-}" = off ]; then
+      python3 "$dir/link.py" rest && python3 "$dir/phone.py" off "$port" || left
+      by=
+    elif [ "${2:-}" = relay ] || { placed && [ ! -e "$kept/phone.json" ]; }; then
+      [ "${2:-}" != relay ] || shift
+      python3 "$dir/link.py" change "${@:2}" || left
+      [ "${2:-}" = off ] && by= || by=link
+    else
+      python3 "$dir/phone.py" on "$port" "${@:2}" || left
+    fi
     # For nothing new, a restart would only stop the downloads under way.
     { [ "$(way)" = "$was" ] && running; } || restart
-    # Only now, as a Margot started before would let in whoever Tailscale brings.
-    [ "$verb" = off ] || python3 "$dir/phone.py" serve "$port" || exit 1
-    at_boot "$verb"
+    trap - INT
+    # Only now, as a Margot started before would let in whoever Tailscale brings. It may leave the relay instead of giving a code.
+    was=$(way)
+    [ -z "$by" ] || python3 "$dir/$by.py" serve "$port" || left
+    at_boot "$(reached)"
+    ;;
+  phones)
+    python3 "$dir/door.py" "${@:2}"
     ;;
   -*)
-    sed -n '2,15s/^# //p' "$0"
+    sed -n '2,17s/^# //p' "$0"
     exit 1
     ;;
   *)
@@ -119,6 +139,9 @@ case "${1:-}" in
     if screen; then
       python3 "$dir/key.py" bring "$url" "${1:-}"
     elif [ -t 0 ]; then
+      if placed && [ "$(reached)" = off ]; then
+        read -rp "Press Enter to open Margot on your phone again, through its relay, or Ctrl+C to stop here. " || exit 1
+      fi
       exec "$dir/margot" phone
     else
       echo "Margot runs. This computer has no screen to show it: margot phone puts it on your phone."

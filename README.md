@@ -18,9 +18,11 @@ margot stop                  # stops it, the agents going on, and margot start s
 margot key                   # prints a code for ten minutes, which a browser new to the page asks for
 margot key new               # shuts out every browser and every phone, a lost one first: each asks for a code again
 margot phone [name] [colour] # puts the page on your phone, through Tailscale, and margot phone off takes it back
+margot phone relay ...       # the same by a relay, without Tailscale
+margot phones                # lists who came in by the relay, and margot phones remove <name> turns one away
 ```
 
-`margot.py` serves the pages on this computer alone, `key.py` keeps the key that opens them, `phone.py` takes them to the owner's phone, by the code that `qr.py` draws, `others.py` shows the workspaces of another computer, `updates.py` looks for a newer Margot, `workspace.py` holds the tasks and the agents of one, `talk.py` finds what was said to them, `setup.py` knows what the agents need on this computer, `catalog.py` the local models worth one and `limits.py` what is left of the week on each plan, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, `media.py` keeps the images and the videos that agents show, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
+`margot.py` serves the pages on this computer alone, `key.py` keeps the key that opens them, `phone.py` takes them to the owner's phone, by the code that `qr.py` draws, `link.py` has a relay do it, behind the door that `door.py` keeps and by a certificate that `acme.py` asks for, `others.py` shows the workspaces of another computer, `updates.py` looks for a newer Margot, `workspace.py` holds the tasks and the agents of one, `talk.py` finds what was said to them, `setup.py` knows what the agents need on this computer, `catalog.py` the local models worth one and `limits.py` what is left of the week on each plan, `repository.py` reads Git, GitHub and the trackers, `dictation.py` turns the microphone's sound into words, `media.py` keeps the images and the videos that agents show, and `index.html` is the page. The list of workspaces is `~/.config/margot/workspaces.json`, and an empty one gets Home, in `workspaces/`. Python 3.11 or later, nothing to install: `vendor/` holds xterm.js.
 
 ## Install
 
@@ -163,6 +165,23 @@ Tailscale runs on the computer and on the phone, signed in to one account. `marg
 - An arrow or the backspace goes on while it is held, the backspace by whole words after a second. A message that the up arrow brings back is corrected so: erase what is wrong, move to where the rest goes, and write that as the message, which is sent with what the prompt holds.
 - An agent open on two devices is drawn for the one used last.
 
+### By a relay
+
+```bash
+margot phone relay <relay>   # joins a relay by the invitation that it asks for, then draws the code to scan
+margot phone relay           # draws another code, for one more phone
+margot phone relay new       # another address and another key: every phone is out
+margot phone relay off       # leaves the relay
+margot phones                # lists who was let in, and margot phones remove <name> turns one away at once
+```
+
+A relay is a server that passes the page on, with nothing to install on the phone. None is open to the public yet, and its program is not in this repository. What the computer does of it is, so that anyone can read what stands between the internet and their agents:
+
+- The relay can neither read the page nor open it. It passes on what comes for the computer's address, which TLS says in clear, and TLS ends in Margot, by a certificate whose key never leaves the computer. The DNS leaves that name to the computer's own account at Let's Encrypt, so that nobody else has a certificate made for it.
+- A phone comes in once by a code, and makes a passkey: from then on, the page opens with a face, a finger or the phone's code, once a day. Behind that door, Margot still asks for its own key, which comes by a code from the computer alone: whoever has the owner's Apple or Google account meets it.
+- Margot looks from outside, about every hour, that nobody else answers at its address or has a certificate for its name. Otherwise it leaves the relay by itself, with every phone, until its owner has it back there in a terminal. It asks Cloudflare for the DNS and Cert Spotter for the public logs of certificates.
+- A phone is lost: turn it away, and take it out of the Apple or Google account that shares its passkey.
+
 <img src="docs/screenshots/phone.png" width="280" alt="The tasks of a workspace on a phone"> <img src="docs/screenshots/phone-agent.png" width="280" alt="An agent on a phone, with the keys and the message under it">
 
 ## Several computers
@@ -178,6 +197,7 @@ The workspaces of the other computer join the menu of this one, under its name, 
 
 - Add the server to your own computer, never the reverse: this one holds the other's key, in `others.json`, which only the owner reads, and gives it orders in the page's place, while the other one holds nothing of this one. This computer must be awake for the phone to reach the other through it.
 - This Margot draws every page itself, on what the other one says: it takes data from there, never a page or a script.
+- By a relay, the address is the one that `margot phone relay` draws there. This computer then takes no other key than the one that answered that day, and has a line of its own in `margot phones`.
 - A computer that does not answer is marked away, its page says so, and both come back by themselves. `margot key new` on a computer shuts out the ones that show it, until they add it again.
 - A phone is lost: `margot key new` on each computer that it opens by itself.
 - The setup, the models and the week left on each plan are those of the computer whose workspace is open. What is dictated is written down on this one.

@@ -12,13 +12,19 @@ import time
 import urllib.parse
 
 import key
+import link
 import register
 import setup
 
 KEPT = register.REGISTER.with_name("others.json")
+# The key that each of those behind a door has answered with, apart from the rest, which the version before must still read.
+MARKS = register.REGISTER.with_name("others.marks.json")
 # An address as `margot phone` draws it there, with its code or without, or as its page has it.
 LINK = re.compile(r"(?:(https?)://)?([a-z0-9.-]+(?::\d{1,5})?)(?:/_key(?:/|\?code=)([A-Z0-9]{5}-?[A-Z0-9]{5}))?(?:/.*)?")
-ID, COOKIE = re.compile(r"[A-Za-z0-9_-]+"), re.compile(r"margot-\d{1,5}=[0-9a-f]{64}")
+# One called as Margot's own address would bring this page the key of the other computer.
+ID, COOKIE = re.compile(rf"(?!{key.DOOR[1:]}$)[A-Za-z0-9_-]+"), re.compile(r"margot-\d{1,5}=[0-9a-f]{64}")
+# What the door of a relay lets this computer in by, there.
+PASS = re.compile(r"__Host-margot=[0-9a-f]{16}\.0\.[0-9a-f]{64}")
 # What goes to the page as it comes, by the address asked: a terminal, or a file of Media.
 STREAMS, PICTURES = {"screen", "screen/type", "screen/size", "screen/close", "setup/run", "trust"}, {"image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm"}
 # How long what one said of its workspaces holds, how long a page waits to know whether it answers, how long it has to take a call, then to answer what the page asks, an order last, which may start an agent.
@@ -28,8 +34,8 @@ IDLE_MAX, IDLE_S, SAID_MAX = 4, 20, 1 << 25
 
 
 class Other:
-    def __init__(self, name, origin, key="", cookie="", all=()):
-        self.name, self.origin, self.key, self.cookie = name, origin, key, cookie
+    def __init__(self, name, origin, key="", cookie="", all=(), mark=""):
+        self.name, self.origin, self.key, self.cookie, self.mark = name, origin, key, cookie, mark
         self.all, self.waiting, self.update, self.away = self.listed(all), {}, {"behind": 0}, False
         self.looked, self.looking, self.idle, self.busy = 0, threading.Lock(), [], set()
         self.trust = ssl.create_default_context()
@@ -49,6 +55,9 @@ class Other:
         at = urllib.parse.urlsplit(self.origin)
         line = http.client.HTTPConnection(at.hostname, at.port, timeout=SLOW_S) if at.scheme == "http" else http.client.HTTPSConnection(at.hostname, at.port, timeout=SLOW_S, context=self.trust)
         line.connect()
+        if PASS.search(self.cookie) and link.mark(line.sock.getpeercert(True)) != self.mark:
+            line.close()
+            raise OSError("someone else answers at its address")
         return line, False
 
     @contextlib.contextmanager
@@ -89,6 +98,20 @@ class Other:
         if not isinstance(told, dict):
             raise ValueError("it does not answer as a Margot does")
         return told
+
+    def enter(self, code):
+        """Has the door of a relay let this computer in for a code. Gives another code, for what is behind it, or this one when it has no such door."""
+        asked = json.dumps({"code": code, "name": link.HOST}).encode()
+        with self.ask("POST", "/_key/computer", asked, orders=False, wait=SLOW_S, **{"Content-Type": "application/json"}) as (said, held):
+            if "X-Margot-Door" not in said.headers:
+                return code
+            mark = link.mark(held.getpeercert(True))
+            told = json.loads(said.read(SAID_MAX)) if said.status == 200 else {}
+        if not PASS.fullmatch(str(told.get("cookie", ""))):
+            raise PermissionError("it asks for a code")
+        # From then on, no other key is taken for its own, whoever vouches for it.
+        self.cookie, self.mark = told["cookie"], mark
+        return str(told["code"])
 
     def look(self):
         """What it last said of itself, asked again beside: a computer that sleeps slows nobody."""
@@ -152,27 +175,29 @@ def kept():
 
 
 def known():
-    return {one["name"]: Other(**one).look() for one in kept()}
+    marks = link.read(MARKS)
+    return {one["name"]: Other(**one, mark=marks.get(one["origin"], "")).look() for one in kept()}
 
 
-def add(link, called=""):
+def add(address, called=""):
     """Takes the Margot of another computer, by the address and the code that `margot phone` gives there."""
-    found = LINK.fullmatch(link)
+    found = LINK.fullmatch(address)
     if not found:
-        sys.exit(f"{link} is not the address of a Margot, such as https://work.example.ts.net:4790")
+        sys.exit(f"{address} is not the address of a Margot, such as https://work.example.ts.net:4790")
     here = found[2].partition(":")[0] in ("localhost", "127.0.0.1")
     if found[1] == "http" and not here:
         sys.exit("Its key would cross the network for all to read: only an https address will do.")
     one = Other("", f"{found[1] or ('http' if here else 'https')}://{found[2]}")
-    code = found[3] or (input("The code that margot key prints there: ").strip() if sys.stdin.isatty() else "")
+    code = found[3] or (input("The code that margot phone prints there: ").strip() if sys.stdin.isatty() else "")
     try:
+        code = one.enter(code)
         told = one.tell("/_key/all", **{"X-Margot-Code": code})
         if not key.KEY.fullmatch(told["key"]) or not COOKIE.fullmatch(told["cookie"]):
             raise ValueError("it gives no key")
         name = register.slug(called or told["computer"])
         one.listed(told["all"])
     except PermissionError:
-        sys.exit("It takes no such code. margot key prints one there, for ten minutes, once its Margot is up to date: the line that installed it does that too.")
+        sys.exit("It takes no such code. margot phone prints one there, or margot phone relay for the address of a relay, for ten minutes, once its Margot is up to date: the line that installed it does that too.")
     except (OSError, ValueError, LookupError, TypeError, http.client.HTTPException) as error:
         sys.exit(f"{one.origin} does not answer as a Margot does: {error}")
     if told["key"] == key.read():
@@ -180,8 +205,9 @@ def add(link, called=""):
     if not name:
         sys.exit("Its name has no letter or digit: give it one after the address.")
     if any(other["name"] == name and other["origin"] != one.origin for other in kept()):
-        sys.exit(f"Another computer is called {name} here: margot add {link} <another name>")
-    setup.keep_secret(KEPT, [*(other for other in kept() if other["origin"] != one.origin), {"name": name, "origin": one.origin, "key": told["key"], "cookie": told["cookie"], "all": told["all"]}])
+        sys.exit(f"Another computer is called {name} here: margot add {address} <another name>")
+    setup.keep_secret(KEPT, [*(other for other in kept() if other["origin"] != one.origin), {"name": name, "origin": one.origin, "key": told["key"], "cookie": "; ".join(filter(None, (told["cookie"], one.cookie))), "all": told["all"]}])
+    setup.keep_secret(MARKS, {**link.read(MARKS), one.origin: one.mark})
     print(f"The workspaces of {name} are in the menu of this page.")
 
 

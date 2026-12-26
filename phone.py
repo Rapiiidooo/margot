@@ -173,12 +173,12 @@ def off(port):
     print("Margot answers this computer alone again.")
 
 
-def told(origin, code, *first):
+def told(origin, code, last, *first):
     """Draws the page's address for the phone, its code in it, among the steps that come before and after there."""
     address = f"{origin}{key.DOOR}/{code}"
     steps = [*first, "Scan this with your phone: Margot opens, its code filled in."]
     print("", *(f"{n}. {step}" for n, step in enumerate(steps, 1)), "", qr.drawn(address), "", f"   Or open this there: {address}", sep="\n")
-    print(f"{len(steps) + 1}. Add it to the home screen, and open it from there now. If it asks for a code, it is {key.shown(code)} for ten minutes, and margot key prints another.")
+    print(f"{len(steps) + 1}. {last}")
 
 
 def serve(port):
@@ -190,7 +190,8 @@ def serve(port):
     seen = subprocess.run(["curl", "-sS", "--max-time", "90", "-o", os.devnull, "-w", "%{http_code}", address], capture_output=True, text=True)
     if seen.stdout != "401":  # Its page without the key.
         print(f"Margot did not answer there yet: {seen.stderr.strip() or f'error {seen.stdout}'}. If that lasts, run margot restart.")
-    told(ON["origin"], key.ask(f"http://localhost:{port}"), f"On your phone, install the Tailscale app and sign in to it as {ON['login']}.")
+    code = key.ask(f"http://localhost:{port}")
+    told(ON["origin"], code, f"Add it to the home screen, and open it from there now. If it asks for a code, it is {key.shown(code)} for ten minutes, and margot key prints another.", f"On your phone, install the Tailscale app and sign in to it as {ON['login']}.")
 
 
 if __name__ == "__main__":

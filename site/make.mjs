@@ -23,7 +23,7 @@ swap('/*WORKSPACE*/ null', 'standIn.WS');
 swap('document.cookie = `workspace=${WS.id}; path=/; max-age=31536000; SameSite=Strict`;\n', '');
 swap('url(`/file/${one.id}`)', 'standIn.file(one.id)');
 swap('<link rel="icon" href="/logo.svg">\n<link rel="apple-touch-icon" href="/icon.png">\n', '<meta name="robots" content="noindex">\n');
-swap("{ rel: 'manifest', href: '/manifest.json' }", '{}');
+swap("{ rel: 'manifest', href: '/manifest.json', crossOrigin: 'use-credentials' }", '{}');
 swap('href="/xterm.css"', 'href="xterm.css"');
 swap('<script src="/xterm.js"></script>', '<script src="stand-in.js"></script>\n<script src="xterm.js"></script>');
 swap('src="/addon-fit.js"', 'src="addon-fit.js"');
