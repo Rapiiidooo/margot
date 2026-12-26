@@ -107,16 +107,25 @@ def every():
     return own() + [{**one, "away": other.away} for other in OTHERS.values() for one in other.look().all]
 
 
-def waiting():
-    """How many agents of each workspace of this computer wait for the owner."""
-    return {one.id: sum(a["status"] == "waiting" for a in one.agents()) for one in WORKSPACES.values()}
+def running():
+    """The agents of this computer: how many of each workspace wait for the owner, and those that the pages of the others list."""
+    agents = {at: at.agents() for at in WORKSPACES.values()}
+    cards = {(at.id, agent) for at in agents for agent in at.read("agents.json").values()}
+    # One that works in the folders of two workspaces is listed where its card is, which comes last here.
+    lives = sorted(({**one, "in": at.id} for at, its in agents.items() for one in at.lives(its)), key=lambda one: (one["in"], one["id"]) in cards)
+    return {
+        "waiting": {at.id: sum(one["status"] == "waiting" for one in its) for at, its in agents.items()},
+        "lives": list({one["id"]: one for one in lives}.values()),
+    }
 
 
 def around():
-    """What the page shows of every computer beside a workspace: the menu, who waits for the owner, and which of them an update is there for."""
+    """What the page shows of every computer beside a workspace: the menu, the agents and who of them waits for the owner, and which computer an update is there for."""
+    here = running()
     return {
         "all": every(),
-        "waiting": waiting() | {id: count for other in OTHERS.values() for id, count in other.waiting.items()},
+        "waiting": here["waiting"] | {id: count for other in OTHERS.values() for id, count in other.waiting.items()},
+        "lives": here["lives"] + [one for other in OTHERS.values() for one in other.lives],
         "updates": [{"on": name, **one} for name, one in [("", updates.look()), *((other.name, other.update) for other in OTHERS.values())] if one["behind"]],
         "phones": door.shown() if link.ON else [],
         "tailscale": bool(phone.ON),
@@ -443,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == f"{key.DOOR}/all":
             if not self.holds_key() and not key.served(self.headers.get("X-Margot-Code", ""), self.guest()):
                 return self.send_error(401)
-            return self.answer(json.dumps({"all": own(), "waiting": waiting(), "update": updates.look(), "key": KEY, "cookie": COOKIE, "computer": self.known.get("called") or socket.gethostname().partition(".")[0]}).encode(), "application/json")
+            return self.answer(json.dumps({"all": own(), **running(), "update": updates.look(), "key": KEY, "cookie": COOKIE, "computer": self.known.get("called") or socket.gethostname().partition(".")[0]}).encode(), "application/json")
         if not self.has_entered():
             return self.lock(self.path)
         at, path = self.route()

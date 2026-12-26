@@ -436,7 +436,7 @@
   /* An agent of a terminal window opens nothing here. */
   #agents li:not(.ghost, .local) > span.agent-row { --under: var(--card); box-shadow: inset 0 0 0 1px var(--hair) }
   button.agent-row { cursor: pointer }
-  button.agent-row:hover { background: rgb(255 255 255 / .05) }
+  :is(a, button).agent-row:hover { background: rgb(255 255 255 / .05) }
   .agent-row.shown { background: var(--high) }
   .agent-row b { overflow: hidden; font-weight: inherit; text-overflow: ellipsis; white-space: nowrap }
   .agent-row i { flex: none; color: var(--ink-3); font-size: 13px; font-style: normal }
@@ -606,7 +606,15 @@
   #panel-menu .agent-row i { margin-left: auto }
   #panel-menu .agent-row .tile::after { border-color: #242427 }
   #panel-menu .agent-row.shown { background: rgb(255 255 255 / .09) }
-  #panel-menu .agent-row:focus-visible { outline: 2px solid var(--you); outline-offset: -2px }
+  #panel-menu :is(.agent-row, .beyond):focus-visible { outline: 2px solid var(--you); outline-offset: -2px }
+  /* The agents of the other workspaces come under a line that hides them, each above the name of its own. */
+  #panel-menu .beyond { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px 0 10px; border: 0; border-radius: 11px; background: none; color: var(--ink-3); font: inherit; font-size: 12.5px; cursor: pointer }
+  #panel-menu .beyond i { flex: 1; height: 1px; background: rgb(255 255 255 / .09) }
+  #panel-menu .beyond b { color: var(--ink-2); font-weight: 560 }
+  #panel-menu .beyond:hover b { color: var(--ink) }
+  #panel-menu a.agent-row { height: 50px; text-decoration: none }
+  #panel-menu .from { display: grid; min-width: 0; line-height: 1.3 }
+  #panel-menu .from small { overflow: hidden; color: var(--ink-3); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap }
   /* The pencil shows once the title is hovered, or while the task has none of its own. */
   #panel-rename { margin-left: -8px; opacity: 0 }
   #panel header:has(#panel-switch:hover) #panel-rename, #panel header.unnamed #panel-rename, #panel-rename:is(:hover, :focus-visible) { opacity: 1 }
@@ -3509,18 +3517,39 @@ function agentRow(s, key, a, id) {
   if (id) b.onclick = () => show({ key, id: a?.id });
   return b;
 }
-// The menu of the panel's title goes to another agent without the board: those that run, the ones that wait for the owner first, then those that are off.
+// The agents that run in the other workspaces, in the order that the server gives this one's. One that works in a folder of this one too is in its list already.
+const TURN = ['asks', 'busy', 'shell', 'idle'];
+const beyond = (s) => s.lives.filter((a) => a.in !== WS.id && !s.agents.some((own) => own.id === a.id)).sort((a, b) => TURN.indexOf(temper(a)) - TURN.indexOf(temper(b)) || b.since - a.since);
+// The line of one of them opens it where it is, on the page of its workspace.
+function beyondRow(s, a) {
+  const feel = temper(a);
+  const at = s.all.find((one) => one.id === a.in);
+  const b = el('a', `agent-row ${feel}`, face(a), el('span', 'from', el('b', '', a.name), el('small', '', at?.on ? `${at.name} on ${at.on}` : at?.name ?? '')), el('i', '', ...[said(a, feel)].flat()));
+  b.href = `/${a.in}/tasks/${a.id}`;
+  b.dataset.id = `panel-${a.id}`;
+  return tip(b, HINTS[feel]);
+}
+// The menu of the panel's title goes to another agent without the board: those that run, the ones that wait for the owner first, then those that are off, and under a line those of the other workspaces, unless this one hides them.
 let listed = '';
 function switches(s) {
   const off = [...new Set(Object.values(s.linked))].filter((id) => !s.agents.some((a) => a.id === id)).map((id) => keyOn(s, { id })).filter(Boolean);
   const rows = [...s.agents.filter((a) => a.id).map((a) => agentRow(s, keyOn(s, a), a, `panel-${a.id}`)), ...off.map((key) => agentRow(s, key, null, `panel-${s.linked[key]}`))];
+  const others = beyond(s), hidden = memo.get('beyond-hidden', false);
+  if (!others.length && rows.every((b) => b.classList.contains('shown'))) rows.push(el('p', 'hint', 'No other agent is open.'));
+  if (others.length) {
+    const line = el('button', 'beyond', 'Other workspaces', el('i'), el('b', '', hidden ? `Show ${others.length}` : 'Hide'));
+    line.dataset.id = 'panel-beyond';
+    line.setAttribute('aria-expanded', !hidden);
+    line.onclick = () => { memo.set('beyond-hidden', !hidden); redraw(); };
+    rows.push(line, ...(hidden ? [] : others.map((a) => beyondRow(s, a))));
+  }
   // Drawn again only when it changed, as a redraw under a press would lose its click.
   const now = rows.map((b) => b.outerHTML).join('');
   if (now === listed) return;
   listed = now;
-  $('panel-menu').replaceChildren(el('p', '', 'Agents'), ...rows, rows.some((b) => !b.classList.contains('shown')) ? '' : el('p', 'hint', 'No other agent is open.'));
+  $('panel-menu').replaceChildren(el('p', '', 'Agents'), ...rows);
 }
-$('panel-menu').onclick = (e) => { if (e.target.closest('button')) $('panel-menu').hidePopover(); };
+$('panel-menu').onclick = (e) => { if (e.target.closest('.agent-row')) $('panel-menu').hidePopover(); };
 // One line of agents, the rest behind the button at its end, whose room they leave.
 let unfolded = false;
 function fold() {
@@ -3590,7 +3619,8 @@ function draw(s) {
   strip(s);
   fold();
   panel(s);
-  if (focused) document.querySelector(`[data-id="${focused}"]`)?.focus();
+  // The list of the agents stays where it was scrolled.
+  if (focused) document.querySelector(`[data-id="${focused}"]`)?.focus({ preventScroll: focused.startsWith('panel-') });
 }
 let notice = '';
 let heldBack = '';

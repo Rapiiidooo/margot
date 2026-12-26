@@ -170,9 +170,14 @@ class Workspace:
 
     # What the page draws
 
+    def face(self, id):
+        """The icon and the color of a project, its own or its theme's."""
+        spec = self.specs.get(id, {})
+        return {"icon": spec.get("icon", "layers"), "color": spec.get("color") or self.themes.get(spec.get("theme"), {}).get("color", "")}
+
     def page(self):
         """What the page needs before its first reading."""
-        apps = {one["id"]: {"name": one["name"], "icon": one.get("icon", "layers"), "color": one.get("color") or self.themes.get(one.get("theme"), {}).get("color", ""), "theme": one.get("theme"), "waits": one.get("to_release", "To release"), "title": one.get("title", one["name"]), "repository": "base" in one} for one in self.specs.values()}
+        apps = {one["id"]: {"name": one["name"], **self.face(one["id"]), "theme": one.get("theme"), "waits": one.get("to_release", "To release"), "title": one.get("title", one["name"]), "repository": "base" in one} for one in self.specs.values()}
         themes = [{"name": theme["name"], "projects": found} for id, theme in self.themes.items() if (found := [spec["id"] for spec in self.repositories if spec.get("theme") == id])]
         return {"id": self.id, "name": self.name, "mark": self.mark, "apps": apps, "themes": themes, "starts": [id for id in self.specs if id != SELF], "own": SELF, "columns": self.column_ids(), "labels": self.read_labels(), "projects": [spec["id"] for spec in self.projects]}
 
@@ -478,6 +483,15 @@ class Workspace:
         found = [{"id": one["id"], **self.read_name(one["name"], one["cwd"]), "status": one["status"], "since": one["since"]} for one in sessions() if own and one["id"] == own or any(Path(one["cwd"]).is_relative_to(root) for root in roots)]
         return sorted(found, key=lambda a: ({"waiting": 0, "busy": 1, "shell": 2}.get(a["status"], 3), -a["since"]))
 
+    def lives(self, agents):
+        """Those of its `agents` that the page can show, as the other workspaces list them: by the title of their card, with the picture of its project."""
+        found = []
+        for one in agents:
+            if one["id"]:
+                project, title = self.work_of(one["id"], agents)
+                found.append({"id": one["id"], "name": title or self.specs[SELF]["name"], **self.face(project), "status": one["status"], "since": one["since"]})
+        return found
+
     def read_name(self, name, folder):
         """The app a session works on, from the prefix of its name or its folder, and the rest of the name."""
         prefix, _, rest = name.partition(": ")
@@ -667,14 +681,14 @@ The owner renames this task of the {self.name} board: "{card["text"]}", from {ca
         if linked.keys() & set(keys):
             self.save("agents.json", {key: agent for key, agent in linked.items() if key not in keys})
 
-    def work_of(self, agent):
-        """The project and the title of what an agent works on: its card, or by its own name what is no card or a pile of them."""
+    def work_of(self, agent, among=None):
+        """The project and the title of what an agent works on: its card, or by its own name what is no card or a pile of them. `among` spares another look at the agents."""
         keys = [key for key, one in self.read("agents.json").items() if one == agent]
         if len(keys) == 1:
             project, _, title = keys[0].partition(": ")
             return project, title
-        session = next((one for one in self.agents() if agent and one["id"] == agent), {})
-        return session.get("app", ""), session.get("name", "")
+        session = next((one for one in among or self.agents() if agent and one["id"] == agent), {})
+        return session.get("app", ""), session.get("name", "").removeprefix("all: ")  # Which `start_on` writes for no project.
 
     def may_trust(self, folder):
         """Whether Margot starts agents in this folder or lets them reach it, so that the owner may accept Claude Code's trust prompt there from the page."""

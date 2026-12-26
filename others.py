@@ -36,13 +36,19 @@ IDLE_MAX, IDLE_S, SAID_MAX = 4, 20, 1 << 25
 class Other:
     def __init__(self, name, origin, key="", cookie="", all=(), mark=""):
         self.name, self.origin, self.key, self.cookie, self.mark = name, origin, key, cookie, mark
-        self.all, self.waiting, self.update, self.away = self.listed(all), {}, {"behind": 0}, False
+        self.all, self.waiting, self.lives, self.update, self.away = self.listed(all), {}, [], {"behind": 0}, False
         self.looked, self.looking, self.idle, self.busy = 0, threading.Lock(), [], set()
         self.trust = ssl.create_default_context()
 
     def listed(self, all):
         """Its workspaces, as the menu shows them."""
         return [{**{name: one.get(name) for name in ("name", "mark", "icon", "color")}, "id": f"{self.name}.{one['id']}", "on": self.name} for one in all if ID.fullmatch(one["id"])]
+
+    def running(self, lives):
+        """Its agents, as the list of a panel shows them. An older Margot tells none."""
+        known = {one["id"] for one in self.all}
+        found = [{**{name: one.get(name) for name in ("id", "name", "icon", "color", "status")}, "since": int(one["since"]), "in": f"{self.name}.{one['in']}"} for one in lives if ID.fullmatch(one["id"])]
+        return [one for one in found if one["in"] in known]
 
     def line(self):
         """A connection to it, and whether it has served already: a new one takes three trips."""
@@ -132,9 +138,10 @@ class Other:
             told = self.tell("/_key/all")
             self.all, self.away = self.listed(told["all"]), False
             self.waiting = {one["id"]: int(told["waiting"].get(one["id"].partition(".")[2], 0)) for one in self.all}
+            self.lives = self.running(told.get("lives", []))
             self.update = {"behind": int(told["update"]["behind"]), "refused": bool(told["update"]["refused"])}
         except Exception:  # Whatever it says instead, it is no Margot that this one can show.
-            self.waiting, self.update, self.away = {}, {"behind": 0}, True
+            self.waiting, self.lives, self.update, self.away = {}, [], {"behind": 0}, True
             while self.idle:
                 self.idle.pop()[0].close()
             for held in list(self.busy):  # Those that wait for it hold as many connections of the browser.

@@ -27,6 +27,8 @@ export const TASKS = {
 };
 export const keyOf = ([project, text]) => `${project}: ${text}`;
 export const AGENTS = [['a1', 0, 'busy', 12], ['a2', 1, 'waiting', 3], ['a3', 2, 'idle', 41]].map(([id, at, status, minutes]) => ({ id, key: keyOf(TASKS.wip[at]), app: TASKS.wip[at][0], name: TASKS.wip[at][1], status, since: NOW - minutes * MIN }));
+// Those of the other workspaces, which the list of the agents shows after its own.
+const LIVES = [{ in: 'side', id: 'c1', name: 'A map of the garden, bed by bed', icon: 'leaf', color: '#2f9e8f', status: 'busy', since: NOW - 6 * MIN }, { in: 'home', id: 'c2', name: 'Compare the two insurance offers', icon: 'file', color: '#64748b', status: 'idle', since: NOW - 2 * HOUR }];
 
 // Its repositories, from the work in progress to what its users have.
 const none = { writing: { files: 0, places: [] }, waiting: { commits: 0, branches: [] }, merged: { commits: 0, subjects: [] }, staging: null, unpushed: 0, behind: false, runs: [] };
@@ -76,7 +78,7 @@ export const MEDIA = [['b1', 0, 'Signing in with a passkey', 4], ['b2', 0, 'The 
 export const LINES = { b1: ['Welcome back', 'Email', 'Sign in with a passkey'], b2: ['Your passkeys', 'MacBook Pro, added on December 3', 'Add a passkey'], b3: ['Holiday photos', 'Waiting for the network, 12 of 40 sent', 'Retry now'] };
 export const picture = ([title, line, act]) => `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" font-family="-apple-system, system-ui, sans-serif"><rect width="1280" height="800" fill="#f4f5f7"/><rect width="1280" height="72" fill="#fff"/><circle cx="56" cy="36" r="14" fill="#2f6bed"/><text x="84" y="44" font-size="22" font-weight="700" fill="#14161a">Acme</text><rect x="360" y="190" width="560" height="400" rx="20" fill="#fff"/><text x="408" y="272" font-size="34" font-weight="700" fill="#14161a">${title}</text><rect x="408" y="320" width="464" height="68" rx="12" fill="#f4f5f7"/><text x="432" y="361" font-size="20" fill="#5b616b">${line}</text><rect x="408" y="436" width="464" height="68" rx="12" fill="#2f6bed"/><text x="640" y="478" font-size="22" font-weight="600" fill="#fff" text-anchor="middle">${act}</text></svg>`;
 export const state = (loaded) => ({
-  at: NOW, page: 'made-up', waiting: { acme: 1, home: 0, side: 0 }, all: ALL, projects: RELEASES, closing: {}, renaming: {}, renamed: {}, labels: {}, paces: {}, loaded: loaded ? [LOADED] : [], pace: { model: 'claude-opus-5-6', effort: 'high' },
+  at: NOW, page: 'made-up', waiting: { acme: 1, home: 0, side: 0 }, lives: LIVES, all: ALL, projects: RELEASES, closing: {}, renaming: {}, renamed: {}, labels: {}, paces: {}, loaded: loaded ? [LOADED] : [], pace: { model: 'claude-opus-5-6', effort: 'high' },
   media: MEDIA,
   cards: Object.fromEntries(Object.entries(TASKS).flatMap(([column, tasks]) => tasks.map((task) => [keyOf(task), { project: task[0], text: task[1], time: task[2], state: column, file: `${task[0]}/tasks/todo.md`, own: false }]))),
   kanban: Object.fromEntries(Object.entries(TASKS).map(([column, tasks]) => [column, tasks.map(keyOf)])), agents: AGENTS, linked: Object.fromEntries(AGENTS.map((one) => [one.key, one.id])),
