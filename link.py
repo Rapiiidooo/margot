@@ -293,7 +293,7 @@ def trouble():
         return "Your phones are out: margot phone relay says why, and brings them back"
     if time.time() > _seen["late"]:
         return f"The relay's own certificate ends on {_seen['ends']}, and is late: tell whoever runs it"
-    return "Margot cannot see whether someone poses as this computer: its log says why" if unseen(BLIND) else ""
+    return "Margot cannot see whether someone poses as this computer: its log says why" if ON and unseen(BLIND) else ""
 
 
 def shut(why):
@@ -345,9 +345,10 @@ def change(*asked):
     # The same words again go on with the place that they have brought, which the relay gives to nobody else.
     joins = words and words[:2] != (here.get("relay"), here.get("id"))
     if asked == ("off",):
+        # Whoever posed as this computer there may have the key.
+        key.renew() if SHUT.exists() else key.forget()
         for file in (KEPT, NEXT, *waiting(), REST, CERTIFICATE, SHUT, UNSEEN):
             file.unlink(missing_ok=True)
-        key.forget()
         return print("The relay brings your phone here no more.")
     if SHUT.exists():
         print(f"This computer had left the relay by itself, as {left.get('why', 'its log says')}. If you do not know why, write to whoever runs the relay before you go on.", file=sys.stderr)
@@ -416,7 +417,9 @@ def change(*asked):
     except Refusal as error:
         sys.exit(f"The relay did not take this computer: {error}")
     except (OSError, ValueError, KeyError) as error:
-        sys.exit(f"This computer has no certificate from there yet: {error}\nmargot phone relay asks for it again, without the relay and the invitation.")
+        if ON and not asked:  # What serves the phones goes on, and lets another one in.
+            return print(f"{'The other place' if on else 'Another certificate'} did not come, and is asked for again the next time: {error}", file=sys.stderr)
+        sys.exit(f"This computer has no certificate from there yet: {error}\nmargot phone relay asks for it again, without the relay and the invitation, and margot phone relay off gives it up.")
 
 
 def show(port):
@@ -589,5 +592,5 @@ if __name__ == "__main__":
     verb, *given = sys.argv[1:]
     try:
         {"change": change, "rest": rest, "serve": show}[verb](*given)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         sys.exit(1)

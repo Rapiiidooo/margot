@@ -324,6 +324,8 @@ const text = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).re
 const why = document.getElementById('why'), button = document.getElementById('open');
 const send = async (act, asks) => {
   const r = await fetch(`${said.door}/${act}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: said.to, icon: said.icon, ...asks }) });
+  // Its pass was good, and only a link from another site had come without it: what answers is Margot.
+  if (!r.headers.get('X-Margot-Door')) return location.replace(said.to);
   const told = await r.json();
   if (r.ok) return location.replace(told.to);
   said.challenge = told.challenge ?? said.challenge;

@@ -216,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
         """Gives the key to a browser that brings a code, or the page that asks for one."""
         code, icon, to = (urllib.parse.parse_qs(asked).get(name, [""])[0] for name in ("code", "icon", "to"))
         if (code or icon) and key.served(code or icon, self.guest()):
-            return self.open_page(key.entered(to, KEY))
+            return self.open_page(key.entered(to, KEY), keyed=True)
         if (code or icon) and self.command == "GET" and self.has_entered():  # An icon always opens with the code it was added with.
             return self.go(key.inner(to))
         if self.comes_back():
@@ -231,11 +231,11 @@ class Handler(BaseHTTPRequestHandler):
         """Answers a browser that has no key."""
         return self.answer(key.locked(path, wrong), "text/html; charset=utf-8", 401)
 
-    def open_page(self, page, status=200):
-        """Sends a page to a browser that has the key, whose cookies start their year again."""
-        return self.answer(page, "text/html; charset=utf-8", status, more=[("Set-Cookie", one) for one in self.cookies()])
+    def open_page(self, page, status=200, keyed=False):
+        """Sends a page to a browser that has the key, or its cookie at least, whose cookies start their year again."""
+        return self.answer(page, "text/html; charset=utf-8", status, more=[("Set-Cookie", one) for one in self.cookies(keyed)])
 
-    def cookies(self):
+    def cookies(self, _):
         return [f"{COOKIE}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{'; Secure' if self.is_passed() else ''}"]
 
     def go(self, address, more=()):
@@ -266,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == f"{key.DOOR}/door":  # A phone is let in by the relay from this computer, never from another phone.
             return self.send_error(403) if self.is_passed() else self.answer(key.new_code(door=True).encode(), "text/plain")
         if self.path == f"{key.DOOR}/again":
-            return self.open_page(b"")
+            return self.open_page(b"", keyed=True)
         at, path = self.route()
         if not at:
             return self.send_error(404)
@@ -390,6 +390,15 @@ class Handler(BaseHTTPRequestHandler):
             _screens[screen.id] = screen
         self.send_screen(screen, 0)
 
+    def begin(self):
+        """Ends the head of an answer that comes by and by, until its connection closes. Gives what sends it."""
+        self.send_header("Connection", "close")
+        self.end_headers()
+        return self.wfile.write
+
+    def over(self):
+        """Says that it has ended by itself, where a connection that is cut would look the same."""
+
     def send_screen(self, screen, start):
         try:
             self.send_response(200)
@@ -397,9 +406,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Screen", screen.id)
             self.send_header("X-Screen-From", str(start))
-            self.send_header("Connection", "close")
-            self.end_headers()
-            screen.stream(self.connection, self.wfile.write, int(start))
+            screen.stream(self.connection, self.begin(), int(start))
+            self.over()
         except ConnectionError:
             pass
 
@@ -531,11 +539,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         endless, over, whole = said.length is None, threading.Event(), False
         if endless:
-            self.send_header("Connection", "close")
+            send = self.begin()
             held.settimeout(None)
         else:
             self.send_header("Content-Length", str(said.length))
-        self.end_headers()
+            self.end_headers()
+            send = self.wfile.write
 
         def watch():
             while not over.wait(1):
@@ -546,8 +555,10 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=watch, daemon=True).start()
         try:
             while part := said.read1(1 << 16):
-                self.wfile.write(part)
+                send(part)
             whole = not said.length and not other.away
+            if whole and endless:
+                self.over()
         except (OSError, http.client.HTTPException):
             pass
         finally:
@@ -659,6 +670,14 @@ class Relayed(Handler):
         super().setup()
         self.rfile = io.BufferedReader(Again(self.came, self.connection))
 
+    def begin(self):
+        self.send_header("Transfer-Encoding", "chunked")
+        super().begin()
+        return lambda part: self.wfile.write(b"%x\r\n%b\r\n" % (len(part), part))
+
+    def over(self):
+        self.wfile.write(b"0\r\n\r\n")
+
     def origin(self):
         return link.ORIGIN if link.ORIGIN == f"https://{self.headers.get('Host')}" else None
 
@@ -675,8 +694,9 @@ class Relayed(Handler):
     def comes_back(self):
         return any(key.same(one.strip(), self.back()) for one in self.headers.get("Cookie", "").split(";"))
 
-    def cookies(self):
-        return [*super().cookies(), f"{self.back()}; {door.KEPT_BY}"]
+    def cookies(self, keyed):
+        # Never for the other cookie alone, which this computer's own page has too, and sends to its other ports.
+        return [*super().cookies(keyed), *([f"{self.back()}; {door.KEPT_BY}"] if keyed or self.comes_back() else [])]
 
     def body(self, most):
         part = super().body(most)
@@ -778,10 +798,7 @@ class Bridge(Server):
                 del self.strangers[one]
             late += [one for one, (id, until) in self.guests.items() if not door.stays(kept, id, until)]
         for one in late:
-            try:
-                socket.socket.shutdown(one, socket.SHUT_RDWR)  # Its own thread waits on it, and closes it.
-            except OSError:
-                pass
+            others.cut(one)  # Its own thread waits on it, and closes it.
 
     def watch(self):
         while True:
