@@ -414,12 +414,12 @@ def change(*asked):
                 setup.keep_secret(KEPT, {one: value for one, value in on.items() if one not in ("key", "invitation")})
                 for file in (NEXT, *waiting(), REST, SHUT, UNSEEN):
                     file.unlink(missing_ok=True)
-    except Refusal as error:
-        sys.exit(f"The relay did not take this computer: {error}")
     except (OSError, ValueError, KeyError) as error:
         if ON and not asked:  # What serves the phones goes on, and lets another one in.
             return print(f"{'The other place' if on else 'Another certificate'} did not come, and is asked for again the next time: {error}", file=sys.stderr)
-        sys.exit(f"This computer has no certificate from there yet: {error}\nmargot phone relay asks for it again, without the relay and the invitation, and margot phone relay off gives it up.")
+        if isinstance(error, Refusal):
+            sys.exit(f"The relay did not take this computer: {error}")
+        sys.exit(f"This computer has no certificate from there yet: {error}\nmargot phone relay asks for it again, without the relay and the invitation{'' if here else ', and margot phone relay off gives it up'}.")
 
 
 def show(port):

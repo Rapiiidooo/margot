@@ -207,7 +207,7 @@ def add(address, called=""):
     # The same computer at another address has the same key, unless that was changed too.
     left = [other for other in kept() if other["origin"] != one.origin and other["key"] != told["key"]]
     if any(other["name"] == name for other in left):
-        sys.exit(f"Another computer is called {name} here. If it is this one, at the address that it had before: margot remove {name}. Then margot add takes a new code from there, or another name after the address.")
+        sys.exit(f"Another computer is called {name} here. If it is this one, at the address that it had before, run margot remove {name} first. If not, give another name after the address. Both take a new code from there.")
     setup.keep_secret(KEPT, [*left, {"name": name, "origin": one.origin, "key": told["key"], "cookie": "; ".join(filter(None, (told["cookie"], one.cookie))), "all": told["all"]}])
     setup.keep_secret(MARKS, {**link.read(MARKS), one.origin: one.mark})
     print(f"The workspaces of {name} are in the menu of this page.")
