@@ -299,6 +299,8 @@ class Handler(BaseHTTPRequestHandler):
             "agent/close": lambda a: ended({a["agent"]}, at.close_agent(a["agent"])),
             "agent/task": lambda a: at.adopt(a["agent"], a["text"], "wip"),
             "media/remove": lambda a: media.remove(at.id, a["ids"]),
+            # A phone would open a window on a screen that nobody looks at.
+            "media/reveal": lambda a: not self.is_passed() and setup.has_screen() and media.reveal(at.id, a["ids"]),
             "local/stop": lambda a: stop_model(a["model"], a["agents"]),
             "local/play": lambda a: setup.load(a["model"]),
             "update": lambda a: updates.bring(),

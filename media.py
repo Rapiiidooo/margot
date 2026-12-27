@@ -1,9 +1,12 @@
 """`margot show`: the images and the videos that agents show the owner, which the page lists by conversation."""
+import contextlib
+import itertools
 import json
 import os
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -13,10 +16,13 @@ from workspace import load
 
 # Beside the list of workspaces, and out of any repository: what an agent shows may hold anything of the owner's.
 FOLDER = register.REGISTER.with_name("media")
+# In the folder of a workspace, the one that the owner opens to take a file elsewhere.
+OUT = "Media"
 KEPT, KEPT_S, KEPT_BYTES = 200, 30 * 86400, 3 << 30
 IMAGE_MAX, VIDEO_MAX, TITLE_MAX = 50 << 20, 500 << 20, 200
 ID = re.compile(r"[0-9a-f]{16}")
 STARTS = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg", b"GIF8": "image/gif"}
+SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "video/mp4": ".mp4", "video/webm": ".webm"}
 # What starts as an MP4 or a MOV does and is no video: the photos of a phone, an AVIF, a sound.
 NO_VIDEO = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis", b"M4A ", b"M4B ")
 
@@ -55,10 +61,47 @@ def find(workspace, id):
         return None
 
 
+def copies(workspace, id):
+    """What the owner's folder still holds of a file, whatever they call it there. One that they edited is theirs alone."""
+    with contextlib.suppress(FileNotFoundError):
+        was = (FOLDER / workspace / id).stat()
+        return [Path(one) for one in os.scandir(FOLDER / workspace / OUT) if (now := one.stat(follow_symlinks=False)).st_mtime_ns == was.st_mtime_ns and now.st_size == was.st_size]
+    return []
+
+
+def take_out(workspace, id):
+    """Puts a copy of a file under its title in the owner's folder, unless it is there, and gives its path."""
+    if found := copies(workspace, id):
+        return found[0]
+    file, what = find(workspace, id)
+    title = json.loads(file.with_name(f"{id}.json").read_text())["title"]
+    # Without what a system or a synchronized folder refuses in a name, nor the ending that the title of a file shown without one has.
+    stem = re.sub(r"(?i)\.(png|jpe?g|gif|webp|mp4|m4v|mov|webm)$", "", " ".join(re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", title).split()))
+    stem = stem.strip(". ").encode()[:200].decode(errors="ignore").strip() or "Untitled"
+    with file.open("rb") as source:
+        suffix = ".mov" if source.read(12)[4:] == b"ftypqt  " else SUFFIXES[what]
+    folder = file.parent / OUT
+    folder.mkdir(mode=0o700, exist_ok=True)
+    one = next(one for k in itertools.count(1) if not (one := folder / f"{stem}{f' {k}' if k > 1 else ''}{suffix}").exists())
+    if sys.platform == "darwin":  # A clone, which takes neither time nor room.
+        subprocess.run(["cp", "-cp", file, one], check=True)
+    else:
+        shutil.copy2(file, one)
+    return one
+
+
+def reveal(workspace, ids):
+    """Shows files in the owner's folder, on the screen of this computer."""
+    files = [take_out(workspace, id) for id in ids if find(workspace, id)]
+    if files:
+        subprocess.Popen(["open", "-R", *files] if sys.platform == "darwin" else ["xdg-open", files[0].parent], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return bool(files)
+
+
 def remove(workspace, ids):
     for id in filter(ID.fullmatch, ids):
-        for name in (f"{id}.json", id):
-            (FOLDER / workspace / name).unlink(missing_ok=True)
+        for one in (*copies(workspace, id), FOLDER / workspace / f"{id}.json", FOLDER / workspace / id):
+            one.unlink(missing_ok=True)
     return True
 
 

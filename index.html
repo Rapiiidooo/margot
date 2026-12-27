@@ -240,7 +240,8 @@
   :is(#media, #viewer) header button:hover { background: var(--high); color: var(--ink) }
   :is(#media, #viewer) header button:focus-visible { outline: 2px solid var(--you) }
   #viewer header button:disabled { opacity: .3; cursor: default }
-  #media header button { margin-left: auto }
+  #media header p + button { margin-left: auto }
+  #media header button + button { margin-left: -8px }
 
   .top ul { padding: 0 }
   .lives:has(#agents:empty) { display: none }
@@ -921,6 +922,7 @@ for (const gone of ['pointerdown', 'focusout', 'keydown', 'wheel']) addEventList
 const WS = /*WORKSPACE*/ null;
 const url = (path) => `/${WS.id}${path}`;
 const HERE = WS.on || 'this computer';
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 // Another account or a container of this computer reaches Margot's port too, without the key that `margot` brings this browser.
 const request = (path, more = {}, at = WS.id) => fetch(`/${at}${path}`, { ...more, headers: { ...more.headers, 'X-Margot-Key': localStorage.getItem('margot:key') ?? '' } });
 const manifest = Object.assign(document.createElement('link'), { rel: 'manifest', href: '/manifest.json', crossOrigin: 'use-credentials' });
@@ -1922,6 +1924,14 @@ function kanban(s) {
 }
 const CROSS = '<path d="m5 5 8 8M13 5l-8 8"/>';
 const BIN = '<path d="M3.5 5.2h11M7 5V3.4h4V5M5 5.2l.6 9.4h6.8l.6-9.4M7.7 8v4M10.3 8v4"/>';
+// The button that shows some files of Media in a window of the computer that keeps them, for the owner to take them from there.
+function folder(ids) {
+  if (!LOCAL || WS.on) return '';
+  const b = el('button', '', svg('<path d="M2.7 13V5.1c0-.7.5-1.2 1.2-1.2h3l1.7 1.9h5.5c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H3.9c-.7 0-1.2-.5-1.2-1.2Z"/>', 'currentColor'));
+  b.firstChild.setAttribute('width', 18);
+  b.onclick = async () => { if (!(await post('/media/reveal', { ids }).catch(() => null))?.ok) say('the folder could not be opened'); };
+  return tip(b, MAC ? 'Show in Finder' : 'Show in its folder');
+}
 let pictured = '';
 $('media').onanimationend = (e) => e.target.classList.remove('changed');  // Once is enough, whatever view the owner comes back from.
 const PLAY = '<path fill="currentColor" d="M6 4.2v9.6l7.6-4.8z"/>';
@@ -1935,6 +1945,7 @@ function thumb(one) {
   const src = url(`/file/${one.id}`);
   const a = el('a', one.kind === 'video' ? 'video' : '');
   Object.assign(a, { href: src, target: '_blank', ariaLabel: one.title });
+  a.dataset.id = one.id;
   if (one.kind === 'video') {
     const video = Object.assign(el('video'), { src: `${src}#t=0.1`, muted: true, playsInline: true, preload: 'none' });
     const lasts = el('span', 'lasts', svg(PLAY, 'none'));
@@ -1971,7 +1982,7 @@ function gallery(s) {
     bin.onclick = async () => {
       if (await ask({ head: `Remove ${counted(all)}?`, text: `What “${name}” shows leaves this page for good.`, yes: 'Remove' })) send('/media/remove', { ids: all.map((one) => one.id) });
     };
-    const part = el('section', '', el('header', '', tile(app(on)), el('h2', '', name), el('p', '', counted(all)), bin), el('ul', '', ...all.map((one) => el('li', seen && one.at > seen ? 'changed' : '', thumb(one), el('p', '', one.title, age(one.at))))));
+    const part = el('section', '', el('header', '', tile(app(on)), el('h2', '', name), el('p', '', counted(all)), folder(all.map((one) => one.id)), bin), el('ul', '', ...all.map((one) => el('li', seen && one.at > seen ? 'changed' : '', thumb(one), el('p', '', one.title, age(one.at))))));
     part.dataset.from = id;
     return part;
   }));
@@ -1992,7 +2003,7 @@ function look(a, all = [...$('media').querySelectorAll('a')]) {
   stage.tabIndex = -1;  // The keyboard scrolls it.
   const button = (path, text, act) => { const b = el('button', '', svg(path, 'currentColor')); b.firstChild.setAttribute('width', 18); b.disabled = !act; b.onclick = act; return tip(b, text); };
   const to = (next) => next && (() => look(next, all));
-  box.replaceChildren(el('header', '', el('b', '', title), el('span', '', `${at + 1} / ${all.length}`), button('<path d="M11 4.5 6.5 9l4.5 4.5"/>', 'The one before', to(all[at - 1])), button('<path d="M7 4.5 11.5 9 7 13.5"/>', 'The next one', to(all[at + 1])), button(CROSS, 'Close', () => box.hidePopover())), stage);
+  box.replaceChildren(el('header', '', el('b', '', title), el('span', '', `${at + 1} / ${all.length}`), folder([a.dataset.id]), button('<path d="M11 4.5 6.5 9l4.5 4.5"/>', 'The one before', to(all[at - 1])), button('<path d="M7 4.5 11.5 9 7 13.5"/>', 'The next one', to(all[at + 1])), button(CROSS, 'Close', () => box.hidePopover())), stage);
   box.setAttribute('aria-label', title);
   stage.onclick = (e) => { if (e.target === stage) box.hidePopover(); };
   // A video that has the keyboard takes the arrows and the space for itself.
@@ -3399,7 +3410,7 @@ function runSetup(asked) {
   v.resume();
   if (!TOUCH) v.term.focus();
   // A phone cannot type or paste in the terminal, nor touch an address that takes ten of its lines.
-  $('setup-answer').hidden = !TOUCH && !(signs && (WS.on || setupOf.known?.screen === false || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)));
+  $('setup-answer').hidden = !TOUCH && !(signs && (WS.on || setupOf.known?.screen === false || !LOCAL));
   $('setup-page').hidden = true;
   setupOf.page = '';
   Object.assign($('setup-line'), { value: '', hidden: false, placeholder: signs ? 'The code that page gives' : 'A line for this terminal' });

@@ -178,6 +178,7 @@
     'agent/pace': ({ name, value }) => { db.pace[name] = value; return true; },
     'agent/stop': ({ agent }) => { db.agents = db.agents.filter((one) => one.id !== agent); return true; },
     'agent/close': ({ agent }) => { drop(agent); return true; },
+    'media/reveal': () => true,
     'media/remove': ({ ids }) => { db.media = db.media.filter((one) => !ids.includes(one.id)); return true; },
     'local/play': () => { Object.assign(db, { loaded: state(true).loaded }); return true; },
     'local/stop': () => { db.loaded = []; return true; },
