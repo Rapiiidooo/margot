@@ -77,6 +77,8 @@ A task comes from four places, and starts in the column its source gives it unti
 - `notes.json`: `you`, what waits for the owner, and `stores`, what an app store holds.
 - `tasks/todo*.md` and `docs/milestones.md` of each repository, never copied: `repository.backlog` reads them, except `tasks/todo-prod-deploy.md`, the checks that follow a release.
 
+The cards of a column stand one under the other, whatever the room beside them. Those that would pass its end go on beside them, in as many columns as its width holds at 260 px each, and only then does it scroll.
+
 The cards of a column that share a subject, the start of a title up to its first comma, colon or parenthesis, make one pile, with their projects, their number and the work left on them all. A click lays it out, and it moves whole. Naming tasks `Subject: detail` is all it takes to group them, with the pencil too: a subject typed ahead of a tracker's title stays in `subjects.json`, by the card's key, and its entry is left as it is. A card with an agent of its own stands apart, as its state must show.
 
 The button beside their number starts one agent on the whole pile, which goes to In progress and shows its state; a click on the pile then opens the agent. A task closed or moved out leaves it to the others, and it ends with the last one. The check in its panel closes them all, one agent clearing their trackers.

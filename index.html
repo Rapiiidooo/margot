@@ -478,7 +478,7 @@
   .menu button.option:hover { background: rgb(255 255 255 / .06) }
   .menu .option.remove { color: var(--wait) }
   .menu .option.remove:hover { background: rgb(245 158 11 / .1) }
-  .column.folded :is(ul, .dots, .sort, .plus) { display: none }
+  .column.folded :is(div, .dots, .sort, .plus) { display: none }
   .column.folded h2 { cursor: pointer }
   .column.folded b { color: var(--ink-2) }
   @container (width >= 480px) {
@@ -502,11 +502,17 @@
   .column .count { margin-left: auto; color: var(--ink-3); font-size: 15px; font-weight: 500 }
   .column b { min-width: 0; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .column input { flex: 1; min-width: 0; height: 28px; margin-left: -8px; padding: 0 7px; border: 1px solid var(--you); border-radius: 8px; outline: 0; background: var(--page); color: inherit; font: inherit; letter-spacing: inherit }
-  .column ul { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); align-content: start; gap: 8px; min-height: 0; padding: 0 12px 14px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--top) transparent }
-  .column ul:empty::before { content: "Drag here what comes first"; padding: 8px; color: var(--ink-3); font-size: 13.5px }
+  .column > div { flex: 1; min-height: 0; padding: 0 12px 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--top) transparent }
+  .column ul { padding: 0 }
+  .column > div > ul { height: 100%; column-gap: 8px; column-fill: auto }
+  /* Safari only lays the cards out again for a free height when their width changes too. */
+  .column > div > .long { height: auto; margin-right: .02px; column-fill: balance }
+  .column ul:empty::before { content: "Drag here what comes first"; display: block; padding: 8px; color: var(--ink-3); font-size: 13.5px }
   .column:not(.now) ul:empty::before { content: "Nothing here" }
   .column.wip ul:empty::before { content: "A card comes here once its agent starts" }
-  .card { position: relative; list-style: none; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 11px; padding: 11px 12px; border-radius: 13px; background: var(--high); font-size: 14px; line-height: 1.4; cursor: grab }
+  /* What parts two cards is a border of theirs: Safari would take a margin over to the top of the next column. */
+  .card, .pile { break-inside: avoid; border-bottom: 8px solid transparent; border-radius: 13px / 13px 13px 21px 21px; background-clip: padding-box }
+  .card { position: relative; list-style: none; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 11px; padding: 11px 12px; background-color: var(--high); font-size: 14px; line-height: 1.4; cursor: grab }
   .card.closing { opacity: .55 }
   .card.compose { grid-template-columns: minmax(0, 1fr); gap: 9px; box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
   .compose textarea, .card .wording { width: 100%; min-height: 42px; padding: 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; color: inherit; font: inherit }
@@ -528,19 +534,19 @@
   .card:hover .tools, .tools:focus-within { opacity: 1 }
   .tools button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer }
   :is(.card, .pile).held { opacity: .4 }
-  :is(.card, .pile).lifted { position: fixed; z-index: 3; scale: 1.03; box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 14px 40px rgb(0 0 0 / .65); pointer-events: none }
+  :is(.card, .pile).lifted { position: fixed; z-index: 3; border: 0; border-radius: 13px; scale: 1.03; box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 14px 40px rgb(0 0 0 / .65); pointer-events: none }
   /* The browser would keep in place what the card leaves or joins, against the page that rolls. */
-  body:has(> .lifted) :is(#room, .column ul) { overflow-anchor: none }
+  body:has(> .lifted) :is(#room, .column > div) { overflow-anchor: none }
   /* The cards of one subject pile up under its name, and a press lays them out below it. */
-  .pile { list-style: none; border-radius: 13px }
-  .pile-head { cursor: pointer }
-  .pile:not(.unpiled) { margin-bottom: 7px }
+  .pile { list-style: none }
+  .pile-head { border: 0; border-radius: 13px; cursor: pointer }
+  .pile:not(.unpiled) { border-width: 15px }
   .pile:not(.unpiled) .pile-head { box-shadow: var(--ring, 0 0), 0 1.5px 0 var(--card), 0 7px 0 -3px var(--high), 0 8.5px 0 -3px var(--card), 0 14px 0 -6px var(--high) }
   .pile-head.open { --ring: inset 0 0 0 1.5px var(--you) }
-  .unpiled { grid-column: 1 / -1; background: var(--low) }
-  .unpiled .pile-head { background: none }
+  .unpiled { break-inside: auto; box-decoration-break: clone; margin-bottom: 8px; border: 0; border-radius: 13px; background-color: var(--low) }
+  .unpiled .pile-head { break-after: avoid; background: none }
   .unpiled .unpile svg { rotate: 180deg }
-  .column .pile ul { padding: 0 8px 8px; overflow: visible }
+  .column .pile ul { padding: 0 8px }
   .card.editing { box-shadow: inset 0 0 0 1.5px var(--you); cursor: auto }
   .card.editing .tools, .card.editing > .words { display: none }
   /* The projects take the place of the line under the title. */
@@ -716,7 +722,7 @@
   @keyframes sheen { from { background-position: 200vw 0 } to { background-position: 0 0 } }
   .ghost { cursor: default }
   .ghost span:not(.agent-row, .who) > .bone + .bone { margin-top: 9px }
-  [aria-busy] .column ul { overflow: hidden }
+  [aria-busy] .column > div { overflow: hidden }
   [aria-busy] #agents-more { color: transparent; pointer-events: none }
   #pace:empty { width: 172px; background: rgb(255 255 255 / .05); pointer-events: none }
   .arrived :is(.card, .project, .lives .agent-row, #margot, #pace) { animation: arrive .3s ease-out }
@@ -726,7 +732,7 @@
   .solo :is(nav a[data-view=ci], nav a[data-view=releases], #ci, #themes), .bare #gutter, .bare main[data-view=media] #tasks { display: none !important }
 
   .changed { animation: flash 2.4s ease-out }
-  @keyframes flash { from { background: rgb(54 113 254 / .22) } }
+  @keyframes flash { from { background-color: rgb(54 113 254 / .22) } }
 
   @container (max-width: 1040px) { .unit, .ci-name { display: none } }
   @media (width >= 2520px) {
@@ -1448,11 +1454,23 @@ function compose(column, list) {
   };
   li.addEventListener('focusout', (e) => { if (!li.contains(e.relatedTarget) && !text.value.trim()) setTimeout(() => { if (li.isConnected && !li.contains(document.activeElement)) close(); }, 150); });
   list.prepend(li);
-  list.scrollTop = 0;
+  list.parentNode.scrollTop = 0;
   text.focus();
 }
 let heldColumn = null;
 let shown = '';
+// The cards go down to the end of their column before they take another beside it, and go on past that end once it has no room for one more.
+const NARROW_PX = 260, WIDE_PX = 900, GAP_PX = 8;
+function stack(list, at = list.parentNode.scrollTop) {
+  list.classList.remove('long');
+  const width = list.clientWidth + GAP_PX, most = Math.floor(width / (NARROW_PX + GAP_PX));
+  // How many columns they take when n of them share the width. Narrower cards are no shorter, so they never take fewer.
+  const takes = (n) => { list.style.columnCount = n; return Math.round((list.scrollWidth + GAP_PX) * n / width); };
+  let n = Math.ceil(width / (WIDE_PX + GAP_PX)), all = takes(n);
+  while (all > n && n < most) all = takes(n = Math.min(all, most));
+  list.classList.toggle('long', all > n);
+  list.parentNode.scrollTop = at;
+}
 // The page's own columns the owner kept, then theirs, which only have the name they gave.
 const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map(([id, name]) => {
   const list = el('ul');
@@ -1476,7 +1494,8 @@ const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map((
     sort.onclick = () => send('/column/sort', { column: id });
   }
   const title = el('h2', '', label, more, count, sort, plus, fold);
-  const box = el('section', `column ${id}`, title, list);
+  const room = el('div', '', list);
+  const box = el('section', `column ${id}`, title, room);
   title.draggable = true;
   title.tabIndex = 0;
   tip(label, 'Drag to move, double-click to rename');
@@ -1501,10 +1520,11 @@ const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map((
     if (folded.has(id)) return;
     // Over the column of its pile, a card only changes place in it.
     const into = [...list.children].find((c) => c !== held && c.keys?.includes(held.dataset.key))?.lastChild ?? list;
-    const wide = getComputedStyle(into).gridTemplateColumns.includes(' ');
+    // A pile laid out may go on in the next columns: where it starts says its place.
+    const from = Math.max(x, into.firstElementChild?.getClientRects()[0].left ?? 0);
     const next = [...into.children].find((c) => {
-      const r = c.getBoundingClientRect();
-      return c !== held && (wide ? y < r.top || (y < r.bottom && x < r.left + r.width / 2) : y < r.top + r.height / 2);
+      const [r] = c.getClientRects();
+      return c !== held && (from < r.left || (from < r.right + GAP_PX && y < r.top + r.height / 2));
     }) || null;
     if (held.parentNode !== into || held.nextElementSibling !== next) into.insertBefore(held, next);
   };
@@ -1518,9 +1538,15 @@ const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map((
   };
   box.ondragover = (e) => { if (!held) return; e.preventDefault(); hover(e.clientX, e.clientY); };
   box.ondrop = (e) => { if (!held) return; e.preventDefault(); drop(); };
-  return { id, box, list, count, label, fold, hover, drop };
+  // What changes in the cards, or the size of one as it is written, may ask for more columns or fewer.
+  const watch = new MutationObserver(() => stack(list));
+  watch.observe(list, { childList: true, characterData: true, subtree: true });
+  list.oninput = () => stack(list);
+  return { id, box, room, list, count, label, fold, hover, drop, watch };
 });
 $('kanban').append(...columns.map((c) => c.box));
+const rooms = new ResizeObserver((all) => { for (const { target } of all) stack(target.firstChild); });
+for (const { room } of columns) rooms.observe(room, { box: 'border-box' });
 const folded = new Set(memo.get('folded', []));
 function foldColumn(id) {
   if (id) folded.has(id) ? folded.delete(id) : folded.add(id);
@@ -1562,8 +1588,8 @@ if (TOUCH) {
     scrollBy(0, near(0, innerHeight, EDGE_PX) * took * .9);
     over = columns.find((c) => c.box.contains(document.elementFromPoint(at.x, at.y))) || over;
     if (over) {
-      const { top, bottom } = over.list.getBoundingClientRect();
-      if (scrollY === was) over.list.scrollTop += near(top, bottom, EDGE_PX / 2) * took * .5;
+      const { top, bottom } = over.room.getBoundingClientRect();
+      if (scrollY === was) over.room.scrollTop += near(top, bottom, EDGE_PX / 2) * took * .5;
       over.hover(at.x, at.y);
     }
     rolling = requestAnimationFrame(roll);
@@ -1884,13 +1910,14 @@ function kanban(s) {
     head.onclick = (e) => { if (e.target.closest('button')) return; if (!held) return toggle.click(); go('tasks'); show({ keys }); };
     return carried(el('li', `pile ${open ? 'unpiled' : ''}`, head, open ? el('ul', '', ...keys.map((key) => card(key, column, true))) : ''), keys, name);
   };
+  const tops = columns.map(({ room }) => room.scrollTop);
   for (const { id, list, count, label } of columns) {
     label.textContent = called[id];
-    const at = list.scrollTop;
     list.replaceChildren(...piles(s, id).map((keys) => (keys.length > 1 ? pile(keys, id) : card(keys[0], id))));
-    list.scrollTop = at;
     count.textContent = s.kanban[id].length || '';
   }
+  // At once, as what follows may look for a card where it stands.
+  columns.forEach(({ list, watch }, k) => { stack(list, tops[k]); watch.takeRecords(); });
   if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"] .${role}`)?.focus();
 }
 const CROSS = '<path d="m5 5 8 8M13 5l-8 8"/>';
