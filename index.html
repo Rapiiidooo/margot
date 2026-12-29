@@ -477,6 +477,7 @@
   .menu button.option { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
   .menu button.option:focus-visible { outline: 2px solid var(--you); outline-offset: -2px }
   .menu button.option:hover { background: rgb(255 255 255 / .06) }
+  .menu button.option:disabled { background: none; color: var(--ink-3); cursor: default }
   .menu .option.remove { color: var(--wait) }
   .menu .option.remove:hover { background: rgb(245 158 11 / .1) }
   .column.folded :is(div, .dots, .sort, .plus) { display: none }
@@ -1480,7 +1481,7 @@ const columns = WS.columns.map((id) => [id, WS.labels[id] || COLUMNS[id]]).map((
   const label = el('b', '', name);
   const more = el('button', 'dots', svg('<circle cx="4" cy="9" r="1.1"/><circle cx="9" cy="9" r="1.1"/><circle cx="14" cy="9" r="1.1"/>', 'currentColor'));
   more.firstChild.setAttribute('width', 16);
-  tip(more, 'Rename it, add a column after it, or remove it');
+  tip(more, 'Rename it, sort it by subject, add a column after it, or remove it');
   const fold = el('button', 'fold', svg('<path d="M4 4v10M14 9H7.5M10 6 7 9l3 3"/>', 'currentColor'));
   fold.firstChild.setAttribute('width', 16);
   const plus = el('button', 'plus', svg('<path d="M9 4v10M4 9h10"/>', 'currentColor'));
@@ -1672,11 +1673,17 @@ for (const [id, name] of memo.get('columns', [])) {
   const c = columns.find((one) => one.id === id);
   if (c) { c.label.textContent = name; place(c.box, null); }
 }
-// The actions of a column, under its dots: rename it, make one after it, take it away.
+// The actions of a column, under its dots: rename it, sort its cards, make one after it, take it away.
 function columnMenu(id, button, title, label, box) {
   const m = $('column-menu');
   const item = (text, act, cls = '') => { const b = el('button', `option ${cls}`, text); b.onclick = act; return b; };
-  const items = [item('Rename', () => { m.hidePopover(); edit(id, title, label); }), item('Add a column after', () => { m.hidePopover(); newColumn(box, id); })];
+  const sort = item('Sort by subject', async () => {
+    m.hidePopover();
+    if (await ask({ head: `Sort ${label.textContent} by subject?`, text: 'The cards of one subject come together, then the subjects of one project, each where its first card stands. The order they had is lost.', yes: 'Sort it', quiet: 'margot:sorting' })) move(sorted(now, id), id, null);
+  });
+  // Nothing would move.
+  sort.disabled = !now || piles(now, id).flat().join() === sorted(now, id).join();
+  const items = [item('Rename', () => { m.hidePopover(); edit(id, title, label); }), sort, item('Add a column after', () => { m.hidePopover(); newColumn(box, id); })];
   // To do and In progress stay: the trackers' cards start in one, and a card with an agent sits in the other.
   if (!['todo', 'wip'].includes(id)) {
     items.push(item('Remove the column', async () => {
@@ -1806,15 +1813,13 @@ const cardsOf = (s, agent) => (agent ? Object.keys(s.linked).filter((key) => s.l
 const ending = (keys) => { const agent = now?.linked[keys[0]]; return agent && cardsOf(now, agent).every((key) => keys.includes(key)) ? agent : ''; };
 // What some cards are about, a title or the subject of a pile, and the project they share.
 const workOf = (all) => ({ name: all.length > 1 ? subjectOf(all[0]) : all[0].text, project: all.every((c) => c.project === all[0].project) ? all[0].project : '' });
-// The keys of a column by subject, each at the place of its first card. Those of an agent stand apart, as its state must show.
-function piles(s, id) {
-  const found = new Map();
-  for (const key of s.kanban[id]) {
-    const on = s.linked[key] ? `:${s.linked[key]}` : subjectOf(s.cards[key]).toLowerCase();
-    found.set(on, [...(found.get(on) ?? []), key]);
-  }
-  return [...found.values()];
-}
+// What goes together, each group at the place of its first one.
+const together = (all, by) => [...Map.groupBy(all, by).values()];
+const subjectIn = (s, key) => subjectOf(s.cards[key]).toLowerCase();
+// The keys of a column by subject. Those of an agent stand apart, as its state must show.
+const piles = (s, id) => together(s.kanban[id], (key) => (s.linked[key] ? `:${s.linked[key]}` : subjectIn(s, key)));
+// The keys of a column once sorted: those of one subject together, an agent's too, then the subjects of one project, or of several.
+const sorted = (s, id) => together(together(s.kanban[id], (key) => subjectIn(s, key)), (keys) => workOf(keys.map((key) => s.cards[key])).project).flat(2);
 const unpiled = new Set(memo.get('unpiled', []));
 let sought = '';
 // Shows a card where it is, out of its pile and of its folded column, with the button that opens its agent.
@@ -1824,7 +1829,7 @@ function reveal(key) {
   if (TOUCH && desk) hide();
   go('tasks');
   if (folded.has(column)) foldColumn(column);
-  unpiled.add(subjectOf(now.cards[key]).toLowerCase());
+  unpiled.add(subjectIn(now, key));
   sought = key;
   shown = '';
   redraw();
