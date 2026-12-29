@@ -21,11 +21,13 @@ port=4790
 url="http://localhost:$port"
 # The server alone, and no command that names it.
 server="^[^ ]*[Pp]ython[^ ]* $dir/margot.py $port"
+# On macOS, pgrep and pkill leave their ancestors out, and an agent may descend from the server that opened its view.
+[ "$(uname)" = Darwin ] && above=-a || above=
 
 # Whether a browser can open here, as setup.has_screen says.
 screen() { [ "$(uname)" = Darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }
 
-alive() { pgrep -u "$(id -u)" -f "$server" >/dev/null; }
+alive() { pgrep $above -u "$(id -u)" -f "$server" >/dev/null; }
 running() { alive && curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$url/xterm.css" | grep -q 200; }
 
 start() {
@@ -36,13 +38,13 @@ start() {
 }
 
 stop() {
-  pkill -f "$server" || return 1
-  while pgrep -f "$server" >/dev/null; do sleep 0.1; done
+  pkill $above -f "$server" || return 1
+  while pgrep $above -f "$server" >/dev/null; do sleep 0.1; done
 }
 
 # The same process starts over and keeps its port, which another account could take in between.
 restart() {
-  pkill -USR1 -u "$(id -u)" -f "$server"
+  pkill -USR1 $above -u "$(id -u)" -f "$server"
   for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; running && return; alive || break; done
   start
 }
